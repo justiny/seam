@@ -1,0 +1,86 @@
+# Seam: agent instructions
+
+Seam is a personal experiment. It is a thin layer that keeps design and code in agreement: a signed contract for each component, scripts that check the real product against it, an immutable record of every scan, and named people signing any contract change. Scripts measure, a model drafts, people decide.
+
+The plan lives in `docs/plan/`:
+
+- `docs/plan/technical-approach.md` — architecture and reasons
+- `docs/plan/v0-addendum.md` — definitions, sample files, acceptance cases
+- `docs/plan/build-plan.md` — rules, invariants, phase cards P0 to P23
+- `docs/plan/build-plan-plain.md` — the same plan in plain language
+
+Where the files disagree, `docs/plan/build-plan.md` wins. Two known differences: contract rules use the seven typed assertion kinds from phase P2, not the free-text `rule` strings in the addendum sample, and findings have five derived states, not four.
+
+The sections below from "Working rules" to "Assumptions and defaults" are copied from `docs/plan/build-plan.md`. If they drift from that file, that file wins; fix this one.
+
+## How we work
+
+- One phase per session. Do not start the next phase.
+- Report every exit check with its command and its output.
+- Record any choice a card leaves open as a short ADR in `docs/adr/`.
+
+## Working rules
+
+An agent is given one phase card at a time. These rules apply to every card.
+
+1. Work on one phase. Read its card, the invariants below and the files it names. Do not start the next phase.
+2. A phase is done when every exit check passes. Report each check with its command and its output.
+3. Stop and ask when a card conflicts with the repo, or when a decision is marked OPEN.
+4. Check each library's current docs before using it. This plan names tools from general knowledge and pins no versions.
+5. Record any choice the card leaves open as a short ADR in `docs/adr/`.
+6. Change only the paths the card lists.
+
+## Invariants
+
+Every phase must keep these true. A change that breaks one is wrong even if its exit checks pass.
+
+| ID | Rule |
+| --- | --- |
+| INV-1 | The model step holds no GitHub credentials and never writes under `.seam/`. |
+| INV-2 | Only a merged pull request changes a file under `.seam/`. |
+| INV-3 | A contract holds requirements only. Observed values live in scan bundles. |
+| INV-4 | Scripts produce observations. A model never produces a measurement. |
+| INV-5 | Every observation names its requirement, scenario, check, build and contract revision. |
+| INV-6 | A scenario that did not run is reported as `notChecked`. It never counts as a pass. |
+| INV-7 | A finding closes only when a later bundle passes it, or a signed exception covers it. |
+| INV-8 | One loader, one validator, one bundle format and one signatures policy serve the CLI, CI, UI and MCP server. |
+| INV-9 | The signatures policy is read from the base branch, never from the pull request under review. |
+| INV-10 | In Seam's own UI, interactive targets are at least 44 by 44 px and text contrast is at least 4.5:1. |
+
+## Glossary
+
+| Term | Meaning |
+| --- | --- |
+| Contract | A JSON file of requirements for one component, signed by its owners |
+| Requirement | One rule in a contract, with an `id` and an assertion kind |
+| Assertion kind | The typed form of a rule, such as `min-size`. The list is in P2. |
+| Scenario | A route, locator, state, fixture, viewport and theme to check |
+| Observation | One check result: expected, observed, outcome, evidence |
+| Scan bundle | An immutable JSON file holding one run's inputs, coverage and observations |
+| Finding | A requirement that the latest observation fails. Its state is derived, never stored. |
+| Proposal | A pull request that changes a file under `.seam/` |
+| Owner group | A concern: appearance, behavior or accessibility. Each lists GitHub logins, and one person can hold several. Concerns replace job titles. |
+| Signature | An approving review from a listed owner, on the current head commit |
+
+## Card format
+
+Each phase card has the same fields: Goal, Depends on, Build, Exit checks and Out of scope. Paths are relative to the repo root.
+
+## Assumptions and defaults
+
+The phases rely on these. A default can change, and the phase that owns it records the change as an ADR.
+
+| ID | Default | Status |
+| --- | --- | --- |
+| A1 | The pilot target is a fixture app inside the Seam repo at `examples/checkout`, with one `PlanCard` component. A real repo can replace it later. | Default. The pilot choice is OPEN. |
+| A2 | TypeScript on the current Node LTS, ES modules, npm workspaces | Default |
+| A3 | The fixture styles with plain CSS. Tokens live in `tokens/tokens.json` and compile to CSS custom properties. | Default |
+| A4 | A component root carries `data-seam="<id>"` and each part carries `data-seam-part="<name>"`. | Default |
+| A5 | JSON Schema validates contracts, scenarios, bundles and model output. | Decided |
+| A6 | Playwright renders in Chromium only, with bundled fonts and motion disabled. | Default |
+| A7 | Scan bundles are kept on an orphan branch named `seam-bundles`. Screenshots are saved only for failing observations. | Default. Was an open decision. |
+| A8 | The repo is public. Hosted runners are then free and branch protection works on GitHub Free. A private repo needs GitHub Pro. | Default. OPEN in the main doc. |
+| A9 | The Spark is not a runner while the repo is public. It becomes an option if the repo goes private. | Follows A8 |
+| A10 | The UI is plain custom elements with no framework and no bundler. | Default. Lit is the alternative. |
+| A11 | The deployed build serves `/seam-build.json` with its commit SHA. | Default |
+| A12 | The runner for the model step is chosen in P18. | OPEN |
