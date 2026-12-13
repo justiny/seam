@@ -1,0 +1,117 @@
+// Validates a repo's signed files together: the scenario list, and every contract against
+// the scenarios and tokens it names. `seam validate` and CI both call this.
+
+import { existsSync, readdirSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { type Contract, loadContract } from "./contract.ts";
+import { loadScenarios } from "./scenarios.ts";
+import { loadTokens, resolveToken, type TokensResult } from "./tokens.ts";
+import type { ValidationError } from "./validation.ts";
+
+export const SCENARIOS_PATH = join(".seam", "scenarios.json");
+export const CONTRACTS_DIR = join(".seam", "contracts");
+
+export interface FileReport {
+  /** Path relative to the repo root. */
+  path: string;
+  /** One line on what the file holds. Present only when it is valid. */
+  summary?: string;
+  errors: ValidationError[];
+}
+
+/** Every `.seam/contracts/*.json` under root, sorted, as absolute paths. */
+export function contractPaths(root: string): string[] {
+  const directory = join(root, CONTRACTS_DIR);
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory)
+    .filter((name) => name.endsWith(".json"))
+    .sort()
+    .map((name) => join(directory, name));
+}
+
+/** Errors for scenarios and tokens a valid contract names but the repo does not have. */
+function referenceErrors(
+  contract: Contract,
+  scenarioIds: ReadonlySet<string> | undefined,
+  tokens: TokensResult,
+): ValidationError[] {
+  const errors: ValidationError[] = [];
+
+  // With no usable scenario list there is nothing to compare against, and that file's
+  // own report already fails the run.
+  if (scenarioIds !== undefined) {
+    contract.scenarios.forEach((id, index) => {
+      if (scenarioIds.has(id)) return;
+      errors.push({
+        code: "contract/unknown-scenario",
+        pointer: `/scenarios/${index}`,
+        message: `scenario "${id}" is not in ${SCENARIOS_PATH}`,
+      });
+    });
+  }
+
+  if (!tokens.ok) {
+    const reasons = tokens.errors.map((error) => `${error.code}: ${error.message}`).join("; ");
+    errors.push({
+      code: "contract/tokens-unusable",
+      pointer: "/source/tokens",
+      message: `cannot use "${contract.source.tokens}" (${reasons})`,
+    });
+    return errors;
+  }
+
+  contract.requirements.forEach((requirement, index) => {
+    if (!("token" in requirement)) return;
+    if (resolveToken(tokens.tokens, requirement.token) !== undefined) return;
+    errors.push({
+      code: "contract/unknown-token",
+      pointer: `/requirements/${index}/token`,
+      message: `token "${requirement.token}" is not in ${contract.source.tokens}`,
+    });
+  });
+
+  return errors;
+}
+
+/**
+ * Validates the scenario list and the given contracts, or every contract under
+ * `.seam/contracts` when none are given. Paths in `files` are relative to root.
+ */
+export function validateWorkspace(root: string, files: readonly string[] = []): FileReport[] {
+  const reports: FileReport[] = [];
+
+  const scenarios = loadScenarios(join(root, SCENARIOS_PATH));
+  reports.push(
+    scenarios.ok
+      ? { path: SCENARIOS_PATH, summary: `${scenarios.scenarios.length} scenarios`, errors: [] }
+      : { path: SCENARIOS_PATH, errors: scenarios.errors },
+  );
+  const scenarioIds = scenarios.ok ? new Set(scenarios.scenarios.map((s) => s.id)) : undefined;
+
+  const paths = files.length > 0 ? files.map((file) => resolve(root, file)) : contractPaths(root);
+  for (const path of paths) {
+    const name = relative(root, path);
+    const loaded = loadContract(path);
+    if (!loaded.ok) {
+      reports.push({ path: name, errors: loaded.errors });
+      continue;
+    }
+    const { contract } = loaded;
+    const errors = referenceErrors(
+      contract,
+      scenarioIds,
+      loadTokens(resolve(root, contract.source.tokens)),
+    );
+    reports.push(
+      errors.length > 0
+        ? { path: name, errors }
+        : {
+            path: name,
+            summary: `${contract.id} revision ${contract.revision}, ${contract.requirements.length} requirements`,
+            errors: [],
+          },
+    );
+  }
+
+  return reports;
+}
