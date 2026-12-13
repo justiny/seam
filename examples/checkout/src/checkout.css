@@ -1,0 +1,39 @@
+/* Page layout for the checkout fixture. The component under test is in components/plan-card.css. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: var(--space-8) var(--space-4);
+  background: var(--color-page);
+  color: var(--color-text);
+  font-family: system-ui, sans-serif;
+  font-size: var(--font-size-body);
+  line-height: 1.5;
+}
+
+main {
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+h1 {
+  margin: 0 0 var(--space-6);
+  font-size: var(--font-size-title);
+}
+
+.plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.plans-error {
+  margin: 0;
+  color: var(--color-text);
+}

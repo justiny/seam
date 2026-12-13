@@ -1,0 +1,62 @@
+/* PlanCard. Each rule targets one part, named by data-seam-part. */
+
+[data-seam="plan-card"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  /* Planted fault for the Seam pilot: this should be var(--space-6), which is 24px. Do not fix. */
+  padding: 20px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+[data-seam="plan-card"] [data-seam-part="title"] {
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+[data-seam="plan-card"] [data-seam-part="price"] {
+  margin: 0;
+  font-size: var(--font-size-price);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+[data-seam="plan-card"] .plan-card-period {
+  font-size: var(--font-size-body);
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+[data-seam="plan-card"] [data-seam-part="features"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-body);
+  color: var(--color-muted);
+}
+
+[data-seam="plan-card"] [data-seam-part="action"] {
+  min-width: 44px;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  border: 0;
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+[data-seam="plan-card"] [data-seam-part="action"]:focus-visible {
+  outline: 3px solid var(--color-text);
+  outline-offset: 2px;
+}

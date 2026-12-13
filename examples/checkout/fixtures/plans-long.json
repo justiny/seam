@@ -1,0 +1,28 @@
+[
+  {
+    "tier": "starter",
+    "name": "Starter",
+    "price": 9,
+    "features": ["1 project", "2 collaborators", "Community support"]
+  },
+  {
+    "tier": "pro",
+    "name": "Pro",
+    "price": 24,
+    "features": ["10 projects", "10 collaborators", "Email support", "Version history"]
+  },
+  {
+    "tier": "team",
+    "name": "Team",
+    "price": 59,
+    "features": [
+      "Unlimited projects",
+      "Unlimited collaborators",
+      "Priority support",
+      "Version history",
+      "Single sign-on",
+      "Audit log",
+      "Dedicated account manager"
+    ]
+  }
+]

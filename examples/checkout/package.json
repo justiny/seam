@@ -1,0 +1,14 @@
+{
+  "name": "seam-example-checkout",
+  "private": true,
+  "type": "module",
+  "description": "Pilot fixture for Seam: a static checkout page with one PlanCard component and one planted fault.",
+  "scripts": {
+    "build": "tsc -p tsconfig.scripts.json && node scripts/build.ts && tsc -p tsconfig.json",
+    "serve": "node scripts/serve.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}
