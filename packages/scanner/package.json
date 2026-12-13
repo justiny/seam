@@ -6,5 +6,8 @@
   "description": "Scan bundle writer and the rendered, binding and accessibility checks.",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@seam/core": "0.1.0"
   }
 }

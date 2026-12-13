@@ -1,5 +1,15 @@
 // @seam/core: Contract loader and validator, scenarios, tokens, findings and the signatures policy.
 export {
+  type Bundle,
+  type BundleContract,
+  type BundleResult,
+  loadBundle,
+  type NotChecked,
+  type Observation,
+  runId,
+  validateBundle,
+} from "./bundle.ts";
+export {
   ASSERTION_KINDS,
   type AssertionKind,
   type Contract,

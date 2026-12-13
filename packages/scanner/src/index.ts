@@ -1,3 +1,10 @@
 // @seam/scanner: Scan bundle writer and the rendered, binding and accessibility checks.
-// Empty in P1. Later phases fill it.
-export {};
+export { type WriteResult, writeBundle } from "./bundle.ts";
+export {
+  NO_CHECKS_REASON,
+  type ScanOptions,
+  type ScanResult,
+  scan,
+  scannerVersion,
+  targetUrl,
+} from "./scan.ts";

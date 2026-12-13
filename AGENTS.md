@@ -111,6 +111,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npm test` | Unit tests only |
 | `npx seam --version` | Run the CLI |
 | `npx seam validate` | Validate the scenario list and every contract, and check that each scenario and token a contract names exists |
+| `npx seam scan --target <url> --out <dir>` | Scan a running build and write one bundle. A bundle is never overwritten. |
 | `npx seam tokens resolve <name>` | Print a token's value and the tokens revision |
 | `npm run build --workspace seam-example-checkout` | Build the fixture into `examples/checkout/dist` |
 

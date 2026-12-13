@@ -1,13 +1,17 @@
 // @seam/cli: the seam command.
 
-import { resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { relative, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import {
   contractPaths,
   loadContract,
   loadTokens,
   resolveToken,
+  type ValidationError,
   validateWorkspace,
 } from "@seam/core";
+import { scan, writeBundle } from "@seam/scanner";
 import manifest from "../package.json" with { type: "json" };
 
 export const version: string = manifest.version;
@@ -18,6 +22,9 @@ Commands:
   validate [file...]            Validate the scenario list and contracts, and check that each
                                 scenario and token a contract names exists. With no files,
                                 every .seam/contracts/*.json
+  scan --target <url> --out <dir>
+                                Scan a running build and write one bundle to <dir>.
+      [--runner <name>]         Defaults to hosted on GitHub Actions, otherwise local
   tokens resolve <name>         Print a token's value and the tokens revision
       [--file <tokens.json>]    Needed only when contracts name different tokens files
 
@@ -104,8 +111,81 @@ function tokensResolve(args: readonly string[], cwd: string): CliResult {
   };
 }
 
-/** Runs the CLI on already-split arguments and returns what to print. It never writes. */
-export function run(args: readonly string[], cwd: string = process.cwd()): CliResult {
+async function fetchJson(url: string): Promise<unknown> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const body: unknown = await response.json();
+  return body;
+}
+
+function headCommit(cwd: string): string | undefined {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+function printErrors(command: string, errors: readonly ValidationError[]): CliResult {
+  const lines = errors.map(
+    (error) => `      ${error.code}  ${error.pointer || "(file)"}  ${error.message}`,
+  );
+  return fail(1, [`${command}: failed`, ...lines].join("\n"));
+}
+
+async function scanCommand(args: readonly string[], cwd: string): Promise<CliResult> {
+  const usage = "Usage: seam scan --target <url> --out <dir> [--runner <name>]";
+  let values: { target?: string; out?: string; runner?: string };
+  try {
+    ({ values } = parseArgs({
+      args: [...args],
+      options: { target: { type: "string" }, out: { type: "string" }, runner: { type: "string" } },
+      allowPositionals: false,
+    }));
+  } catch (error) {
+    return fail(
+      2,
+      `seam scan: ${error instanceof Error ? error.message : "bad arguments"}\n${usage}`,
+    );
+  }
+  const { target, out } = values;
+  if (target === undefined || out === undefined) return fail(2, usage);
+  if (!/^https?:\/\//.test(target))
+    return fail(2, `seam scan: --target must be an http(s) URL\n${usage}`);
+  const runner = values.runner ?? (process.env.GITHUB_ACTIONS === "true" ? "hosted" : "local");
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(runner)) {
+    return fail(2, "seam scan: --runner must be lowercase letters, digits and hyphens");
+  }
+
+  const commit = headCommit(cwd);
+  if (commit === undefined) return fail(1, "seam scan: not inside a git commit");
+
+  const result = await scan({ root: cwd, target, runner, time: new Date(), commit, fetchJson });
+  if (!result.ok) return printErrors("seam scan", result.errors);
+
+  const written = writeBundle(resolve(cwd, out), result.bundle);
+  if (!written.ok) return printErrors("seam scan", written.errors);
+
+  const { bundle } = result;
+  const lines = [
+    `wrote ${relative(cwd, written.path)}`,
+    `build ${bundle.inputs.build.slice(0, 7)}  checked ${bundle.coverage.checked.length}  not checked ${bundle.coverage.notChecked.length}  observations ${bundle.observations.length}`,
+    ...bundle.coverage.notChecked.map(
+      (entry) => `  not checked  ${entry.scenario}  ${entry.reason}`,
+    ),
+  ];
+  return { exitCode: 0, stdout: `${lines.join("\n")}\n`, stderr: "" };
+}
+
+/** Runs the CLI on already-split arguments and returns what to print. Only `scan` writes a file. */
+export async function run(
+  args: readonly string[],
+  cwd: string = process.cwd(),
+): Promise<CliResult> {
   const [first, ...rest] = args;
   if (first === "--version") {
     return { exitCode: 0, stdout: `${version}\n`, stderr: "" };
@@ -115,6 +195,9 @@ export function run(args: readonly string[], cwd: string = process.cwd()): CliRe
   }
   if (first === "validate") {
     return validate(rest, cwd);
+  }
+  if (first === "scan") {
+    return scanCommand(rest, cwd);
   }
   if (first === "tokens" && rest[0] === "resolve") {
     return tokensResolve(rest.slice(1), cwd);
