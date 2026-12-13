@@ -27,11 +27,15 @@ test("an unknown command exits 2 and names it", () => {
 
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
 
-test("validate accepts the pilot contract", () => {
+test("validate accepts the scenario list and the pilot contract", () => {
   const result = run(["validate"], repoRoot);
   assert.equal(result.exitCode, 0);
-  assert.match(result.stdout, /^ok {4}\.seam\/contracts\/plan-card\.json {2}plan-card revision 1/);
-  assert.match(result.stdout, /1 valid, 0 invalid\n$/);
+  assert.deepEqual(result.stdout.split("\n"), [
+    "ok    .seam/scenarios.json  2 scenarios",
+    "ok    .seam/contracts/plan-card.json  plan-card revision 1, 6 requirements",
+    "2 valid, 0 invalid",
+    "",
+  ]);
 });
 
 test("validate prints the code and pointer for a broken contract and exits 1", () => {
@@ -45,4 +49,46 @@ test("validate fails when there is nothing to validate", () => {
   const result = run(["validate"], import.meta.dirname);
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /no contracts/);
+});
+
+const fixtures = "packages/core/src/fixtures/contracts";
+
+// Exit check: a contract naming a missing scenario fails validation. So does one naming a missing token.
+test("validate fails a contract that names a missing scenario", () => {
+  const result = run(["validate", `${fixtures}/unknown-scenario.json`], repoRoot);
+  assert.equal(result.exitCode, 1);
+  assert.match(
+    result.stdout,
+    /contract\/unknown-scenario {2}\/scenarios\/2 {2}scenario "checkout-compact"/,
+  );
+  assert.match(result.stdout, /1 valid, 1 invalid\n$/);
+});
+
+test("validate fails a contract that names a missing token", () => {
+  const result = run(["validate", `${fixtures}/unknown-token.json`], repoRoot);
+  assert.equal(result.exitCode, 1);
+  assert.match(
+    result.stdout,
+    /contract\/unknown-token {2}\/requirements\/0\/token {2}token "space.7"/,
+  );
+});
+
+// Exit check: seam tokens resolve space.6 prints 24px and a revision.
+test("tokens resolve prints the value and the tokens revision", () => {
+  const result = run(["tokens", "resolve", "space.6"], repoRoot);
+  assert.equal(result.exitCode, 0);
+  assert.match(result.stdout, /^24px {2}revision [0-9a-f]{12} {2}tokens\/tokens\.json\n$/);
+});
+
+test("tokens resolve takes an explicit file and agrees with the default", () => {
+  const explicit = run(["tokens", "resolve", "space.6", "--file", "tokens/tokens.json"], repoRoot);
+  assert.deepEqual(explicit, run(["tokens", "resolve", "space.6"], repoRoot));
+});
+
+test("tokens resolve fails on a missing token, a group, and bad usage", () => {
+  assert.equal(run(["tokens", "resolve", "space.7"], repoRoot).exitCode, 1);
+  assert.match(run(["tokens", "resolve", "space"], repoRoot).stderr, /token "space" is not in/);
+  assert.equal(run(["tokens", "resolve"], repoRoot).exitCode, 2);
+  assert.equal(run(["tokens", "resolve", "space.6", "--file"], repoRoot).exitCode, 2);
+  assert.match(run(["tokens", "resolve", "space.6"], import.meta.dirname).stderr, /pass --file/);
 });

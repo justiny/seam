@@ -1,8 +1,15 @@
 // The one contract loader and validator (INV-8). The CLI, CI, UI and MCP server all call these.
 
-import { readFileSync } from "node:fs";
-import { Ajv2020, type ErrorObject } from "ajv/dist/2020.js";
 import contractSchema from "../../../schemas/contract.schema.json" with { type: "json" };
+import {
+  ajv,
+  child,
+  fromSchemaErrors,
+  isRecord,
+  mergeErrors,
+  readJson,
+  type ValidationError,
+} from "./validation.ts";
 
 export const ASSERTION_KINDS = [
   "token-binding",
@@ -50,62 +57,17 @@ export interface Contract {
   requirements: Requirement[];
 }
 
-/**
- * Why a contract was refused. `code` is stable and safe to match on.
- * `pointer` is a JSON Pointer (RFC 6901) to the offending value, or "" for the whole file.
- */
-export interface ContractError {
-  code: string;
-  pointer: string;
-  message: string;
-}
+/** Kept as a name for callers. Every validator in core reports errors in this shape. */
+export type ContractError = ValidationError;
 
 export type ContractResult =
   { ok: true; contract: Contract } | { ok: false; errors: ContractError[] };
 
-const ajv = new Ajv2020({ allErrors: true });
 const validateSchema = ajv.compile<Contract>(contractSchema);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function child(pointer: string, key: string | number): string {
-  return `${pointer}/${String(key).replaceAll("~", "~0").replaceAll("/", "~1")}`;
-}
-
-/** Turns one Ajv error into a ContractError that points at the offending field itself. */
-function fromSchemaError(error: ErrorObject): ContractError {
-  const params: Record<string, unknown> = error.params;
-  const missing = params.missingProperty;
-  const extra = params.additionalProperty;
-  if (error.keyword === "required" && typeof missing === "string") {
-    return {
-      code: "schema/required",
-      pointer: child(error.instancePath, missing),
-      message: `"${missing}" is required`,
-    };
-  }
-  if (error.keyword === "additionalProperties" && typeof extra === "string") {
-    return {
-      code: "schema/additionalProperties",
-      pointer: child(error.instancePath, extra),
-      message: `"${extra}" is not allowed here`,
-    };
-  }
-  return {
-    code: `schema/${error.keyword}`,
-    pointer: error.instancePath,
-    message: error.message ?? "does not match the schema",
-  };
-}
 
 /** The schema alone. Exported so tests can show what the schema itself rejects. */
 export function schemaErrors(value: unknown): ContractError[] {
-  if (validateSchema(value)) return [];
-  return (validateSchema.errors ?? [])
-    .filter((error) => error.keyword !== "if")
-    .map(fromSchemaError);
+  return validateSchema(value) ? [] : fromSchemaErrors(validateSchema.errors);
 }
 
 /** INV-3: no field named `observed`, at any depth. */
@@ -178,17 +140,9 @@ function referenceErrors(value: unknown): ContractError[] {
   return errors;
 }
 
-function compare(a: ContractError, b: ContractError): number {
-  return a.pointer.localeCompare(b.pointer) || a.code.localeCompare(b.code);
-}
-
 /** Validates an already-parsed value. Returns the typed contract, or every reason it was refused. */
 export function validateContract(value: unknown): ContractResult {
-  const specific = referenceErrors(value);
-  const named = new Set(specific.map((error) => error.pointer));
-  // A reference check names the failure better than the schema keyword at the same place.
-  const general = schemaErrors(value).filter((error) => !named.has(error.pointer));
-  const errors = [...specific, ...general].sort(compare);
+  const errors = mergeErrors(referenceErrors(value), schemaErrors(value));
   if (errors.length > 0) return { ok: false, errors };
   if (validateSchema(value)) return { ok: true, contract: value };
   return {
@@ -199,25 +153,6 @@ export function validateContract(value: unknown): ContractResult {
 
 /** Reads, parses and validates a contract file. */
 export function loadContract(path: string): ContractResult {
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : "unknown error";
-    return {
-      ok: false,
-      errors: [{ code: "contract/unreadable", pointer: "", message: reason }],
-    };
-  }
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : "unknown error";
-    return {
-      ok: false,
-      errors: [{ code: "contract/invalid-json", pointer: "", message: reason }],
-    };
-  }
-  return validateContract(value);
+  const json = readJson(path, "contract");
+  return json.ok ? validateContract(json.value) : json;
 }

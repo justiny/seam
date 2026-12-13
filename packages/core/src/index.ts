@@ -11,3 +11,24 @@ export {
   type Requirement,
   validateContract,
 } from "./contract.ts";
+export {
+  loadScenarios,
+  type Scenario,
+  type ScenariosResult,
+  validateScenarios,
+} from "./scenarios.ts";
+export {
+  loadTokens,
+  type ResolvedToken,
+  resolveToken,
+  type Tokens,
+  type TokensResult,
+} from "./tokens.ts";
+export type { ValidationError } from "./validation.ts";
+export {
+  CONTRACTS_DIR,
+  contractPaths,
+  type FileReport,
+  SCENARIOS_PATH,
+  validateWorkspace,
+} from "./workspace.ts";

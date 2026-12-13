@@ -101,6 +101,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `tokens/tokens.json` | The fixture's design tokens |
 | `schemas/` | JSON Schemas |
 | `.seam/contracts/` | Signed contracts. Change them only by pull request (INV-2). |
+| `.seam/scenarios.json` | The scenario list. The same rule applies. |
 | `docs/adr/` | Decision records, numbered in order |
 
 | Command | What it does |
@@ -109,7 +110,8 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npm run format` | Apply formatting and safe lint fixes |
 | `npm test` | Unit tests only |
 | `npx seam --version` | Run the CLI |
-| `npx seam validate` | Validate every contract in `.seam/contracts` |
+| `npx seam validate` | Validate the scenario list and every contract, and check that each scenario and token a contract names exists |
+| `npx seam tokens resolve <name>` | Print a token's value and the tokens revision |
 | `npm run build --workspace seam-example-checkout` | Build the fixture into `examples/checkout/dist` |
 
 Node runs the TypeScript in `packages/` directly, so there is no build step for them. Relative imports end in `.ts`. Tests sit beside the code as `*.test.ts`. The `any` type is a lint error.

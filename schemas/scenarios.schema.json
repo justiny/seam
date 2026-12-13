@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/justiny/seam/schemas/scenarios.schema.json",
+  "title": "Seam scenario list",
+  "description": "Where to find each component and how to put it in the intended state. Checks cover only the scenarios listed here.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "route", "locator", "state", "fixture", "viewport", "theme"],
+    "properties": {
+      "id": { "$ref": "#/$defs/slug" },
+      "route": {
+        "description": "Path on the target, starting with a slash and without a query string.",
+        "type": "string",
+        "pattern": "^/[^?#]*$"
+      },
+      "locator": {
+        "description": "CSS selector that matches the component root exactly once.",
+        "type": "string",
+        "minLength": 1
+      },
+      "state": { "$ref": "#/$defs/slug" },
+      "fixture": {
+        "description": "Name of the data fixture. The scanner passes it to the target as ?fixture=<name>.",
+        "$ref": "#/$defs/slug"
+      },
+      "viewport": {
+        "description": "Width by height in CSS pixels, such as 1280x800.",
+        "type": "string",
+        "pattern": "^[1-9][0-9]*x[1-9][0-9]*$"
+      },
+      "theme": { "enum": ["light", "dark"] }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    }
+  }
+}

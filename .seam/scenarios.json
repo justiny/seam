@@ -1,0 +1,20 @@
+[
+  {
+    "id": "checkout-default",
+    "route": "/checkout",
+    "locator": "[data-seam='plan-card'][data-tier='pro']",
+    "state": "default",
+    "fixture": "plans",
+    "viewport": "1280x800",
+    "theme": "light"
+  },
+  {
+    "id": "checkout-long-list",
+    "route": "/checkout",
+    "locator": "[data-seam='plan-card'][data-tier='team']",
+    "state": "default",
+    "fixture": "plans-long",
+    "viewport": "390x844",
+    "theme": "light"
+  }
+]
