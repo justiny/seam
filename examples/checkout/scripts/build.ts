@@ -61,6 +61,11 @@ writeFileSync(join(dist, "tokens.css"), buildTokensCss());
 cpSync(join(appRoot, "src", "checkout.html"), join(dist, "checkout", "index.html"));
 cpSync(join(appRoot, "src", "checkout.css"), join(dist, "checkout.css"));
 cpSync(join(appRoot, "src", "components", "plan-card.css"), join(dist, "plan-card.css"));
+const fonts = join(repoRoot, "node_modules", "@fontsource", "inter", "files");
+for (const weight of [400, 600, 700]) {
+  const file = `inter-latin-${weight}-normal.woff2`;
+  cpSync(join(fonts, file), join(dist, "fonts", file));
+}
 cpSync(join(appRoot, "fixtures"), join(dist, "fixtures"), { recursive: true });
 
 const sha = buildSha();

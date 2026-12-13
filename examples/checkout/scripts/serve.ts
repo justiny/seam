@@ -13,6 +13,7 @@ const contentTypes: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".woff2": "font/woff2",
 };
 
 /** Maps a URL path to a file under dist/, or undefined when it is outside dist/ or missing. */

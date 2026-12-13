@@ -1,10 +1,12 @@
 // @seam/scanner: Scan bundle writer and the rendered, binding and accessibility checks.
 export { type WriteResult, writeBundle } from "./bundle.ts";
 export {
-  NO_CHECKS_REASON,
-  type ScanOptions,
-  type ScanResult,
-  scan,
-  scannerVersion,
-  targetUrl,
-} from "./scan.ts";
+  type Artifact,
+  type ContractInput,
+  type Render,
+  type RenderRequest,
+  type RenderResult,
+  renderScenarios,
+  scenarioUrl,
+} from "./rendered.ts";
+export { type ScanOptions, type ScanResult, scan, scannerVersion, targetUrl } from "./scan.ts";

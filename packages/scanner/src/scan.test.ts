@@ -4,11 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { validateBundle } from "@seam/core";
+import type { Render } from "./rendered.ts";
 import { type ScanOptions, scan, scannerVersion, targetUrl } from "./scan.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
 const BUILD = "4f2c1a".padEnd(40, "0");
 const COMMIT = "86d8775".padEnd(40, "0");
+
+/** Stands in for the browser: nothing runs, so every scenario is not checked. */
+const nothingRan: Render = async ({ scenarios }) => ({
+  checked: [],
+  notChecked: scenarios.map((scenario) => ({ scenario: scenario.id, reason: "did not run" })),
+  observations: [],
+  artifacts: [],
+});
 
 function options(overrides: Partial<ScanOptions> = {}): ScanOptions {
   return {
@@ -18,6 +27,7 @@ function options(overrides: Partial<ScanOptions> = {}): ScanOptions {
     time: new Date("2026-12-13T22:45:10.123Z"),
     commit: COMMIT,
     fetchJson: async () => ({ sha: BUILD }),
+    render: nothingRan,
     ...overrides,
   };
 }
@@ -30,7 +40,7 @@ function copyOfRepo(): string {
   return root;
 }
 
-test("an empty scan lists every scenario as not checked and observes nothing", async () => {
+test("a scan where nothing ran lists every scenario as not checked and observes nothing", async () => {
   const result = await scan(options());
   assert.ok(result.ok);
   const { bundle } = result;
@@ -49,7 +59,7 @@ test("an empty scan lists every scenario as not checked and observes nothing", a
     bundle.coverage.notChecked.map((entry) => entry.scenario),
     ["checkout-default", "checkout-long-list"],
   );
-  assert.ok(bundle.coverage.notChecked.every((entry) => entry.reason === "no checks implemented"));
+  assert.ok(bundle.coverage.notChecked.every((entry) => entry.reason === "did not run"));
   assert.deepEqual(bundle.observations, []);
 });
 
@@ -125,5 +135,59 @@ test("a scenario no contract names is left out of coverage", async () => {
   assert.deepEqual(
     result.bundle.coverage.notChecked.map((entry) => entry.scenario),
     ["checkout-default", "checkout-long-list"],
+  );
+});
+
+test("what the rendered checks report becomes the bundle's coverage and observations", async () => {
+  const seen: string[][] = [];
+  const render: Render = async ({ target, scenarios, contracts }) => {
+    seen.push([target, ...scenarios.map((s) => s.id), ...contracts.map((c) => c.contract.id)]);
+    return {
+      checked: ["checkout-default"],
+      notChecked: [{ scenario: "checkout-long-list", reason: "fixture missing" }],
+      observations: [
+        {
+          contract: "plan-card",
+          requirement: "padding-rendered",
+          scenario: "checkout-default",
+          check: "style-equals-token",
+          expected: "24px",
+          observed: "20px",
+          outcome: "fail",
+          evidence: "shot.png",
+        },
+      ],
+      artifacts: [{ name: "shot.png", data: Buffer.from("png") }],
+    };
+  };
+  const result = await scan(options({ render }));
+  assert.ok(result.ok);
+  assert.deepEqual(seen, [
+    ["http://127.0.0.1:4173", "checkout-default", "checkout-long-list", "plan-card"],
+  ]);
+  assert.deepEqual(result.bundle.coverage, {
+    checked: ["checkout-default"],
+    notChecked: [{ scenario: "checkout-long-list", reason: "fixture missing" }],
+  });
+  assert.equal(result.bundle.observations.length, 1);
+  assert.deepEqual(
+    result.artifacts.map((artifact) => artifact.name),
+    ["shot.png"],
+  );
+  assert.deepEqual(validateBundle(result.bundle), { ok: true, bundle: result.bundle });
+});
+
+test("a crash in the rendered checks fails the scan instead of passing quietly", async () => {
+  const result = await scan(
+    options({
+      render: async () => {
+        throw new Error("browser did not start");
+      },
+    }),
+  );
+  assert.ok(!result.ok);
+  assert.deepEqual(
+    result.errors.map((error) => error.code),
+    ["scan/render-failed"],
   );
 });

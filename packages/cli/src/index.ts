@@ -11,7 +11,7 @@ import {
   type ValidationError,
   validateWorkspace,
 } from "@seam/core";
-import { scan, writeBundle } from "@seam/scanner";
+import { renderScenarios, scan, writeBundle } from "@seam/scanner";
 import manifest from "../package.json" with { type: "json" };
 
 export const version: string = manifest.version;
@@ -164,20 +164,40 @@ async function scanCommand(args: readonly string[], cwd: string): Promise<CliRes
   const commit = headCommit(cwd);
   if (commit === undefined) return fail(1, "seam scan: not inside a git commit");
 
-  const result = await scan({ root: cwd, target, runner, time: new Date(), commit, fetchJson });
+  const result = await scan({
+    root: cwd,
+    target,
+    runner,
+    time: new Date(),
+    commit,
+    fetchJson,
+    render: renderScenarios,
+  });
   if (!result.ok) return printErrors("seam scan", result.errors);
 
-  const written = writeBundle(resolve(cwd, out), result.bundle);
+  const written = writeBundle(resolve(cwd, out), result.bundle, result.artifacts);
   if (!written.ok) return printErrors("seam scan", written.errors);
 
   const { bundle } = result;
+  const count = (outcome: string) =>
+    bundle.observations.filter((observation) => observation.outcome === outcome).length;
   const lines = [
     `wrote ${relative(cwd, written.path)}`,
-    `build ${bundle.inputs.build.slice(0, 7)}  checked ${bundle.coverage.checked.length}  not checked ${bundle.coverage.notChecked.length}  observations ${bundle.observations.length}`,
+    `build ${bundle.inputs.build.slice(0, 7)}  scenarios checked ${bundle.coverage.checked.length}, not checked ${bundle.coverage.notChecked.length}  observations failed ${count("fail")}, passed ${count("pass")}`,
     ...bundle.coverage.notChecked.map(
       (entry) => `  not checked  ${entry.scenario}  ${entry.reason}`,
     ),
+    ...bundle.observations.map((o) =>
+      [
+        `  ${o.outcome.padEnd(4)}  ${o.scenario}  ${o.requirement}`,
+        `expected ${o.expected}`,
+        `observed ${o.observed}`,
+        ...(o.evidence === undefined ? [] : [`evidence ${bundle.run}/${o.evidence}`]),
+      ].join("  "),
+    ),
   ];
+  // The scan ran and its record is written. Whether a failing observation blocks anything
+  // is for the caller to decide (P9 turns this into a check).
   return { exitCode: 0, stdout: `${lines.join("\n")}\n`, stderr: "" };
 }
 

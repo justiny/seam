@@ -133,7 +133,7 @@ async function withTarget<T>(
 const outDir = () => mkdtempSync(join(tmpdir(), "seam-scan-"));
 
 // Exit check: the output validates against the schema.
-test("scan writes a valid bundle with every scenario not checked", async () => {
+test("scan writes a valid bundle, with scenarios it cannot open reported as not checked", async () => {
   const out = outDir();
   const result = await withTarget(JSON.stringify({ sha: BUILD }), (target) =>
     run(["scan", "--target", target, "--out", out, "--runner", "ci"], repoRoot),
@@ -156,13 +156,19 @@ test("scan writes a valid bundle with every scenario not checked", async () => {
   );
   assert.match(bundle.inputs.contracts[0]?.commit ?? "", /^[0-9a-f]{40}$/);
   assert.match(bundle.inputs.contracts[0]?.tokens ?? "", /^[0-9a-f]{12}$/);
-  assert.deepEqual(bundle.coverage, {
-    checked: [],
-    notChecked: [
-      { scenario: "checkout-default", reason: "no checks implemented" },
-      { scenario: "checkout-long-list", reason: "no checks implemented" },
-    ],
-  });
+  // This target serves only the build file, so neither scenario can load.
+  assert.deepEqual(bundle.coverage.checked, []);
+  assert.deepEqual(
+    bundle.coverage.notChecked.map((entry) => entry.scenario),
+    ["checkout-default", "checkout-long-list"],
+  );
+  for (const entry of bundle.coverage.notChecked) {
+    assert.match(
+      entry.reason,
+      /^cannot load http:\/\/127\.0\.0\.1:\d+\/checkout\?fixture=plans.*HTTP 404$/,
+    );
+  }
+  assert.match(result.stdout, /scenarios checked 0, not checked 2/);
   assert.deepEqual(bundle.observations, []);
 });
 

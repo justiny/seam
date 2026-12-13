@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@seam/core": "0.1.0"
+    "@seam/core": "0.1.0",
+    "playwright": "^1.66.0"
   }
 }

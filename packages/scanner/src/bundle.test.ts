@@ -135,3 +135,18 @@ test("a scenario cannot be both checked and not checked, or observed without bei
     ["bundle/observation-outside-coverage /observations/0/scenario"],
   );
 });
+
+test("evidence files are written to a folder named after the run", () => {
+  const dir = tempDir();
+  const written = writeBundle(dir, bundle(), [{ name: "shot.png", data: Buffer.from("png") }]);
+  assert.ok(written.ok);
+  assert.deepEqual(readdirSync(dir).sort(), [bundle().run, `${bundle().run}.json`]);
+  assert.equal(readFileSync(join(dir, bundle().run, "shot.png"), "utf8"), "png");
+});
+
+test("a refused write leaves the first run's evidence alone", () => {
+  const dir = tempDir();
+  assert.ok(writeBundle(dir, bundle(), [{ name: "shot.png", data: Buffer.from("first") }]).ok);
+  assert.ok(!writeBundle(dir, bundle(), [{ name: "shot.png", data: Buffer.from("second") }]).ok);
+  assert.equal(readFileSync(join(dir, bundle().run, "shot.png"), "utf8"), "first");
+});

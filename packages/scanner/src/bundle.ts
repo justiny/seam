@@ -3,14 +3,19 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Bundle, type ValidationError, validateBundle } from "@seam/core";
+import type { Artifact } from "./rendered.ts";
 
 export type WriteResult = { ok: true; path: string } | { ok: false; errors: ValidationError[] };
 
 /**
- * Writes a bundle to `<dir>/<run>.json`. It refuses a bundle that does not match the schema,
+ * Writes a bundle to `<dir>/<run>.json` and its evidence files to `<dir>/<run>/`. It refuses a bundle that does not match the schema,
  * and it refuses to replace a file that is already there.
  */
-export function writeBundle(dir: string, bundle: Bundle): WriteResult {
+export function writeBundle(
+  dir: string,
+  bundle: Bundle,
+  artifacts: readonly Artifact[] = [],
+): WriteResult {
   const valid = validateBundle(bundle);
   if (!valid.ok) return valid;
 
@@ -35,6 +40,14 @@ export function writeBundle(dir: string, bundle: Bundle): WriteResult {
         },
       ],
     };
+  }
+  // The bundle file was just created, so this run owns the folder beside it.
+  if (artifacts.length > 0) {
+    const folder = join(dir, bundle.run);
+    mkdirSync(folder, { recursive: true });
+    for (const artifact of artifacts) {
+      writeFileSync(join(folder, artifact.name), artifact.data, { flag: "wx" });
+    }
   }
   return { ok: true, path };
 }

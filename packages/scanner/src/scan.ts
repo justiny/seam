@@ -1,5 +1,5 @@
 // One scan: read the signed files, ask the target which build it is, and produce a bundle.
-// In P4 no check runs, so every scenario is reported as not checked (INV-6).
+// A scenario that did not run is reported as not checked and never counts as a pass (INV-6).
 
 import { resolve } from "node:path";
 import {
@@ -9,17 +9,15 @@ import {
   loadContract,
   loadScenarios,
   loadTokens,
-  type NotChecked,
   runId,
   SCENARIOS_PATH,
   type ValidationError,
   validateWorkspace,
 } from "@seam/core";
 import manifest from "../package.json" with { type: "json" };
+import type { Artifact, ContractInput, Render } from "./rendered.ts";
 
 export const scannerVersion: string = manifest.version;
-
-export const NO_CHECKS_REASON = "no checks implemented";
 
 export interface ScanOptions {
   /** Repo root holding `.seam/`. */
@@ -33,9 +31,12 @@ export interface ScanOptions {
   commit: string;
   /** Fetches and parses a JSON document. Injected so tests need no network. */
   fetchJson: (url: string) => Promise<unknown>;
+  /** Runs the rendered checks. Injected so tests can run without a browser. */
+  render: Render;
 }
 
-export type ScanResult = { ok: true; bundle: Bundle } | { ok: false; errors: ValidationError[] };
+export type ScanResult =
+  { ok: true; bundle: Bundle; artifacts: Artifact[] } | { ok: false; errors: ValidationError[] };
 
 function fail(code: string, message: string): ScanResult {
   return { ok: false, errors: [{ code, pointer: "", message }] };
@@ -62,7 +63,7 @@ async function buildSha(options: ScanOptions): Promise<string | ScanResult> {
   return sha;
 }
 
-/** Runs a scan and returns its bundle. It writes nothing. */
+/** Runs a scan and returns its bundle and any evidence files. It writes nothing. */
 export async function scan(options: ScanOptions): Promise<ScanResult> {
   // A scan against signed files that do not validate would measure against nothing.
   const invalid = validateWorkspace(options.root).flatMap((report) =>
@@ -74,6 +75,7 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
   if (!scenarios.ok) return scenarios;
 
   const contracts: BundleContract[] = [];
+  const inputs: ContractInput[] = [];
   const named = new Set<string>();
   for (const path of contractPaths(options.root)) {
     const loaded = loadContract(path);
@@ -82,6 +84,7 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
     if (!tokens.ok) return tokens;
     const { id, revision } = loaded.contract;
     contracts.push({ id, revision, commit: options.commit, tokens: tokens.tokens.revision });
+    inputs.push({ contract: loaded.contract, tokens: tokens.tokens });
     for (const scenario of loaded.contract.scenarios) named.add(scenario);
   }
   if (contracts.length === 0) return fail("scan/no-contracts", "no contracts in .seam/contracts");
@@ -89,9 +92,19 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
   const build = await buildSha(options);
   if (typeof build !== "string") return build;
 
-  const notChecked: NotChecked[] = scenarios.scenarios
-    .filter((scenario) => named.has(scenario.id))
-    .map((scenario) => ({ scenario: scenario.id, reason: NO_CHECKS_REASON }));
+  // Only scenarios a contract names are covered. The list order is the report order.
+  const covered = scenarios.scenarios.filter((scenario) => named.has(scenario.id));
+  let rendered: Awaited<ReturnType<Render>>;
+  try {
+    rendered = await options.render({
+      target: options.target,
+      scenarios: covered,
+      contracts: inputs,
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? (error.message.split("\n")[0] ?? "") : "unknown error";
+    return fail("scan/render-failed", `the rendered checks could not run: ${reason}`);
+  }
 
   return {
     ok: true,
@@ -100,8 +113,9 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
       runner: options.runner,
       scanner: scannerVersion,
       inputs: { target: options.target, build, contracts },
-      coverage: { checked: [], notChecked },
-      observations: [],
+      coverage: { checked: rendered.checked, notChecked: rendered.notChecked },
+      observations: rendered.observations,
     },
+    artifacts: rendered.artifacts,
   };
 }
