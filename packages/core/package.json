@@ -6,5 +6,8 @@
   "description": "Contract loader and validator, scenarios, tokens, findings and the signatures policy.",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0"
   }
 }

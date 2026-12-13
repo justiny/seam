@@ -9,5 +9,8 @@
   },
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@seam/core": "0.1.0"
   }
 }

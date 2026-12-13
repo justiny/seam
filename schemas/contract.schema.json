@@ -1,0 +1,333 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/justiny/seam/schemas/contract.schema.json",
+  "title": "Seam contract",
+  "description": "Requirements for one component, signed by its owners. A contract holds requirements only. Observed values live in scan bundles (INV-3).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "revision", "source", "owners", "scenarios", "requirements"],
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/slug"
+    },
+    "revision": {
+      "description": "Raised by one in every signed change.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "tokens"],
+      "properties": {
+        "code": {
+          "description": "Repo-relative path to the component, with an optional #export.",
+          "type": "string",
+          "minLength": 1
+        },
+        "tokens": {
+          "description": "Repo-relative path to the tokens file.",
+          "type": "string",
+          "minLength": 1
+        },
+        "design": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ref", "revision"],
+          "properties": {
+            "ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "revision": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "owners": {
+      "description": "GitHub logins by concern. Each group needs at least one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["appearance", "behavior", "accessibility"],
+      "properties": {
+        "appearance": {
+          "$ref": "#/$defs/ownerGroup"
+        },
+        "behavior": {
+          "$ref": "#/$defs/ownerGroup"
+        },
+        "accessibility": {
+          "$ref": "#/$defs/ownerGroup"
+        }
+      }
+    },
+    "scenarios": {
+      "description": "Ids of the scenarios every requirement is checked in.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/slug"
+      }
+    },
+    "outOfScope": {
+      "description": "States and variants this contract says nothing about.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "requirements": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/requirement"
+      }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "token": {
+      "description": "A token name as a dotted path, such as space.6.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+    },
+    "ownerGroup": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "description": "A GitHub login.",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9](-?[A-Za-z0-9])*$"
+      }
+    },
+    "requirement": {
+      "description": "One rule with one assertion kind. The kind decides which other fields are allowed.",
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slug"
+        },
+        "kind": {
+          "enum": [
+            "token-binding",
+            "style-equals-token",
+            "min-size",
+            "max-count",
+            "largest-text",
+            "accessible-name",
+            "manual"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "token-binding"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/tokenRule"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "style-equals-token"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/tokenRule"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "min-size"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["part", "width", "height"],
+            "properties": {
+              "id": true,
+              "kind": true,
+              "part": {
+                "$ref": "#/$defs/slug"
+              },
+              "width": {
+                "description": "CSS pixels.",
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "height": {
+                "description": "CSS pixels.",
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "max-count"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["part", "selector", "max"],
+            "properties": {
+              "id": true,
+              "kind": true,
+              "part": {
+                "$ref": "#/$defs/slug"
+              },
+              "selector": {
+                "description": "CSS selector, matched inside the part.",
+                "type": "string",
+                "minLength": 1
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "largest-text"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["part", "than"],
+            "properties": {
+              "id": true,
+              "kind": true,
+              "part": {
+                "$ref": "#/$defs/slug"
+              },
+              "than": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "#/$defs/slug"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "accessible-name"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["part", "pattern"],
+            "properties": {
+              "id": true,
+              "kind": true,
+              "part": {
+                "$ref": "#/$defs/slug"
+              },
+              "pattern": {
+                "description": "Regular expression the accessible name must match.",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "manual"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["statement"],
+            "properties": {
+              "id": true,
+              "kind": true,
+              "statement": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "tokenRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["part", "property", "token"],
+      "properties": {
+        "id": true,
+        "kind": true,
+        "part": {
+          "$ref": "#/$defs/slug"
+        },
+        "property": {
+          "description": "A CSS property name.",
+          "type": "string",
+          "minLength": 1
+        },
+        "token": {
+          "$ref": "#/$defs/token"
+        }
+      }
+    }
+  }
+}

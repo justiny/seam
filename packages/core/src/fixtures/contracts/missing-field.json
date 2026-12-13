@@ -1,0 +1,55 @@
+{
+  "id": "plan-card",
+  "revision": 1,
+  "source": {
+    "code": "examples/checkout/src/components/PlanCard.ts#createPlanCard",
+    "tokens": "tokens/tokens.json"
+  },
+  "owners": {
+    "appearance": ["justiny"],
+    "behavior": ["justiny"],
+    "accessibility": ["justiny"]
+  },
+  "scenarios": ["checkout-default", "checkout-long-list"],
+  "outOfScope": ["compact density", "dark theme"],
+  "requirements": [
+    {
+      "id": "padding-binding",
+      "kind": "token-binding",
+      "part": "root",
+      "property": "padding",
+      "token": "space.6"
+    },
+    {
+      "id": "padding-rendered",
+      "kind": "style-equals-token",
+      "part": "root",
+      "property": "padding",
+      "token": "space.6"
+    },
+    {
+      "id": "price-largest",
+      "kind": "largest-text",
+      "part": "price",
+      "than": ["title", "features", "action"]
+    },
+    {
+      "id": "features-max",
+      "kind": "max-count",
+      "part": "features",
+      "selector": "li",
+      "max": 6
+    },
+    {
+      "id": "target-size",
+      "kind": "min-size",
+      "part": "action",
+      "width": 44
+    },
+    {
+      "id": "keyboard-and-screen-reader",
+      "kind": "manual",
+      "statement": "A plan can be chosen by keyboard and is announced with its tier and price."
+    }
+  ]
+}
