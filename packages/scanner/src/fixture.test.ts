@@ -14,6 +14,8 @@ import { scan } from "./scan.ts";
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
 const fixtureRoot = join(repoRoot, "examples", "checkout");
 
+const cssPath = join("examples", "checkout", "src", "components", "plan-card.css");
+
 let target = "";
 let server: ChildProcess | undefined;
 
@@ -33,6 +35,18 @@ async function fetchJson(url: string): Promise<unknown> {
   return body;
 }
 
+async function waitFor(url: string): Promise<void> {
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    try {
+      await fetchJson(`${url}/seam-build.json`);
+      return;
+    } catch {
+      await new Promise((done) => setTimeout(done, 100));
+    }
+  }
+  throw new Error("the fixture server did not start");
+}
+
 before(async () => {
   execFileSync("npm", ["run", "build", "--silent"], { cwd: fixtureRoot, stdio: "ignore" });
   const port = await freePort();
@@ -41,15 +55,7 @@ before(async () => {
     stdio: "ignore",
   });
   target = `http://127.0.0.1:${port}`;
-  for (let attempt = 0; attempt < 50; attempt += 1) {
-    try {
-      await fetchJson(`${target}/seam-build.json`);
-      return;
-    } catch {
-      await new Promise((done) => setTimeout(done, 100));
-    }
-  }
-  throw new Error("the fixture server did not start");
+  await waitFor(target);
 });
 after(() => server?.kill());
 
@@ -106,14 +112,24 @@ test("the fixture's planted faults are measured and everything else passes", asy
 
   assert.equal(find(bundle, "price-largest", "checkout-default").outcome, "pass");
 
-  // Four rendered requirements in each of two scenarios. Binding and manual are not rendered checks.
-  assert.equal(bundle.observations.length, 8);
+  // Exit check (P6): the fixture's `padding: 20px` fails binding as a literal.
+  const binding = find(bundle, "padding-binding", "checkout-default");
+  assert.deepEqual(
+    [binding.check, binding.expected, binding.observed, binding.outcome],
+    ["token-binding", "space.6", "literal 20px", "fail"],
+  );
+  assert.match(binding.evidence ?? "", /^examples\/checkout\/src\/components\/plan-card\.css:\d+$/);
+
+  // Four rendered requirements and one binding in each of two scenarios. Manual is P7's.
+  assert.equal(bundle.observations.length, 10);
   assert.deepEqual(
     bundle.observations
       .filter((o) => o.outcome === "fail")
       .map((o) => `${o.requirement} ${o.scenario}`),
     [
+      "padding-binding checkout-default",
       "padding-rendered checkout-default",
+      "padding-binding checkout-long-list",
       "padding-rendered checkout-long-list",
       "features-max checkout-long-list",
     ],
@@ -126,6 +142,7 @@ test("a scenario with a broken locator is reported as not checked", async () => 
   cpSync(join(repoRoot, ".seam"), join(root, ".seam"), { recursive: true });
   mkdirSync(join(root, "tokens"));
   cpSync(join(repoRoot, "tokens", "tokens.json"), join(root, "tokens", "tokens.json"));
+  cpSync(join(repoRoot, cssPath), join(root, cssPath), { recursive: true });
   const path = join(root, ".seam", "scenarios.json");
   const list: unknown = JSON.parse(readFileSync(path, "utf8"));
   assert.ok(Array.isArray(list));
@@ -175,4 +192,78 @@ test("the fixture's text is drawn in the bundled font", async () => {
   } finally {
     await browser.close();
   }
+});
+
+// P6's exit checks: the same component with four ways of writing its padding. Each variant is a
+// copy of the built fixture and of the repo's signed files, with one declaration changed.
+async function scanVariant(padding: string): Promise<{ binding: string; rendered: string }> {
+  const css = readFileSync(join(repoRoot, cssPath), "utf8");
+  assert.ok(css.includes("padding: 20px;"), "the planted fault has moved");
+  const variant = css.replace("padding: 20px;", `padding: ${padding};`);
+
+  const root = mkdtempSync(join(tmpdir(), "seam-variant-"));
+  cpSync(join(repoRoot, ".seam"), join(root, ".seam"), { recursive: true });
+  mkdirSync(join(root, "tokens"));
+  cpSync(join(repoRoot, "tokens", "tokens.json"), join(root, "tokens", "tokens.json"));
+  mkdirSync(join(root, cssPath, ".."), { recursive: true });
+  writeFileSync(join(root, cssPath), variant);
+
+  const dist = join(root, "dist");
+  cpSync(join(fixtureRoot, "dist"), dist, { recursive: true });
+  writeFileSync(join(dist, "plan-card.css"), variant);
+
+  const port = await freePort();
+  const variantServer = spawn(process.execPath, ["scripts/serve.ts", String(port), dist], {
+    cwd: fixtureRoot,
+    stdio: "ignore",
+  });
+  const variantTarget = `http://127.0.0.1:${port}`;
+  try {
+    await waitFor(variantTarget);
+    const result = await scan({
+      root,
+      target: variantTarget,
+      runner: "local",
+      time: new Date(),
+      commit: "0".repeat(40),
+      fetchJson,
+      render: renderScenarios,
+    });
+    assert.ok(result.ok);
+    const show = (requirement: string) => {
+      const o = find(result.bundle, requirement, "checkout-default");
+      return `${o.outcome}: ${o.observed}`;
+    };
+    return { binding: show("padding-binding"), rendered: show("padding-rendered") };
+  } finally {
+    variantServer.kill();
+  }
+}
+
+test("padding: 20px fails binding as a literal, and fails rendered", async () => {
+  assert.deepEqual(await scanVariant("20px"), {
+    binding: "fail: literal 20px",
+    rendered: "fail: 20px",
+  });
+});
+
+test("padding: var(--space-5) fails binding as another token", async () => {
+  assert.deepEqual(await scanVariant("var(--space-5)"), {
+    binding: "fail: other token space.5",
+    rendered: "fail: 20px",
+  });
+});
+
+test("padding: 24px fails binding while the rendered check passes", async () => {
+  assert.deepEqual(await scanVariant("24px"), {
+    binding: "fail: literal 24px",
+    rendered: "pass: 24px",
+  });
+});
+
+test("padding: var(--space-6) passes both", async () => {
+  assert.deepEqual(await scanVariant("var(--space-6)"), {
+    binding: "pass: space.6",
+    rendered: "pass: 24px",
+  });
 });

@@ -1,9 +1,13 @@
 {
   "id": "plan-card",
-  "revision": 1,
+  "revision": 2,
   "source": {
     "code": "examples/checkout/src/components/PlanCard.ts#createPlanCard",
-    "tokens": "tokens/tokens.json"
+    "tokens": "tokens/tokens.json",
+    "styles": ["examples/checkout/src/components/plan-card.css"],
+    "parts": {
+      "root": "[data-seam='plan-card']"
+    }
   },
   "owners": {
     "appearance": ["justiny"],

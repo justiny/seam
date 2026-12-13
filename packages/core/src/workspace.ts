@@ -31,11 +31,21 @@ export function contractPaths(root: string): string[] {
 
 /** Errors for scenarios and tokens a valid contract names but the repo does not have. */
 function referenceErrors(
+  root: string,
   contract: Contract,
   scenarioIds: ReadonlySet<string> | undefined,
   tokens: TokensResult,
 ): ValidationError[] {
   const errors: ValidationError[] = [];
+
+  (contract.source.styles ?? []).forEach((path, index) => {
+    if (existsSync(resolve(root, path))) return;
+    errors.push({
+      code: "contract/unknown-stylesheet",
+      pointer: `/source/styles/${index}`,
+      message: `stylesheet "${path}" does not exist`,
+    });
+  });
 
   // With no usable scenario list there is nothing to compare against, and that file's
   // own report already fails the run.
@@ -98,6 +108,7 @@ export function validateWorkspace(root: string, files: readonly string[] = []): 
     }
     const { contract } = loaded;
     const errors = referenceErrors(
+      root,
       contract,
       scenarioIds,
       loadTokens(resolve(root, contract.source.tokens)),

@@ -1,4 +1,5 @@
 // @seam/scanner: Scan bundle writer and the rendered, binding and accessibility checks.
+export { type BindingResult, checkBindings } from "./binding.ts";
 export { type WriteResult, writeBundle } from "./bundle.ts";
 export {
   type Artifact,
