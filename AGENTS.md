@@ -84,3 +84,30 @@ The phases rely on these. A default can change, and the phase that owns it recor
 | A10 | The UI is plain custom elements with no framework and no bundler. | Default. Lit is the alternative. |
 | A11 | The deployed build serves `/seam-build.json` with its commit SHA. | Default |
 | A12 | The runner for the model step is chosen in P18. | OPEN |
+
+## Repo layout and commands
+
+Added in P1. Node is pinned to the major in `.node-version`. Install once with `npm ci` at the repo root.
+
+| Path | What it holds |
+| --- | --- |
+| `packages/core` | Loader, validator, scenarios, tokens, findings, signatures policy |
+| `packages/cli` | The `seam` command |
+| `packages/scanner` | Bundle writer and the checks |
+| `packages/server` | Local read API |
+| `packages/ui` | Seam's own screens |
+| `packages/mcp` | MCP server |
+| `examples/checkout` | The pilot fixture app. Its padding fault is planted; do not fix it. |
+| `tokens/tokens.json` | The fixture's design tokens |
+| `schemas/` | JSON Schemas |
+| `docs/adr/` | Decision records, numbered in order |
+
+| Command | What it does |
+| --- | --- |
+| `npm run check` | Typecheck, lint, format check and unit tests. CI runs the same command. |
+| `npm run format` | Apply formatting and safe lint fixes |
+| `npm test` | Unit tests only |
+| `npx seam --version` | Run the CLI |
+| `npm run build --workspace seam-example-checkout` | Build the fixture into `examples/checkout/dist` |
+
+Node runs the TypeScript in `packages/` directly, so there is no build step for them. Relative imports end in `.ts`. Tests sit beside the code as `*.test.ts`. The `any` type is a lint error.

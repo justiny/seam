@@ -1,0 +1,10 @@
+{
+  "name": "@seam/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Contract loader and validator, scenarios, tokens, findings and the signatures policy.",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

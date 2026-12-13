@@ -1,0 +1,13 @@
+{
+  "name": "@seam/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The seam command.",
+  "bin": {
+    "seam": "./src/bin.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

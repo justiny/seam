@@ -1,0 +1,25 @@
+{
+  "name": "seam",
+  "private": true,
+  "type": "module",
+  "description": "A thin layer that keeps design and code in agreement.",
+  "engines": {
+    "node": ">=26"
+  },
+  "workspaces": [
+    "packages/*",
+    "examples/*"
+  ],
+  "scripts": {
+    "check": "npm run typecheck && npm run lint && npm test",
+    "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspace seam-example-checkout",
+    "lint": "biome ci .",
+    "format": "biome check --write .",
+    "test": "node --test \"packages/*/src/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}

@@ -13,11 +13,11 @@ export function isPlan(value: unknown): value is Plan {
   if (typeof value !== "object" || value === null) return false;
   const record = value as Record<string, unknown>;
   return (
-    typeof record["tier"] === "string" &&
-    typeof record["name"] === "string" &&
-    typeof record["price"] === "number" &&
-    Array.isArray(record["features"]) &&
-    record["features"].every((feature) => typeof feature === "string")
+    typeof record.tier === "string" &&
+    typeof record.name === "string" &&
+    typeof record.price === "number" &&
+    Array.isArray(record.features) &&
+    record.features.every((feature) => typeof feature === "string")
   );
 }
 
@@ -26,14 +26,14 @@ function part<K extends keyof HTMLElementTagNameMap>(
   name: string,
 ): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
-  element.dataset["seamPart"] = name;
+  element.dataset.seamPart = name;
   return element;
 }
 
 export function createPlanCard(plan: Plan): HTMLElement {
   const root = part("article", "root");
-  root.dataset["seam"] = "plan-card";
-  root.dataset["tier"] = plan.tier;
+  root.dataset.seam = "plan-card";
+  root.dataset.tier = plan.tier;
 
   const title = part("h2", "title");
   title.textContent = plan.name;

@@ -45,7 +45,7 @@ async function render(): Promise<void> {
   try {
     const plans = await loadPlans(fixture);
     container.replaceChildren(...plans.map(createPlanCard));
-    container.dataset["fixture"] = fixture;
+    container.dataset.fixture = fixture;
   } catch (error) {
     showError(container, error instanceof Error ? error.message : "Could not load plans.");
   }

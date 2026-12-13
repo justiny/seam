@@ -1,0 +1,10 @@
+{
+  "name": "@seam/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Seam's own screens, as custom elements.",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

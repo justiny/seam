@@ -1,7 +1,7 @@
 // Serves dist/ on 127.0.0.1 for local checks. Usage: npm run serve [-- <port>]
 
-import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
+import { createServer } from "node:http";
 import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 

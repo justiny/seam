@@ -1,0 +1,10 @@
+{
+  "name": "@seam/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server that gives coding agents the same facts a person sees.",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

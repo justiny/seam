@@ -1,0 +1,10 @@
+{
+  "name": "@seam/scanner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Scan bundle writer and the rendered, binding and accessibility checks.",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
