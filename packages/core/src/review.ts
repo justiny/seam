@@ -6,10 +6,16 @@
 import { type Contract, validateContract } from "./contract.ts";
 import { type ContractDiff, diffContracts } from "./contract-diff.ts";
 import { formatSigned } from "./format.ts";
-import type { Check, GitHubPort, PullRequestDetail } from "./github.ts";
+import {
+  type Check,
+  findingTrailers,
+  type GitHubPort,
+  type PullRequest,
+  type PullRequestDetail,
+} from "./github.ts";
 import { type Owners, validateOwners } from "./owners.ts";
 import { applyPatch } from "./patch.ts";
-import { loadProposal, markPublished, type SavedProposal } from "./proposal.ts";
+import { loadProposal, markPublished, type Proposal, type SavedProposal } from "./proposal.ts";
 import {
   evaluate,
   type GroupStatus,
@@ -214,23 +220,19 @@ export async function decline(
 }
 
 /**
- * Publishes a saved proposal: a branch, one commit that changes the contract file, and a pull
- * request, all authored by the token's owner. The proposal is checked again against the
- * default branch as it is now.
+ * Checks a proposal against the default branch as it is now, then makes a branch, one commit
+ * that changes the contract file, and a pull request. All three are in the token owner's
+ * name. Nothing is written when a check fails.
  */
-export async function publishProposal(
+async function publishPatch(
   github: GitHubPort,
   root: string,
-  id: string,
-): Promise<SavedProposal> {
-  const saved = loadProposal(root, id);
-  if (saved === undefined) {
-    throw new ReviewError("proposal/unknown", 404, `no saved proposal "${id}"`);
-  }
-  if (saved.pullRequest !== undefined) return saved;
-
+  proposal: Proposal,
+  branch: string,
+  trailer: string,
+): Promise<PullRequest> {
   const base = await github.defaultBranch();
-  const path = `${CONTRACTS}/${saved.contract}.json`;
+  const path = `${CONTRACTS}/${proposal.contract}.json`;
   const file = await github.fileAt(path, base);
   const current = file === undefined ? undefined : parse(file.text);
   const before = validateContract(current);
@@ -241,14 +243,14 @@ export async function publishProposal(
       `${path} is not a valid contract on ${base}.`,
     );
   }
-  if (before.contract.revision !== saved.baseRevision) {
+  if (before.contract.revision !== proposal.baseRevision) {
     throw new ReviewError(
       "proposal/stale-base",
       409,
-      `This proposal was written against revision ${saved.baseRevision}, but ${base} is at revision ${before.contract.revision}. Draft it again.`,
+      `This proposal was written against revision ${proposal.baseRevision}, but ${base} is at revision ${before.contract.revision}. Draft it again.`,
     );
   }
-  const applied = applyPatch(current, saved.patch);
+  const applied = applyPatch(current, proposal.patch);
   if (!applied.ok) {
     throw new ReviewError("proposal/refused", 422, "The patch no longer applies.", applied.errors);
   }
@@ -281,21 +283,96 @@ export async function publishProposal(
     );
   }
 
-  const title = (saved.reason.split("\n")[0] ?? "").slice(0, 72);
-  const branch = `seam/proposal-${saved.id}`;
+  const title = `Propose: ${(proposal.reason.split("\n")[0] ?? "").slice(0, 72)}`;
   await github.createBranch(branch, await github.branchHead(base));
   await github.putFile({
     path,
     branch,
     text: formatSigned(applied.value),
     sha: file.sha,
-    message: `Propose: ${title}`,
+    message: title,
   });
-  const pull = await github.openPullRequest({
-    title: `Propose: ${title}`,
+  return github.openPullRequest({
+    title,
     head: branch,
     base,
-    body: `${saved.reason}\n\nChanges contract \`${saved.contract}\` from revision ${saved.baseRevision} to ${saved.baseRevision + 1}.\n\nProposal \`${saved.id}\`, drafted in Seam.`,
+    body: `${proposal.reason}\n\nChanges contract \`${proposal.contract}\` from revision ${proposal.baseRevision} to ${proposal.baseRevision + 1}.\n\n${trailer}`,
   });
+}
+
+/**
+ * Publishes a proposal a person saved, in that person's name. A second publish returns the
+ * pull request the first one opened.
+ */
+export async function publishProposal(
+  github: GitHubPort,
+  root: string,
+  id: string,
+): Promise<SavedProposal> {
+  const saved = loadProposal(root, id);
+  if (saved === undefined) {
+    throw new ReviewError("proposal/unknown", 404, `no saved proposal "${id}"`);
+  }
+  if (saved.pullRequest !== undefined) return saved;
+  const pull = await publishPatch(
+    github,
+    root,
+    saved,
+    `seam/proposal-${saved.id}`,
+    `Proposal \`${saved.id}\`, drafted in Seam.`,
+  );
   return markPublished(root, saved, { number: pull.number, url: pull.url });
+}
+
+export interface PublishedDraft {
+  pullRequest: { number: number; url: string };
+  /** True when an open pull request already named this finding, and nothing new was opened. */
+  reused: boolean;
+}
+
+/**
+ * Publishes an agent's draft with a bot's token. The pull request's author then counts for
+ * no owner group (S5), so an agent can propose and never sign. A token whose owner is an
+ * owner here is refused. With a finding key, an open pull request that already names the
+ * finding is returned instead of opening another.
+ */
+export async function publishDraft(
+  bot: GitHubPort,
+  root: string,
+  proposal: Proposal,
+  findingKey?: string,
+  now: Date = new Date(),
+): Promise<PublishedDraft> {
+  if (findingKey !== undefined) {
+    const open = (await bot.openPullRequests()).find((pull) =>
+      findingTrailers(pull.body).includes(findingKey),
+    );
+    if (open !== undefined) {
+      return { pullRequest: { number: open.number, url: open.url }, reused: true };
+    }
+  }
+  const author = await bot.viewer();
+  const base = await baseState(bot, await bot.defaultBranch());
+  const owners = [
+    ...base.baseContracts.flatMap(({ contract }) => Object.values(contract.owners).flat()),
+    ...Object.values(base.baseOwners?.owners ?? {}).flat(),
+  ];
+  if (owners.some((owner) => owner.toLowerCase() === author.login.toLowerCase())) {
+    throw new ReviewError(
+      "proposal/author-is-owner",
+      403,
+      `The bot token belongs to ${author.login}, who is an owner here. A draft is published by an account that owns no group, so its author never counts as a signature.`,
+    );
+  }
+  const stamp = now.toISOString().replace(/[-:.]/g, "");
+  const pull = await publishPatch(
+    bot,
+    root,
+    proposal,
+    `seam/draft-${proposal.contract}-r${proposal.baseRevision}-${stamp}`,
+    findingKey === undefined
+      ? "Drafted by an agent through Seam."
+      : `Drafted by an agent through Seam.\n\nSeam-Finding: ${findingKey}`,
+  );
+  return { pullRequest: { number: pull.number, url: pull.url }, reused: false };
 }

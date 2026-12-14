@@ -14,6 +14,7 @@ import { parseArgs } from "node:util";
 import {
   BUNDLES_DIR,
   type Contract,
+  checkoutRepo,
   contractPaths,
   createGitHubClient,
   DB_FILE,
@@ -27,7 +28,7 @@ import {
   loadOwners,
   loadTokens,
   OWNERS_PATH,
-  parseGitHubRemote,
+  personToken,
   readFindings,
   rebuildIndex,
   resolveToken,
@@ -334,34 +335,11 @@ export interface CliDeps {
   serving?: (url: string) => Promise<void>;
 }
 
-function git(cwd: string, args: string[]): string | undefined {
-  try {
-    return execFileSync("git", args, {
-      cwd,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-  } catch {
-    return undefined;
-  }
-}
-
 /** The repo's GitHub, from its origin remote. The token never leaves this process. */
 function githubFor(cwd: string): GitHubPort | undefined {
-  const remote = git(cwd, ["remote", "get-url", "origin"]);
-  const repo = remote === undefined ? undefined : parseGitHubRemote(remote);
+  const repo = checkoutRepo(cwd);
   if (repo === undefined) return undefined;
-  let token = process.env.GITHUB_TOKEN;
-  if (token === undefined || token === "") {
-    try {
-      token = execFileSync("gh", ["auth", "token"], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      }).trim();
-    } catch {
-      token = undefined;
-    }
-  }
+  const token = personToken();
   return createGitHubClient({ ...repo, ...(token ? { token } : {}) });
 }
 

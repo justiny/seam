@@ -129,6 +129,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | Open `http://127.0.0.1:4174/drift.html`, `/ledger.html` or `/lenses.html` | With `seam serve` running: the Drift, Activity and Lenses screens. Lenses saves proposals to `seam-proposals/`, which git ignores. |
 | Open `http://127.0.0.1:4174/contract.html` | With `seam serve` running: review a pull request that changes a signed file. Sign and Decline post a real review on GitHub as the token's owner, and Publish opens a real pull request. Do not press them in a check without asking first. |
 | Open `http://127.0.0.1:4174/dev/components.html` | With `seam serve` running: every base UI element in each state. |
+| `npx seam-mcp` | Start the MCP server for the checkout in the current folder, over stdio. Four tools: `get_contract`, `list_drift`, `list_usages`, `draft_proposal`. Publishing a draft needs a bot's token in `SEAM_BOT_TOKEN` and opens a real pull request. |
 | `npx seam tokens resolve <name>` | Print a token's value and the tokens revision |
 | `npm run build --workspace seam-example-checkout` | Build the fixture into `examples/checkout/dist` |
 
