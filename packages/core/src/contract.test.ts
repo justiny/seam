@@ -42,13 +42,16 @@ test("the pilot contract carries the padding rule the fixture breaks", () => {
   );
 });
 
-// Exit check: five broken fixtures each fail with the expected error code.
+// P2 exit check: five broken fixtures each fail with the expected error code. P6 added two more.
 const broken: [name: string, expected: string[]][] = [
   ["duplicate-requirement-id", ["contract/duplicate-requirement-id /requirements/1/id"]],
   ["empty-owner-group", ["contract/empty-owner-group /owners/accessibility"]],
   ["unknown-assertion-kind", ["contract/unknown-assertion-kind /requirements/2/kind"]],
   ["observed-field", ["contract/observed-field /requirements/1/observed"]],
   ["missing-field", ["schema/required /requirements/4/height"]],
+  // P6: a token-binding needs to know which stylesheets to read and which selector a part uses.
+  ["missing-styles", ["contract/missing-styles /source/styles"]],
+  ["unmapped-part", ["contract/unmapped-part /requirements/0/part"]],
 ];
 
 for (const [name, expected] of broken) {
@@ -83,7 +86,7 @@ test("the schema accepts every listed assertion kind and no others", () => {
 test("the schema itself rejects a field named observed wherever it is put", () => {
   const places: [where: string, edit: (contract: Record<string, unknown>) => void][] = [
     ["", (c) => Object.assign(c, { observed: "20px" })],
-    ["/source", (c) => Object.assign(c, { source: { code: "a", tokens: "b", observed: 1 } })],
+    ["/source", (c) => Object.assign(c, { source: { ...Object(c.source), observed: 1 } })],
     ["/owners", (c) => Object.assign(c, { owners: { ...Object(c.owners), observed: ["x"] } })],
     [
       "/requirements/0",
@@ -135,4 +138,24 @@ test("values that are not objects are refused, not thrown on", () => {
       ["schema/type "],
     );
   }
+});
+
+test("a contract with no token-binding needs neither styles nor parts", () => {
+  const contract = pilot();
+  contract.source = { code: "a", tokens: "b" };
+  contract.requirements = [{ id: "x", kind: "manual", statement: "s" }];
+  assert.deepEqual(validateContract(contract).ok, true);
+});
+
+test("styles and parts are checked for shape", () => {
+  const codes = (source: Record<string, unknown>) => {
+    const contract = pilot();
+    contract.source = { code: "a", tokens: "b", ...source };
+    contract.requirements = [{ id: "x", kind: "manual", statement: "s" }];
+    const result = validateContract(contract);
+    return result.ok ? [] : result.errors.map((error) => `${error.code} ${error.pointer}`);
+  };
+  assert.deepEqual(codes({ styles: [] }), ["schema/minItems /source/styles"]);
+  assert.deepEqual(codes({ parts: { root: "" } }), ["schema/minLength /source/parts/root"]);
+  assert.deepEqual(codes({ parts: { Root: ".card" } }).length > 0, true);
 });

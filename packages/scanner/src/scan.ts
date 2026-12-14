@@ -9,12 +9,14 @@ import {
   loadContract,
   loadScenarios,
   loadTokens,
+  type Observation,
   runId,
   SCENARIOS_PATH,
   type ValidationError,
   validateWorkspace,
 } from "@seam/core";
 import manifest from "../package.json" with { type: "json" };
+import { checkBindings } from "./binding.ts";
 import type { Artifact, ContractInput, Render } from "./rendered.ts";
 
 export const scannerVersion: string = manifest.version;
@@ -106,6 +108,36 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
     return fail("scan/render-failed", `the rendered checks could not run: ${reason}`);
   }
 
+  // A binding is read from source, so it holds in every scenario. It is reported once per
+  // checked scenario the contract names, and never for a scenario that did not run (INV-6).
+  let bindings: ReturnType<typeof checkBindings>;
+  try {
+    bindings = checkBindings(options.root, inputs);
+  } catch (error) {
+    const reason = error instanceof Error ? (error.message.split("\n")[0] ?? "") : "unknown error";
+    return fail("scan/binding-failed", `the binding check could not run: ${reason}`);
+  }
+  const observations: Observation[] = [...rendered.observations];
+  for (const scenario of rendered.checked) {
+    for (const { contract } of inputs) {
+      if (!contract.scenarios.includes(scenario)) continue;
+      for (const binding of bindings) {
+        if (binding.contract !== contract.id) continue;
+        observations.push({ ...binding, scenario, check: "token-binding" });
+      }
+    }
+  }
+
+  // Report order: scenario, then contract, then the requirement's place in its contract.
+  const scenarioOrder = covered.map((scenario) => scenario.id);
+  const requirementOrder = inputs.flatMap(({ contract }) =>
+    contract.requirements.map((requirement) => `${contract.id}/${requirement.id}`),
+  );
+  const rank = (o: Observation) =>
+    scenarioOrder.indexOf(o.scenario) * requirementOrder.length +
+    requirementOrder.indexOf(`${o.contract}/${o.requirement}`);
+  observations.sort((a, b) => rank(a) - rank(b));
+
   return {
     ok: true,
     bundle: {
@@ -114,7 +146,7 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
       scanner: scannerVersion,
       inputs: { target: options.target, build, contracts },
       coverage: { checked: rendered.checked, notChecked: rendered.notChecked },
-      observations: rendered.observations,
+      observations,
     },
     artifacts: rendered.artifacts,
   };

@@ -35,6 +35,8 @@ function options(overrides: Partial<ScanOptions> = {}): ScanOptions {
 function copyOfRepo(): string {
   const root = mkdtempSync(join(tmpdir(), "seam-scan-root-"));
   cpSync(join(repoRoot, ".seam"), join(root, ".seam"), { recursive: true });
+  const css = join("examples", "checkout", "src", "components", "plan-card.css");
+  cpSync(join(repoRoot, css), join(root, css), { recursive: true });
   mkdirSync(join(root, "tokens"));
   cpSync(join(repoRoot, "tokens", "tokens.json"), join(root, "tokens", "tokens.json"));
   return root;
@@ -51,7 +53,7 @@ test("a scan where nothing ran lists every scenario as not checked and observes 
     target: "http://127.0.0.1:4173",
     build: BUILD,
     contracts: [
-      { id: "plan-card", revision: 1, commit: COMMIT, tokens: bundle.inputs.contracts[0]?.tokens },
+      { id: "plan-card", revision: 2, commit: COMMIT, tokens: bundle.inputs.contracts[0]?.tokens },
     ],
   });
   assert.deepEqual(bundle.coverage.checked, []);
@@ -169,7 +171,14 @@ test("what the rendered checks report becomes the bundle's coverage and observat
     checked: ["checkout-default"],
     notChecked: [{ scenario: "checkout-long-list", reason: "fixture missing" }],
   });
-  assert.equal(result.bundle.observations.length, 1);
+  // The binding check adds its own observation, but only for the scenario that was checked.
+  assert.deepEqual(
+    result.bundle.observations.map((o) => [o.requirement, o.scenario, o.check, o.outcome]),
+    [
+      ["padding-binding", "checkout-default", "token-binding", "fail"],
+      ["padding-rendered", "checkout-default", "style-equals-token", "fail"],
+    ],
+  );
   assert.deepEqual(
     result.artifacts.map((artifact) => artifact.name),
     ["shot.png"],

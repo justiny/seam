@@ -44,6 +44,27 @@
               "minLength": 1
             }
           }
+        },
+        "styles": {
+          "description": "Repo-relative stylesheets the binding check reads. Needed when a requirement is a token-binding.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "parts": {
+          "description": "Part name to the CSS selector its rules use in the stylesheets, written by hand. Needed for each part a token-binding names.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/slug"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },

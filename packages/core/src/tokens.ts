@@ -62,3 +62,17 @@ export function resolveToken(tokens: Tokens, name: string): ResolvedToken | unde
   }
   return typeof node === "string" ? { value: node, revision: tokens.revision } : undefined;
 }
+
+/** The CSS custom property a token compiles to: `space.6` becomes `--space-6`. */
+export function tokenCustomProperty(name: string): string {
+  return `--${name.split(".").join("-")}`;
+}
+
+/** Every token name in the file, as dotted paths. */
+export function tokenNames(tokens: Tokens): string[] {
+  const walk = (tree: TokenTree, path: string[]): string[] =>
+    Object.entries(tree).flatMap(([key, value]) =>
+      typeof value === "string" ? [[...path, key].join(".")] : walk(value, [...path, key]),
+    );
+  return walk(tokens.tree, []);
+}

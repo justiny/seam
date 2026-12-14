@@ -20,6 +20,8 @@ function summary(root: string, files: string[] = []): string[] {
 function copyOfRepo(): string {
   const root = mkdtempSync(join(tmpdir(), "seam-workspace-"));
   cpSync(join(repoRoot, ".seam"), join(root, ".seam"), { recursive: true });
+  const css = join("examples", "checkout", "src", "components", "plan-card.css");
+  cpSync(join(repoRoot, css), join(root, css), { recursive: true });
   mkdirSync(join(root, "tokens"));
   cpSync(join(repoRoot, "tokens", "tokens.json"), join(root, "tokens", "tokens.json"));
   return root;
@@ -90,5 +92,12 @@ test("a contract that fails its own schema is not checked for references", () =>
   assert.deepEqual(summary(repoRoot, [`${fixtures}/observed-field.json`]), [
     "ok .seam/scenarios.json",
     `${fixtures}/observed-field.json contract/observed-field /requirements/1/observed`,
+  ]);
+});
+
+test("a contract naming a stylesheet that does not exist fails", () => {
+  assert.deepEqual(summary(repoRoot, [`${fixtures}/unknown-stylesheet.json`]), [
+    "ok .seam/scenarios.json",
+    `${fixtures}/unknown-stylesheet.json contract/unknown-stylesheet /source/styles/0`,
   ]);
 });

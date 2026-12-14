@@ -33,6 +33,8 @@ export {
   resolveToken,
   type Tokens,
   type TokensResult,
+  tokenCustomProperty,
+  tokenNames,
 } from "./tokens.ts";
 export type { ValidationError } from "./validation.ts";
 export {

@@ -50,6 +50,10 @@ export interface Contract {
     code: string;
     tokens: string;
     design?: { ref: string; revision: string };
+    /** Stylesheets the binding check reads. */
+    styles?: string[];
+    /** Part name to the selector its rules use in those stylesheets. */
+    parts?: Record<string, string>;
   };
   owners: Record<OwnerGroup, string[]>;
   scenarios: string[];
@@ -111,6 +115,29 @@ function referenceErrors(value: unknown): ContractError[] {
   }
 
   if (Array.isArray(value.requirements)) {
+    // A token-binding is checked in source, so the contract must say where the source is.
+    const source = isRecord(value.source) ? value.source : {};
+    const parts = isRecord(source.parts) ? source.parts : {};
+    const bindings = value.requirements.flatMap((requirement: unknown, index) =>
+      isRecord(requirement) && requirement.kind === "token-binding" ? [{ requirement, index }] : [],
+    );
+    if (bindings.length > 0 && source.styles === undefined) {
+      errors.push({
+        code: "contract/missing-styles",
+        pointer: "/source/styles",
+        message: "a token-binding requirement needs source.styles, the stylesheets to read",
+      });
+    }
+    for (const { requirement, index } of bindings) {
+      const part = requirement.part;
+      if (typeof part !== "string" || Object.hasOwn(parts, part)) continue;
+      errors.push({
+        code: "contract/unmapped-part",
+        pointer: `/requirements/${index}/part`,
+        message: `part "${part}" has no selector in source.parts`,
+      });
+    }
+
     const kinds: readonly string[] = ASSERTION_KINDS;
     const firstSeen = new Map<string, number>();
     value.requirements.forEach((requirement: unknown, index) => {

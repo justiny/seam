@@ -1,11 +1,13 @@
-// Serves dist/ on 127.0.0.1 for local checks. Usage: npm run serve [-- <port>]
+// Serves dist/ on 127.0.0.1 for local checks. Usage: npm run serve [-- <port> [<directory>]]
 
 import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
-import { dirname, extname, join, normalize, sep } from "node:path";
+import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+const dist = resolve(
+  process.argv[3] ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist"),
+);
 const port = Number(process.argv[2] ?? 4173);
 
 const contentTypes: Record<string, string> = {

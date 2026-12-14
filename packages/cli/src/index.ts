@@ -181,6 +181,8 @@ async function scanCommand(args: readonly string[], cwd: string): Promise<CliRes
   const { bundle } = result;
   const count = (outcome: string) =>
     bundle.observations.filter((observation) => observation.outcome === outcome).length;
+  // A screenshot sits in the run's folder. Any other evidence is a source reference.
+  const shots = new Set(result.artifacts.map((artifact) => artifact.name));
   const lines = [
     `wrote ${relative(cwd, written.path)}`,
     `build ${bundle.inputs.build.slice(0, 7)}  scenarios checked ${bundle.coverage.checked.length}, not checked ${bundle.coverage.notChecked.length}  observations failed ${count("fail")}, passed ${count("pass")}`,
@@ -192,7 +194,9 @@ async function scanCommand(args: readonly string[], cwd: string): Promise<CliRes
         `  ${o.outcome.padEnd(4)}  ${o.scenario}  ${o.requirement}`,
         `expected ${o.expected}`,
         `observed ${o.observed}`,
-        ...(o.evidence === undefined ? [] : [`evidence ${bundle.run}/${o.evidence}`]),
+        ...(o.evidence === undefined
+          ? []
+          : [`evidence ${shots.has(o.evidence) ? `${bundle.run}/` : ""}${o.evidence}`]),
       ].join("  "),
     ),
   ];
