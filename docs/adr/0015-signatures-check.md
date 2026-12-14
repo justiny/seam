@@ -62,4 +62,6 @@ A machine account, `seam-bot`, was added as a collaborator. Pull request 29, ope
 | A push after approval turns it red again | Passed for a push that changed the signed file. An empty commit left it green, because GitHub reported the approval on the new commit |
 | An approval from a bot account changes nothing | Not shown. It needs a third author |
 
+A second proposal, pull request 31, tested which pushes make an approval stale. A commit that changed only another file did, and so did a merge commit that brought one in. An empty commit did not, twice. A merge of `main` itself was not tested. Decision 9 therefore holds as written: an approval covers the commit it was given on, and GitHub moves it forward only across a push that changes nothing.
+
 Decision 12 stands, and has a consequence worth stating. A machine account is a `User` to GitHub, so rule S5 does not apply to it. It counts for no group only because it owns none.
