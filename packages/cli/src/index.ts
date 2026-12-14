@@ -6,18 +6,23 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  AGENT_DIR,
   BUNDLES_DIR,
+  buildDraftInput,
   type Contract,
+  checkDraft,
   checkoutRepo,
   contractPaths,
   createGitHubClient,
   DB_FILE,
+  draftBody,
   evaluate,
   type Finding,
   type GitHubPort,
@@ -29,6 +34,7 @@ import {
   loadTokens,
   OWNERS_PATH,
   personToken,
+  publishDraft,
   readFindings,
   rebuildIndex,
   resolveToken,
@@ -38,6 +44,8 @@ import {
 import { renderScenarios, scan, writeBundle } from "@seam/scanner";
 import { DEFAULT_PORT, startServer } from "@seam/server";
 import manifest from "../package.json" with { type: "json" };
+import { evalReport, runEvals } from "./eval.ts";
+import { type ModelOptions, type ModelResult, maskedEnv, modelEnv, runModel } from "./model.ts";
 
 export const version: string = manifest.version;
 
@@ -67,6 +75,15 @@ Commands:
       [--bundles <dir>]         Defaults to seam-bundles
   findings [--json]             List findings and their state, from seam.db, open pull
       [--offline]               requests and the signed files. --offline skips GitHub
+  draft input <finding>         Print what the model reads about one finding, as JSON
+  draft run <finding>           Run the model step for one finding and write its draft. The
+      --out <file>              model gets no tools and no GitHub credentials
+  draft check <finding> <file>  Check a draft: its shape, its evidence, the revision it was
+                                written against and what its patch touches
+  draft publish <finding> <file>
+                                Check a draft, then open a pull request for it with the bot
+                                token in SEAM_BOT_TOKEN. Runs no model
+  draft eval [--runs <n>]       Run the six cases in evals/draft-proposal against the model
   tokens resolve <name>         Print a token's value and the tokens revision
       [--file <tokens.json>]    Needed only when contracts name different tokens files
 
@@ -331,6 +348,11 @@ function gateCommand(args: readonly string[], cwd: string): CliResult {
 /** Things the CLI reaches outside the repo for. Tests replace them. */
 export interface CliDeps {
   github?: GitHubPort;
+  /** The bot's GitHub, for `draft publish`. Tests pass a fake. */
+  bot?: GitHubPort;
+  /** Runs the model for `draft run`. Tests pass a stand-in. */
+  model?: (options: ModelOptions) => Promise<ModelResult>;
+  env?: NodeJS.ProcessEnv;
   /** Called once `seam serve` is listening. Resolving it stops the server. Tests use it. */
   serving?: (url: string) => Promise<void>;
 }
@@ -582,6 +604,130 @@ async function findingsCommand(
 }
 
 /** Runs the CLI on already-split arguments and returns what to print. */
+const KEY = /^[a-z0-9-]+(\/[A-Za-z0-9._-]+){3}$/;
+
+async function draftCommand(
+  args: readonly string[],
+  cwd: string,
+  deps: CliDeps,
+): Promise<CliResult> {
+  const usage =
+    "Usage: seam draft input <finding> | run <finding> --out <file> | check <finding> <file> | publish <finding> <file>";
+  const env = deps.env ?? process.env;
+  if (args[0] === "eval") {
+    const runs = args[1] === "--runs" && /^[1-9]$/.test(args[2] ?? "") ? Number(args[2]) : 1;
+    if (
+      args.length !== (args[1] === undefined ? 1 : 3) ||
+      (args[1] !== undefined && args[1] !== "--runs")
+    ) {
+      return fail(2, "Usage: seam draft eval [--runs <1-9>]");
+    }
+    const outcomes = await runEvals(cwd, deps.model ?? runModel, runs, env);
+    return {
+      exitCode: outcomes.every((outcome) => outcome.passed) ? 0 : 1,
+      stdout: evalReport(outcomes),
+      stderr: "",
+    };
+  }
+  const [action, key, ...rest] = args;
+  if (key === undefined || !KEY.test(key)) return fail(2, usage);
+
+  if (action === "input" || action === "run") {
+    const built = await buildDraftInput(cwd, key, (sha) => {
+      try {
+        return execFileSync("git", ["show", "-s", "--format=%B", sha], {
+          cwd,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        }).trim();
+      } catch {
+        // The commit is not in this checkout. The model is told there is no message.
+        return undefined;
+      }
+    });
+    if (!built.ok) return printErrors(`seam draft ${action}`, built.errors);
+    if (action === "input") {
+      if (rest.length > 0) return fail(2, usage);
+      return { exitCode: 0, stdout: `${JSON.stringify(built.input, null, 2)}\n`, stderr: "" };
+    }
+    if (rest.length !== 2 || rest[0] !== "--out" || rest[1] === undefined) return fail(2, usage);
+    // Printed before the run, so the log shows what the model's process was given.
+    const shown = `model environment, values masked:\n${maskedEnv(modelEnv(env))}\n`;
+    const result = await (deps.model ?? runModel)({
+      root: cwd,
+      agentDir: AGENT_DIR,
+      input: built.input,
+      env,
+    });
+    if (!result.ok)
+      return { exitCode: 1, stdout: shown, stderr: `seam draft run: ${result.message}\n` };
+    try {
+      writeFileSync(resolve(cwd, rest[1]), `${JSON.stringify(result.output, null, 2)}\n`);
+    } catch {
+      return fail(1, `seam draft run: cannot write ${rest[1]}`);
+    }
+    return {
+      exitCode: 0,
+      stdout: `${shown}wrote ${rest[1]} (model ${result.model}${result.costUsd === undefined ? "" : `, about ${result.costUsd.toFixed(3)} USD`})\nIt is unchecked until \`seam draft check\` passes.\n`,
+      stderr: "",
+    };
+  }
+
+  if (action !== "check" && action !== "publish") return fail(2, usage);
+  const [file, ...extra] = rest;
+  if (file === undefined || extra.length > 0) return fail(2, usage);
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(resolve(cwd, file), "utf8"));
+  } catch {
+    return fail(1, `seam draft ${action}: ${file} is not readable JSON`);
+  }
+  const checked = checkDraft(cwd, key, value);
+  if (!checked.ok) return printErrors(`seam draft ${action}`, checked.errors);
+  const { draft, proposal } = checked;
+  const verdict = `${draft.kind}, confidence ${draft.confidence}: ${draft.summary}`;
+  if (action === "check") return { exitCode: 0, stdout: `ok    ${verdict}\n`, stderr: "" };
+
+  const body = draftBody(cwd, draft, checkoutRepo(cwd));
+  if (proposal === undefined) {
+    // Nothing in the contract changes, so there is nothing for a pull request to hold.
+    return {
+      exitCode: 0,
+      stdout: `no pull request: a ${draft.kind} draft changes no signed file.\n\n${body}\n`,
+      stderr: "",
+    };
+  }
+  const repo = checkoutRepo(cwd);
+  const token = env.SEAM_BOT_TOKEN;
+  const bot =
+    deps.bot ??
+    (repo === undefined || token === undefined || token === ""
+      ? undefined
+      : createGitHubClient({ ...repo, token }));
+  if (bot === undefined) {
+    return fail(
+      1,
+      "seam draft publish: publishing needs a GitHub origin remote and a bot's token in SEAM_BOT_TOKEN",
+    );
+  }
+  try {
+    const published = await publishDraft(bot, cwd, proposal, key, {
+      describe: body,
+      labels: ["seam-proposal"],
+    });
+    return {
+      exitCode: 0,
+      stdout: `${published.reused ? "already open" : "opened"} #${published.pullRequest.number} ${published.pullRequest.url}\n${published.unlabelled === undefined ? "" : `not labelled: ${published.unlabelled}\n`}`,
+      stderr: "",
+    };
+  } catch (error) {
+    return fail(
+      1,
+      `seam draft publish: ${error instanceof Error ? error.message : "unknown error"}`,
+    );
+  }
+}
+
 export async function run(
   args: readonly string[],
   cwd: string = process.cwd(),
@@ -617,6 +763,9 @@ export async function run(
   }
   if (first === "findings") {
     return findingsCommand(rest, cwd, deps);
+  }
+  if (first === "draft") {
+    return draftCommand(rest, cwd, deps);
   }
   if (first === "tokens" && rest[0] === "resolve") {
     return tokensResolve(rest.slice(1), cwd);

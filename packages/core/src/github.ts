@@ -91,11 +91,13 @@ export interface GitHubPort {
     base: string;
     body: string;
   }): Promise<PullRequest>;
+  /** Adds labels to a pull request. */
+  addLabels(number: number, labels: string[]): Promise<void>;
 }
 
 /** A GitHubPort that answers from a list. For tests. */
 export class FakeGitHub implements GitHubPort {
-  readonly #open: PullRequest[];
+  #open: PullRequest[];
 
   constructor(open: PullRequest[] = []) {
     this.#open = open;
@@ -239,6 +241,19 @@ export class FakeGitHub implements GitHubPort {
     });
     return created;
   }
+
+  /** Closes a pull request without merging it, as declining does. */
+  close(number: number): void {
+    this.#open = this.#open.filter((pull) => pull.number !== number);
+    const detail = this.details.get(number);
+    if (detail !== undefined) detail.open = false;
+  }
+
+  /** Labels by pull request number. */
+  readonly labels = new Map<number, string[]>();
+  async addLabels(number: number, labels: string[]): Promise<void> {
+    this.labels.set(number, [...(this.labels.get(number) ?? []), ...labels]);
+  }
 }
 
 /** A GitHubPort whose every call fails with one message, as when GitHub cannot be reached. For tests. */
@@ -261,6 +276,7 @@ export function unreachableGitHub(message: string): GitHubPort {
     createBranch: down,
     putFile: down,
     openPullRequest: down,
+    addLabels: down,
   };
 }
 
@@ -535,6 +551,9 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
       const [created] = pull(await send("POST", "/pulls", input));
       if (created === undefined) throw new Error("GitHub did not return the pull request");
       return created;
+    },
+    async addLabels(number, labels) {
+      await send("POST", `/issues/${number}/labels`, { labels });
     },
   };
 }

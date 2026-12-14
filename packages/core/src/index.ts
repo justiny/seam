@@ -40,6 +40,18 @@ export {
   loadDismissed,
   validateDismissed,
 } from "./dismissed.ts";
+export {
+  AGENT_DIR,
+  buildDraftInput,
+  type CitedObservation,
+  checkDraft,
+  type Draft,
+  type DraftInput,
+  type DraftInputResult,
+  type DraftKind,
+  type DraftResult,
+  draftBody,
+} from "./draft.ts";
 export { type Envelope, readContracts, readEnvelope } from "./envelope.ts";
 export {
   deriveFindings,
@@ -102,6 +114,7 @@ export {
 } from "./proposal.ts";
 export {
   type ContractFileReview,
+  type DraftPublishing,
   decline,
   type PublishedDraft,
   type PullReview,

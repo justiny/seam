@@ -230,6 +230,7 @@ async function publishPatch(
   proposal: Proposal,
   branch: string,
   trailer: string,
+  describe: string = proposal.reason,
 ): Promise<PullRequest> {
   const base = await github.defaultBranch();
   const path = `${CONTRACTS}/${proposal.contract}.json`;
@@ -296,7 +297,7 @@ async function publishPatch(
     title,
     head: branch,
     base,
-    body: `${proposal.reason}\n\nChanges contract \`${proposal.contract}\` from revision ${proposal.baseRevision} to ${proposal.baseRevision + 1}.\n\n${trailer}`,
+    body: `${describe}\n\nChanges contract \`${proposal.contract}\` from revision ${proposal.baseRevision} to ${proposal.baseRevision + 1}.\n\n${trailer}`,
   });
 }
 
@@ -328,6 +329,15 @@ export interface PublishedDraft {
   pullRequest: { number: number; url: string };
   /** True when an open pull request already named this finding, and nothing new was opened. */
   reused: boolean;
+  /** Labels that could not be added, with GitHub's reason. The pull request is open anyway. */
+  unlabelled?: string;
+}
+
+export interface DraftPublishing {
+  /** The pull request's description, in place of the proposal's reason. */
+  describe?: string;
+  labels?: string[];
+  now?: Date;
 }
 
 /**
@@ -341,8 +351,9 @@ export async function publishDraft(
   root: string,
   proposal: Proposal,
   findingKey?: string,
-  now: Date = new Date(),
+  how: DraftPublishing = {},
 ): Promise<PublishedDraft> {
+  const now = how.now ?? new Date();
   if (findingKey !== undefined) {
     const open = (await bot.openPullRequests()).find((pull) =>
       findingTrailers(pull.body).includes(findingKey),
@@ -373,6 +384,15 @@ export async function publishDraft(
     findingKey === undefined
       ? "Drafted by an agent through Seam."
       : `Drafted by an agent through Seam.\n\nSeam-Finding: ${findingKey}`,
+    how.describe,
   );
-  return { pullRequest: { number: pull.number, url: pull.url }, reused: false };
+  const published = { pullRequest: { number: pull.number, url: pull.url }, reused: false };
+  if (how.labels === undefined || how.labels.length === 0) return published;
+  try {
+    await bot.addLabels(pull.number, how.labels);
+    return published;
+  } catch (error) {
+    // The pull request exists. A missing label must not make a retry open a second one.
+    return { ...published, unlabelled: error instanceof Error ? error.message : "unknown error" };
+  }
 }

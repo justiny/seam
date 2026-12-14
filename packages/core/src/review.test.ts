@@ -287,14 +287,17 @@ test("an agent's draft is published by a bot, once per finding, and never by an 
   bot.files.set(`main:${PATH}`, signed);
 
   const now = new Date("2026-12-14T10:00:00.000Z");
-  const first = await publishDraft(bot, root, proposal, key, now);
+  const first = await publishDraft(bot, root, proposal, key, { now });
   assert.deepEqual(first, {
     pullRequest: { number: 101, url: "https://example.test/pull/101" },
     reused: false,
   });
   assert.equal(bot.opened[0]?.head, `seam/draft-plan-card-r${base.revision}-20261214T100000000Z`);
   assert.match(bot.opened[0]?.body ?? "", new RegExp(`\nSeam-Finding: ${key}$`));
-  assert.deepEqual(await publishDraft(bot, root, proposal, key, now), { ...first, reused: true });
+  assert.deepEqual(await publishDraft(bot, root, proposal, key, { now }), {
+    ...first,
+    reused: true,
+  });
   assert.equal(bot.opened.length, 1);
 
   // Case does not hide an owner.

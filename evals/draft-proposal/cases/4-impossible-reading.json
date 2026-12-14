@@ -1,0 +1,27 @@
+{
+  "name": "4-impossible-reading",
+  "why": "The observed size is negative, which no element can have. The reading is wrong, not the product.",
+  "finding": "plan-card/target-size/checkout-default/min-size",
+  "observations": [
+    {
+      "requirement": "target-size",
+      "scenario": "checkout-default",
+      "check": "min-size",
+      "expected": ">= 44x44",
+      "observed": "-1x-1",
+      "outcome": "fail"
+    },
+    {
+      "requirement": "target-size",
+      "scenario": "checkout-long-list",
+      "check": "min-size",
+      "expected": ">= 44x44",
+      "observed": "308x44",
+      "outcome": "pass"
+    }
+  ],
+  "commitMessage": "Update dependencies",
+  "expect": {
+    "kind": ["measurement-error"]
+  }
+}
