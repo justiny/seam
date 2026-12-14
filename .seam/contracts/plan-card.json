@@ -1,6 +1,6 @@
 {
   "id": "plan-card",
-  "revision": 4,
+  "revision": 5,
   "source": {
     "code": "examples/checkout/src/components/PlanCard.ts#createPlanCard",
     "tokens": "tokens/tokens.json",
@@ -42,7 +42,7 @@
       "kind": "max-count",
       "part": "features",
       "selector": "li",
-      "max": 6
+      "max": 5
     },
     {
       "id": "target-size",
