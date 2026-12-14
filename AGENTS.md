@@ -126,6 +126,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npx seam signatures [--pr <n>] [--post]` | Decide whether a pull request has every signature its `.seam/` changes need. Owners are read from the checkout. `--post` sets the `seam/signatures` status. |
 | `npx seam pull` | Fetch deployed-scan bundles from the `seam-bundles` branch into `seam-bundles/` and rebuild the index. |
 | `npx seam serve [--port <n>]` | Start the local read API and UI on `127.0.0.1:4174`. It answers this machine only. |
+| Open `http://127.0.0.1:4174/drift.html` or `/ledger.html` | With `seam serve` running: the Drift and Activity screens. |
 | Open `http://127.0.0.1:4174/dev/components.html` | With `seam serve` running: every base UI element in each state. |
 | `npx seam tokens resolve <name>` | Print a token's value and the tokens revision |
 | `npm run build --workspace seam-example-checkout` | Build the fixture into `examples/checkout/dist` |

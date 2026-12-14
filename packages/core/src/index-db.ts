@@ -201,6 +201,25 @@ export function latestBundlePath(dbPath: string): string | undefined {
   }
 }
 
+/** The file one indexed run's bundle was read from, if that run is indexed. */
+export function bundlePath(dbPath: string, run: string): string | undefined {
+  if (!existsSync(dbPath)) return undefined;
+  let db: DatabaseSync;
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true });
+  } catch {
+    return undefined;
+  }
+  try {
+    const row = db.prepare("SELECT path FROM bundles WHERE run = ?").get(run);
+    return row === undefined ? undefined : text(row, "path");
+  } catch {
+    return undefined;
+  } finally {
+    db.close();
+  }
+}
+
 /** One indexed scan, for a history view. */
 export interface ScanSummary {
   run: string;

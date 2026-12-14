@@ -61,6 +61,7 @@ export {
 } from "./github.ts";
 export {
   BUNDLES_DIR,
+  bundlePath,
   DB_FILE,
   type IndexResult,
   type IndexSnapshot,

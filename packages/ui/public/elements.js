@@ -1,12 +1,14 @@
 // Seam's base elements. Plain custom elements: no framework, no bundler, no shadow tree.
 // Each one renders ordinary HTML into the page, so the browser's own semantics do the work.
 
+import { getData } from "./api.js";
+
 /**
  * @param {string} tag
  * @param {Record<string, string>} [attributes]
  * @param {(Node | string)[]} [children]
  */
-function el(tag, attributes = {}, children = []) {
+export function el(tag, attributes = {}, children = []) {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
   node.append(...children);
@@ -28,7 +30,8 @@ export const SCREENS = [
 
 /**
  * `<seam-shell active="drift" app="Checkout app" drift-count="2">`: the rail, and the page
- * beside it. Its children become the page.
+ * beside it. Its children become the page. With `counts` it asks the server how many
+ * findings are open and shows that beside Drift.
  */
 export class SeamShell extends HTMLElement {
   static observedAttributes = ["active", "app", "drift-count"];
@@ -46,6 +49,18 @@ export class SeamShell extends HTMLElement {
       main,
     );
     this.#render();
+    if (this.hasAttribute("counts")) void this.#count();
+  }
+
+  async #count() {
+    try {
+      /** @type {import("./api.js").Envelope<{ findings: { state: string }[] }>} */
+      const { data } = await getData("/api/findings");
+      const open = data.findings.filter((finding) => finding.state === "open").length;
+      this.setAttribute("drift-count", String(open));
+    } catch {
+      // No count is shown when it cannot be read. The Drift screen says why.
+    }
   }
 
   attributeChangedCallback() {
@@ -81,10 +96,11 @@ export class SeamShell extends HTMLElement {
 
 /**
  * `<seam-button variant="primary" href="..." disabled>Label</seam-button>`. It renders a real
- * button, or a real link when it has an href, at least 44 by 44 px.
+ * button, or a real link when it has an href, at least 44 by 44 px. With `pressed="true"` or
+ * `pressed="false"` it is a toggle, as a filter is.
  */
 export class SeamButton extends HTMLElement {
-  static observedAttributes = ["disabled", "href"];
+  static observedAttributes = ["disabled", "href", "pressed"];
   /** @type {HTMLElement | undefined} */
   #control;
 
@@ -119,6 +135,9 @@ export class SeamButton extends HTMLElement {
     if (this.#control === undefined) return;
     if (this.hasAttribute("disabled")) this.#control.setAttribute("aria-disabled", "true");
     else this.#control.removeAttribute("aria-disabled");
+    const pressed = this.getAttribute("pressed");
+    if (pressed === null) this.#control.removeAttribute("aria-pressed");
+    else this.#control.setAttribute("aria-pressed", pressed === "true" ? "true" : "false");
   }
 }
 

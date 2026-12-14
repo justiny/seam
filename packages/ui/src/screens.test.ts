@@ -1,0 +1,530 @@
+// P14's exit checks: the Drift and Activity screens, in a browser, over a small sample repo.
+
+import assert from "node:assert/strict";
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import type { Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { type Bundle, FakeGitHub, type Observation, rebuildIndex } from "@seam/core";
+import { type SignedChange, startServer } from "@seam/server";
+import { type Browser, chromium, type Page } from "playwright";
+import { smallTargets, targets, violations } from "./browser.ts";
+
+const repoRoot = join(import.meta.dirname, "..", "..", "..");
+const RUN_1 = "20261213T224510121Z-hosted-4f2c1a0";
+const RUN_2 = "20261214T224510122Z-hosted-5a5a5a5";
+const BUILD_1 = "4f2c1a0".padEnd(40, "0");
+const BUILD_2 = "5a5a5a5".padEnd(40, "0");
+const BINDING = "plan-card/padding-binding/checkout-default/token-binding";
+const RENDERED = "plan-card/padding-rendered/checkout-default/style-equals-token";
+const SIZE = "plan-card/target-size/checkout-default/min-size";
+const SHOT = "plan-card--padding-rendered--checkout-default.png";
+// A one-pixel image, standing in for a screenshot.
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+function observation(
+  requirement: string,
+  check: string,
+  expected: string,
+  observed: string,
+  evidence?: string,
+): Observation {
+  return {
+    contract: "plan-card",
+    requirement,
+    scenario: "checkout-default",
+    check,
+    expected,
+    observed,
+    outcome: expected === observed ? "pass" : "fail",
+    ...(evidence === undefined ? {} : { evidence }),
+  };
+}
+
+function bundle(run: string, build: string, observations: Observation[]): Bundle {
+  return {
+    run,
+    runner: "hosted",
+    scanner: "0.1.0",
+    inputs: {
+      target: "https://example.test",
+      build,
+      contracts: [{ id: "plan-card", revision: 4, commit: build, tokens: "7cb1cdf156c3" }],
+    },
+    coverage: {
+      checked: ["checkout-default"],
+      // The long-list scenario did not run. It must never read as clean.
+      notChecked: [{ scenario: "checkout-long-list", reason: "fixture missing" }],
+    },
+    observations,
+  };
+}
+
+const padding = [
+  observation(
+    "padding-binding",
+    "token-binding",
+    "space.6",
+    "literal 20px",
+    "examples/checkout/src/components/plan-card.css:8",
+  ),
+  observation("padding-rendered", "style-equals-token", "24px", "20px", SHOT),
+];
+
+/** A repo root with the real signed files and the given scans, indexed. */
+function sampleRoot(bundles: Bundle[]): string {
+  const root = mkdtempSync(join(tmpdir(), "seam-screens-"));
+  cpSync(join(repoRoot, ".seam"), join(root, ".seam"), { recursive: true });
+  if (bundles.length === 0) return root;
+  mkdirSync(join(root, "seam-bundles"));
+  for (const b of bundles) {
+    writeFileSync(join(root, "seam-bundles", `${b.run}.json`), JSON.stringify(b));
+    mkdirSync(join(root, "seam-bundles", b.run));
+    writeFileSync(join(root, "seam-bundles", b.run, SHOT), PNG);
+  }
+  assert.equal(rebuildIndex(join(root, "seam.db"), join(root, "seam-bundles")).ok, true);
+  return root;
+}
+
+const changes: SignedChange[] = [
+  {
+    commit: "c".repeat(40),
+    time: "2026-12-13T10:00:00.000Z",
+    author: "Example Person",
+    subject: "Raise the feature limit",
+    files: [".seam/contracts/plan-card.json"],
+  },
+  {
+    commit: "d".repeat(40),
+    time: "2026-12-12T09:00:00.000Z",
+    author: "Example Person",
+    subject: "Add the long-list scenario",
+    files: [".seam/scenarios.json"],
+  },
+];
+
+/** One open pull request that names the rendered padding finding, with one review. */
+function github(): FakeGitHub {
+  const pull = { number: 7, url: "https://example.test/pull/7", body: `Seam-Finding: ${RENDERED}` };
+  const fake = new FakeGitHub([pull]);
+  fake.commitPulls.set("c".repeat(40), [pull]);
+  fake.details.set(7, {
+    number: 7,
+    author: { login: "dev", bot: false },
+    headSha: "c".repeat(40),
+    changedFiles: [".seam/contracts/plan-card.json"],
+    reviews: [
+      {
+        login: "ana",
+        bot: false,
+        state: "APPROVED",
+        commitId: "c".repeat(40),
+        submittedAt: "2026-12-13T11:00:00Z",
+      },
+    ],
+  });
+  return fake;
+}
+
+const servers: Server[] = [];
+let browser: Browser;
+/** The main sample: two scans, the padding fault in both, a size fault fixed in the second. */
+let base: string;
+
+async function serve(root: string, port?: FakeGitHub): Promise<string> {
+  const started = await startServer({
+    root,
+    port: 0,
+    signedChanges: () => changes,
+    ...(port === undefined ? {} : { github: port }),
+  });
+  servers.push(started.server);
+  return started.url;
+}
+
+before(async () => {
+  browser = await chromium.launch();
+  base = await serve(
+    sampleRoot([
+      bundle(RUN_1, BUILD_1, [
+        ...padding,
+        observation("target-size", "min-size", "44x44", "44x40"),
+      ]),
+      bundle(RUN_2, BUILD_2, [
+        ...padding,
+        observation("target-size", "min-size", "44x44", "44x44"),
+      ]),
+    ]),
+    github(),
+  );
+});
+after(async () => {
+  await browser?.close();
+  for (const server of servers) server.close();
+});
+
+async function open(
+  url: string,
+  ready: string,
+  viewport = { width: 1280, height: 900 },
+): Promise<Page> {
+  // A fixed place and time zone, so dates read the same on every machine.
+  const context = await browser.newContext({ viewport, locale: "en-US", timezoneId: "UTC" });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(url);
+  await page.waitForSelector(`${ready}[ready]`);
+  await page.waitForFunction(
+    () => !document.querySelector("seam-coverage")?.textContent?.startsWith("No scan"),
+  );
+  assert.deepEqual(errors, [], "the page threw");
+  return page;
+}
+
+const drift = (url = base, query = "") => open(`${url}/drift.html${query}`, "seam-drift");
+const ledger = (url = base, query = "") => open(`${url}/ledger.html${query}`, "seam-ledger");
+const finding = (key: string) => `?finding=${encodeURIComponent(key)}`;
+
+/** A list's rows, each as "heading | detail | state". */
+const rows = (page: Page, list: string) =>
+  page
+    .locator(`${list} seam-row`)
+    .evaluateAll((all) =>
+      all.map((row) =>
+        ["heading", "detail", "state"].map((name) => row.getAttribute(name)).join(" | "),
+      ),
+    );
+
+/** The observations table, one string per row. */
+const observations = (page: Page) =>
+  page
+    .locator(".seam-table tbody tr")
+    .evaluateAll((all) =>
+      all.map((row) =>
+        [...row.children].map((cell) => (cell.textContent ?? "").trim()).join(" | "),
+      ),
+    );
+
+/** The detail's facts, as "term: value". */
+const facts = (page: Page) =>
+  page
+    .locator(".seam-facts > div")
+    .evaluateAll((all) =>
+      all.map((fact) => [...fact.children].map((part) => part.textContent).join(": ")),
+    );
+
+// Exit check: the padding finding shows its binding and rendered observations.
+test("the padding finding shows its binding and rendered observations", async () => {
+  for (const key of [RENDERED, BINDING]) {
+    const page = await drift(base, finding(key));
+    assert.equal(
+      await page.locator(".seam-table caption").textContent(),
+      "Observations of root padding in checkout-default",
+    );
+    assert.deepEqual(await observations(page), [
+      "Binding in source | space.6 | literal 20px | examples/checkout/src/components/plan-card.css:8 | Open",
+      `Rendered style | 24px | 20px | ${SHOT} | Change pending`,
+    ]);
+    await page.close();
+  }
+});
+
+test("the detail shows expected, observed, scenario, build, state and evidence", async () => {
+  const page = await drift(base, finding(RENDERED));
+  const detail = page.locator(".seam-split-detail");
+  assert.equal(await detail.locator("h2").textContent(), "padding-rendered");
+  assert.deepEqual(await detail.locator(".seam-pair > div").allTextContents(), [
+    "Expected24pxContract revision 4",
+    "Observed20pxBuild 5a5a5a5",
+  ]);
+  assert.deepEqual(await facts(page), [
+    "Scenario: checkout-default",
+    "Build: 5a5a5a5",
+    "First failed: Dec 13, 10:45 PM",
+    "Last failed: Dec 14, 10:45 PM",
+    "Latest observation: Fail on build 5a5a5a5, Dec 14, 10:45 PM",
+  ]);
+  // The evidence is the screenshot the failing scan saved, served from its bundle's folder.
+  const image = detail.locator("img.seam-evidence");
+  assert.equal(await image.getAttribute("src"), `/evidence/${RUN_2}/${SHOT}`);
+  await page.waitForFunction(
+    () => (document.querySelector<HTMLImageElement>("img.seam-evidence")?.naturalWidth ?? 0) > 0,
+  );
+  await page.close();
+
+  // Evidence that is a place in the source is shown as text.
+  const binding = await drift(base, finding(BINDING));
+  assert.equal(
+    await binding.locator(".seam-split-detail > div:last-child").textContent(),
+    "Evidenceexamples/checkout/src/components/plan-card.css:8",
+  );
+  await binding.close();
+});
+
+// Exit check: a notChecked scenario appears in the coverage line and never as a clean result.
+test("a scenario that did not run is in the coverage line and listed as not checked", async () => {
+  const page = await drift();
+  const coverage = page.locator("seam-coverage");
+  assert.match(
+    (await coverage.textContent()) ?? "",
+    /^1 scenario checked · 1 not checked · build 5a5a5a5 · /,
+  );
+  assert.equal(await coverage.locator(".seam-coverage-gap").textContent(), "1 not checked");
+  assert.deepEqual(await rows(page, "section[aria-labelledby=not-checked]"), [
+    "checkout-long-list | fixture missing | not-checked",
+  ]);
+  // It is not among the findings, and nothing on the page calls it a pass.
+  assert.ok(
+    (await rows(page, "ul[aria-label=Findings]")).every((row) => !row.includes("long-list")),
+  );
+  assert.equal(await page.locator("seam-status[state=pass]").count(), 0);
+  await page.close();
+});
+
+test("with no findings but a scenario not checked, the screen does not call it clean", async () => {
+  const url = await serve(
+    sampleRoot([
+      bundle(RUN_1, BUILD_1, [observation("target-size", "min-size", "44x44", "44x44")]),
+    ]),
+    new FakeGitHub([]),
+  );
+  const page = await drift(url);
+  assert.equal(
+    await page.locator(".seam-notice").textContent(),
+    "No finding has been recorded in the 1 scenario checked. 1 scenario was not checked, so this is not a clean result.",
+  );
+  assert.deepEqual(await rows(page, "section[aria-labelledby=not-checked]"), [
+    "checkout-long-list | fixture missing | not-checked",
+  ]);
+  assert.equal(await page.locator(".seam-split-detail").count(), 0);
+  await page.close();
+});
+
+test("with no scan at all, Drift says so", async () => {
+  const url = await serve(sampleRoot([]));
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(`${url}/drift.html`);
+  await page.waitForSelector("seam-drift[ready]");
+  assert.deepEqual(await page.locator(".seam-notice").allTextContents(), [
+    "No scan yet. Nothing has been checked, so nothing is known.",
+  ]);
+  assert.equal(
+    await page.locator("seam-coverage").textContent(),
+    "No scan yet · nothing has been checked",
+  );
+  assert.deepEqual(await violations(page), []);
+  await context.close();
+});
+
+// Exit check: a finding with an open fix reads "change pending".
+test('a finding with an open fix reads "change pending" and links the pull request', async () => {
+  const page = await drift(base, finding(RENDERED));
+  assert.deepEqual(await rows(page, "ul[aria-label=Findings]"), [
+    "padding-binding | plan-card · checkout-default | open",
+    "padding-rendered | plan-card · checkout-default | change-pending",
+    "target-size | plan-card · checkout-default | verified",
+  ]);
+  const row = page.locator("ul[aria-label=Findings] seam-row[current]");
+  assert.equal(await row.locator("seam-status").textContent(), "Change pending");
+  const detail = page.locator(".seam-split-detail");
+  assert.equal(await detail.locator("div > seam-status").first().textContent(), "Change pending");
+  assert.equal(
+    await detail.locator(".seam-why").textContent(),
+    "Pull request #7 names this finding. It is verified only when a later scan passes.",
+  );
+  const link = detail.getByRole("link", { name: "Open pull request #7" });
+  assert.equal(await link.getAttribute("href"), "https://example.test/pull/7");
+  // The rail counts what is open, not what is pending or verified.
+  await page.waitForSelector(".seam-rail-count");
+  assert.equal(await page.locator(".seam-rail-count").textContent(), "1");
+  await page.close();
+});
+
+test("a verified finding says a later scan passed", async () => {
+  const page = await drift(base, finding(SIZE));
+  assert.equal(
+    await page.locator(".seam-why").textContent(),
+    "A later scan passed, on build 5a5a5a5. The values below are from the scan that last failed.",
+  );
+  assert.ok(
+    (await facts(page)).includes("Latest observation: Pass on build 5a5a5a5, Dec 14, 10:45 PM"),
+  );
+  await page.close();
+});
+
+test("with GitHub unreachable, Drift says a pending fix would read open", async () => {
+  const fake = github();
+  fake.openPullRequests = () => Promise.reject(new Error("GitHub answered 503"));
+  const url = await serve(sampleRoot([bundle(RUN_1, BUILD_1, padding)]), fake);
+  const page = await drift(url);
+  assert.equal(
+    await page.locator(".seam-notice").first().textContent(),
+    'Open pull requests could not be read (GitHub answered 503). A finding with an open fix reads "open" until they can.',
+  );
+  assert.ok((await rows(page, "ul[aria-label=Findings]")).every((row) => row.endsWith("| open")));
+  await page.close();
+});
+
+/** Each ledger entry as "time | who | text". */
+const entries = (page: Page) =>
+  page
+    .locator(".seam-entry")
+    .evaluateAll((all) =>
+      all.map((entry) =>
+        [
+          entry.querySelector("time")?.textContent,
+          (entry.querySelector(".seam-entry-who")?.textContent ?? "").replace(/\s+/g, " ").trim(),
+          entry.querySelector(".seam-entry-body > span:nth-child(2)")?.textContent,
+        ].join(" | "),
+      ),
+    );
+
+const ALL = [
+  "10:45 PM | Scanner (hosted)· all components | Scanned build 5a5a5a5.",
+  "10:45 PM | Scanner (hosted)· all components | Scanned build 4f2c1a0.",
+  "11:00 AM | ana· plan-card | Approved pull request #7.",
+  "10:00 AM | Example Person· plan-card | Raise the feature limit",
+  "9:00 AM | Example Person· shared files | Add the long-list scenario",
+];
+
+test("the ledger lists signed changes, reviews and scans, newest first, by day", async () => {
+  const page = await ledger();
+  assert.deepEqual(await entries(page), ALL);
+  assert.deepEqual(await page.locator("h2.seam-day").allTextContents(), [
+    "Monday, December 14",
+    "Sunday, December 13",
+    "Saturday, December 12",
+  ]);
+  assert.equal(await page.locator("[role=status]").textContent(), "5 entries.");
+  assert.equal(
+    await page.locator(".seam-entry .seam-row-detail").first().textContent(),
+    "1 scenario checked, 1 not checked, 2 failing observations.",
+  );
+  // A change and its review both link the pull request.
+  assert.deepEqual(
+    await page
+      .getByRole("link", { name: "Pull request #7" })
+      .evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
+    ["https://example.test/pull/7", "https://example.test/pull/7"],
+  );
+  await page.close();
+});
+
+test("the ledger filters by people or automation, and by scope", async () => {
+  const page = await ledger();
+  const pressed = (group: string) =>
+    page.locator(`[role=group][aria-label="${group}"] [aria-pressed=true]`).allTextContents();
+  assert.deepEqual([await pressed("Scope"), await pressed("By")], [["All"], ["Everyone"]]);
+
+  await page.getByRole("button", { name: "People" }).click();
+  assert.deepEqual(await entries(page), ALL.slice(2));
+  assert.equal(await page.locator("[role=status]").textContent(), "3 of 5 entries shown.");
+  assert.deepEqual(await pressed("By"), ["People"]);
+
+  await page.getByRole("button", { name: "Scripts and agents" }).click();
+  assert.deepEqual(await entries(page), ALL.slice(0, 2));
+
+  await page.getByRole("button", { name: "Everyone" }).click();
+  await page.getByRole("button", { name: "plan-card" }).click();
+  assert.deepEqual(await entries(page), ALL.slice(0, 4));
+
+  await page.getByRole("button", { name: "Shared files" }).click();
+  assert.deepEqual(await entries(page), ALL.slice(4));
+
+  await page.getByRole("button", { name: "Scripts and agents" }).click();
+  assert.deepEqual(await entries(page), []);
+  assert.equal(
+    await page.locator("seam-ledger").getByText("Nothing here for this filter.").count(),
+    1,
+  );
+
+  // The address keeps the filters, and a page opened at that address applies them.
+  assert.equal(new URL(page.url()).search, "?scope=shared&who=automated");
+  await page.close();
+  const reopened = await ledger(base, "?scope=plan-card&who=people");
+  assert.deepEqual(await entries(reopened), ALL.slice(2, 4));
+  await reopened.close();
+});
+
+test("with no GitHub remote the ledger still loads, and says reviews are unavailable", async () => {
+  const url = await serve(sampleRoot([bundle(RUN_1, BUILD_1, padding)]));
+  const page = await ledger(url);
+  assert.equal(
+    await page.locator(".seam-notice").textContent(),
+    "Reviews are unavailable (no GitHub origin remote). Signed changes and scans are still listed.",
+  );
+  assert.deepEqual(
+    await page
+      .locator(".seam-entry")
+      .evaluateAll((all) => all.map((e) => e.getAttribute("data-kind"))),
+    ["scan", "change", "change"],
+  );
+  await page.close();
+});
+
+test("both screens pass axe and keep every target at 44 by 44 px, wide and narrow", async () => {
+  for (const viewport of [
+    { width: 1280, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    for (const page of [
+      await open(`${base}/drift.html${finding(RENDERED)}`, "seam-drift", viewport),
+      await open(`${base}/ledger.html`, "seam-ledger", viewport),
+    ]) {
+      const where = `${new URL(page.url()).pathname} at ${viewport.width}px`;
+      assert.deepEqual(await violations(page), [], where);
+      assert.ok((await targets(page)).length >= 8, where);
+      assert.deepEqual(await smallTargets(page), [], where);
+      await page.close();
+    }
+  }
+});
+
+test("Drift works by keyboard: a finding is chosen with Tab and Enter", async () => {
+  const page = await drift();
+  // Without a choice the first finding, the open one, is shown.
+  assert.equal(await page.locator(".seam-split-detail h2").textContent(), "padding-binding");
+  await page.locator('ul[aria-label=Findings] seam-row[state="open"] a').focus();
+  await page.keyboard.press("Tab");
+  assert.equal(
+    await page.evaluate(
+      () => getComputedStyle(document.activeElement ?? document.body).outlineStyle,
+    ),
+    "solid",
+  );
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/finding=/);
+  await page.waitForSelector("seam-drift[ready]");
+  assert.equal(await page.locator(".seam-split-detail h2").textContent(), "padding-rendered");
+  assert.equal(
+    await page
+      .locator("ul[aria-label=Findings] a[aria-current=true] .seam-row-heading")
+      .textContent(),
+    "padding-rendered",
+  );
+  await page.close();
+});
+
+test("the ledger's filters work by keyboard, and focus stays on the filter", async () => {
+  const page = await ledger();
+  await page.getByRole("button", { name: "Everyone" }).focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  assert.deepEqual(await entries(page), ALL.slice(2));
+  assert.equal(
+    await page.evaluate(() =>
+      [
+        document.activeElement?.textContent,
+        document.activeElement?.getAttribute("aria-pressed"),
+      ].join(" "),
+    ),
+    "People true",
+  );
+  await page.close();
+});

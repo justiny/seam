@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { startServer } from "@seam/server";
-import axeCore from "axe-core";
 import { type Browser, chromium, type Page } from "playwright";
+import { targets, violations } from "./browser.ts";
 
 let server: Server;
 let browser: Browser;
@@ -34,36 +34,6 @@ async function open(path: string, viewport = { width: 1180, height: 900 }): Prom
   await page.waitForFunction(() => customElements.get("seam-coverage") !== undefined);
   assert.deepEqual(errors, [], "the page threw");
   return page;
-}
-
-/** Runs axe on the whole page. Each violation is its rule id and the elements at fault. */
-async function violations(page: Page): Promise<string[]> {
-  await page.evaluate(axeCore.source);
-  // A string, so this file does not need a type for the object axe adds to the page.
-  return page.evaluate<string[]>(
-    'axe.run().then((r) => r.violations.map((v) => v.id + ": " + v.nodes.map((n) => n.html).join(" | ")))',
-  );
-}
-
-/** Everything a person can click, tap or focus, with its size. */
-async function targets(page: Page): Promise<{ what: string; width: number; height: number }[]> {
-  return page.evaluate(() => {
-    const selector = 'a[href], button, input, select, textarea, summary, [role="tab"], [tabindex]';
-    return [...document.querySelectorAll<HTMLElement>(selector)]
-      .filter((element) => {
-        // The page region and tab panels take focus so they can be reached, but they are
-        // not controls. A skip link is measured where it appears, when focused.
-        if (element.tabIndex < 0 && !element.matches("a[href], button")) return false;
-        if (element.matches('main, [role="tabpanel"]')) return false;
-        return element.getClientRects().length > 0;
-      })
-      .map((element) => {
-        if (element.classList.contains("seam-skip")) element.focus();
-        const box = element.getBoundingClientRect();
-        const what = `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40)}"`;
-        return { what, width: box.width, height: box.height };
-      });
-  });
 }
 
 // Exit check: axe reports no violations on the components page.

@@ -1,0 +1,57 @@
+// Reading the local server, and the few formatters every screen shares.
+
+/**
+ * What every API response carries, around its data.
+ * @template T
+ * @typedef {object} Envelope
+ * @property {Record<string, number>} contractRevision
+ * @property {{ run: string, build: string, time: string } | null} latestScan
+ * @property {{ checked: string[], notChecked: { scenario: string, reason: string }[] } | null} coverage
+ * @property {T} data
+ */
+
+/**
+ * Reads one endpoint. A refusal or a failure is thrown with the server's own message.
+ * @template T
+ * @param {string} path
+ * @returns {Promise<Envelope<T>>}
+ */
+export async function getData(path) {
+  const response = await fetch(path);
+  /** @type {Envelope<T> & { error?: { message: string } }} */
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error?.message ?? `${path} answered ${response.status}`);
+  return body;
+}
+
+/** @param {string} build */
+export const shortBuild = (build) => build.slice(0, 7);
+
+/**
+ * The time a run started. A run id begins with its UTC time, punctuation removed.
+ * @param {string} run
+ */
+export function runTime(run) {
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z/.exec(run);
+  return m === null ? null : new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}.${m[7]}Z`);
+}
+
+/** @param {Date} date */
+export const dayLabel = (date) =>
+  date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+
+/** @param {Date} date */
+export const timeLabel = (date) =>
+  date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+/** @param {Date} date */
+export const dateTimeLabel = (date) =>
+  `${date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${timeLabel(date)}`;
+
+/**
+ * "1 scenario", "2 scenarios".
+ * @param {number} count
+ * @param {string} one
+ * @param {string} [many]
+ */
+export const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;

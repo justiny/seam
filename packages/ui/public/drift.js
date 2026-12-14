@@ -1,0 +1,321 @@
+// The Drift screen: what disagrees, and why each finding is in the state it is in. Read only.
+
+import { dateTimeLabel, getData, plural, runTime, shortBuild } from "./api.js";
+import { el } from "./elements.js";
+
+/** @typedef {import("../../core/src/findings.ts").Finding} Finding */
+/** @typedef {import("../../core/src/contract.ts").Contract} Contract */
+/** @typedef {import("../../core/src/state.ts").GitHubStatus} GitHubStatus */
+/** @typedef {{ id: string, checked: boolean, reason?: string }} ScenarioCoverage */
+
+/** Findings that still need someone come first. */
+const ORDER = ["open", "change-pending", "excepted", "dismissed", "verified"];
+
+/** What each kind of check looks at, in a person's words. */
+const KINDS = {
+  "token-binding": "Binding in source",
+  "style-equals-token": "Rendered style",
+  "min-size": "Rendered size",
+  "max-count": "Count",
+  "largest-text": "Largest text",
+  "accessible-name": "Accessible name",
+  axe: "axe",
+  manual: "Hand test",
+};
+
+/** @param {string} check */
+const kindLabel = (check) =>
+  Object.hasOwn(KINDS, check) ? KINDS[/** @type {keyof typeof KINDS} */ (check)] : check;
+
+/** @param {string} run */
+function runLabel(run) {
+  const time = runTime(run);
+  return time === null ? run : dateTimeLabel(time);
+}
+
+/**
+ * @param {string} term
+ * @param {(Node | string)[]} value
+ */
+const fact = (term, value) => el("div", {}, [el("dt", {}, [term]), el("dd", {}, value)]);
+
+/** @param {string} text */
+const notice = (text) => el("p", { class: "seam-notice" }, [text]);
+
+/** `<seam-drift>`: a list of findings and the detail of one, chosen by `?finding=<key>`. */
+export class SeamDrift extends HTMLElement {
+  connectedCallback() {
+    this.replaceChildren(el("p", { class: "seam-muted seam-pad" }, ["Loading findings…"]));
+    void this.#load();
+  }
+
+  async #load() {
+    try {
+      /** @type {[import("./api.js").Envelope<{ github: GitHubStatus, findings: Finding[] }>, import("./api.js").Envelope<{ scenarios: ScenarioCoverage[] }>, import("./api.js").Envelope<Contract[]>]} */
+      const [findings, coverage, contracts] = await Promise.all([
+        getData("/api/findings"),
+        getData("/api/coverage"),
+        getData("/api/contracts"),
+      ]);
+      this.#render(findings, coverage.data.scenarios, contracts.data);
+    } catch (error) {
+      this.replaceChildren(
+        el("div", { class: "seam-pad" }, [
+          notice(`Findings could not be read: ${error instanceof Error ? error.message : error}`),
+        ]),
+      );
+    }
+  }
+
+  /**
+   * @param {import("./api.js").Envelope<{ github: GitHubStatus, findings: Finding[] }>} envelope
+   * @param {ScenarioCoverage[]} scenarios
+   * @param {Contract[]} contracts
+   */
+  #render(envelope, scenarios, contracts) {
+    const { github } = envelope.data;
+    const findings = [...envelope.data.findings].sort(
+      (a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.key.localeCompare(b.key),
+    );
+    const wanted = new URLSearchParams(location.search).get("finding");
+    const selected = findings.find((finding) => finding.key === wanted) ?? findings[0];
+    const unchecked = scenarios.filter((scenario) => !scenario.checked);
+    const checked = scenarios.length - unchecked.length;
+
+    const list = el("aside", { class: "seam-split-list" }, [
+      el("div", {}, [
+        el("h1", {}, ["Drift"]),
+        el("p", { class: "seam-muted" }, [
+          "Places where the contract and the product disagree. Nothing syncs on its own. A finding is open, then change pending, then verified by a later scan.",
+        ]),
+      ]),
+    ]);
+
+    if (github.status !== "ok" && envelope.latestScan !== null) {
+      list.append(
+        notice(
+          `Open pull requests could not be read${github.status === "unavailable" && github.reason !== "" ? ` (${github.reason})` : ""}. A finding with an open fix reads "open" until they can.`,
+        ),
+      );
+    }
+
+    if (envelope.latestScan === null) {
+      // Nothing scanned is not the same as nothing wrong.
+      list.append(notice("No scan yet. Nothing has been checked, so nothing is known."));
+    } else if (findings.length === 0) {
+      list.append(
+        notice(
+          unchecked.length === 0
+            ? `No finding has been recorded. ${plural(checked, "scenario")} checked.`
+            : `No finding has been recorded in the ${plural(checked, "scenario")} checked. ${plural(unchecked.length, "scenario was", "scenarios were")} not checked, so this is not a clean result.`,
+        ),
+      );
+    } else {
+      list.append(
+        el(
+          "ul",
+          { class: "seam-list", "aria-label": "Findings" },
+          findings.map((finding) => {
+            const row = el("seam-row", {
+              heading: finding.requirement,
+              detail: `${finding.contract} · ${finding.scenario}`,
+              state: finding.state,
+              href: `?finding=${encodeURIComponent(finding.key)}`,
+            });
+            if (finding === selected) row.setAttribute("current", "");
+            return el("li", {}, [row]);
+          }),
+        ),
+      );
+    }
+
+    if (unchecked.length > 0 && envelope.latestScan !== null) {
+      list.append(
+        el("section", { "aria-labelledby": "not-checked" }, [
+          el("h2", { id: "not-checked", class: "seam-label" }, ["Not checked in the latest scan"]),
+          el(
+            "ul",
+            { class: "seam-list" },
+            unchecked.map((scenario) =>
+              el("li", {}, [
+                el("seam-row", {
+                  heading: scenario.id,
+                  detail: scenario.reason ?? "",
+                  state: "not-checked",
+                }),
+              ]),
+            ),
+          ),
+        ]),
+      );
+    }
+
+    const page = el("div", { class: "seam-split" }, [list]);
+    if (selected !== undefined) page.append(this.#detail(selected, findings, contracts));
+    this.replaceChildren(page);
+    // Says the screen is ready, for tests and for anything else that waits on it.
+    this.setAttribute("ready", "");
+  }
+
+  /**
+   * @param {Finding} finding
+   * @param {Finding[]} findings
+   * @param {Contract[]} contracts
+   */
+  #detail(finding, findings, contracts) {
+    /** @param {Finding} f */
+    const requirement = (f) =>
+      contracts.find((c) => c.id === f.contract)?.requirements.find((r) => r.id === f.requirement);
+    /** @param {Finding} f */
+    const target = (f) => {
+      const r = requirement(f);
+      return r !== undefined && "part" in r && "property" in r ? `${r.part} ${r.property}` : null;
+    };
+    // The checks of the same part and property in the same scenario: one measures the
+    // source, another the rendered page. They are read together.
+    const mine = target(finding);
+    const related = findings.filter(
+      (other) =>
+        other === finding ||
+        (mine !== null &&
+          other.contract === finding.contract &&
+          other.scenario === finding.scenario &&
+          target(other) === mine),
+    );
+
+    const detail = el("section", { class: "seam-split-detail", "aria-labelledby": "finding" }, [
+      el("div", { class: "seam-stack-1" }, [
+        el("span", { class: "seam-label" }, [`${finding.contract} · ${kindLabel(finding.check)}`]),
+        el("h2", { id: "finding", class: "seam-title" }, [finding.requirement]),
+        el("seam-status", { state: finding.state }),
+      ]),
+      el("p", { class: "seam-why" }, this.#why(finding)),
+    ]);
+    if (finding.pullRequest !== undefined) {
+      detail.append(
+        el("div", {}, [
+          el("seam-button", { href: finding.pullRequest.url }, [
+            `Open pull request #${finding.pullRequest.number}`,
+          ]),
+        ]),
+      );
+    }
+
+    detail.append(
+      el("div", { class: "seam-pair" }, [
+        el("div", {}, [
+          el("span", { class: "seam-label" }, ["Expected"]),
+          el("span", { class: "seam-value" }, [finding.failed.expected]),
+          el("span", { class: "seam-muted" }, [
+            `Contract revision ${finding.failed.contractRevision}`,
+          ]),
+        ]),
+        el("div", {}, [
+          el("span", { class: "seam-label" }, ["Observed"]),
+          el("span", { class: "seam-value" }, [finding.failed.observed]),
+          el("span", { class: "seam-muted" }, [`Build ${shortBuild(finding.failed.build)}`]),
+        ]),
+      ]),
+      el("dl", { class: "seam-facts" }, [
+        fact("Scenario", [finding.scenario]),
+        fact("Build", [shortBuild(finding.failed.build)]),
+        fact("First failed", [runLabel(finding.firstFailedRun)]),
+        fact("Last failed", [runLabel(finding.failed.run)]),
+        fact("Latest observation", [
+          `${finding.latest.outcome === "pass" ? "Pass" : "Fail"} on build ${shortBuild(finding.latest.build)}, ${runLabel(finding.latest.run)}`,
+        ]),
+      ]),
+    );
+
+    const caption =
+      mine === null ? "Observations" : `Observations of ${mine} in ${finding.scenario}`;
+    detail.append(
+      el("div", { class: "seam-scroll", role: "region", tabindex: "0", "aria-label": caption }, [
+        el("table", { class: "seam-table" }, [
+          el("caption", { class: "seam-label" }, [caption]),
+          el("thead", {}, [
+            el(
+              "tr",
+              {},
+              ["Check", "Expected", "Observed", "Evidence", "State"].map((heading) =>
+                el("th", { scope: "col" }, [heading]),
+              ),
+            ),
+          ]),
+          el(
+            "tbody",
+            {},
+            related.map((other) =>
+              el("tr", {}, [
+                el("th", { scope: "row" }, [kindLabel(other.check)]),
+                el("td", { class: "seam-mono" }, [other.failed.expected]),
+                el("td", { class: "seam-mono" }, [other.failed.observed]),
+                el("td", { class: "seam-mono" }, [other.failed.evidence ?? "None recorded"]),
+                el("td", {}, [el("seam-status", { state: other.state })]),
+              ]),
+            ),
+          ),
+        ]),
+      ]),
+    );
+
+    const evidence = finding.failed.evidence;
+    const figure = el("div", { class: "seam-stack-2" }, [
+      el("span", { class: "seam-label" }, ["Evidence"]),
+    ]);
+    if (evidence === undefined) {
+      figure.append(el("p", { class: "seam-muted" }, ["None recorded."]));
+    } else if (evidence.endsWith(".png")) {
+      const image = el("img", {
+        class: "seam-evidence",
+        src: `/evidence/${encodeURIComponent(finding.failed.run)}/${encodeURIComponent(evidence)}`,
+        alt: `Screenshot of ${finding.contract} in ${finding.scenario}, from the scan that last failed`,
+      });
+      // Screenshots are kept beside the bundle. A machine that has not pulled them has none.
+      image.addEventListener("error", () => {
+        image.replaceWith(
+          el("p", { class: "seam-muted" }, [
+            `The screenshot ${evidence} is not on this machine. Run "seam pull" to fetch it.`,
+          ]),
+        );
+      });
+      figure.append(image);
+    } else {
+      figure.append(el("p", { class: "seam-mono" }, [evidence]));
+    }
+    detail.append(figure);
+    return detail;
+  }
+
+  /**
+   * Why the finding is in its state, in a sentence.
+   * @param {Finding} finding
+   * @returns {string[]}
+   */
+  #why(finding) {
+    switch (finding.state) {
+      case "open":
+        return ["The latest scan still fails, and no open pull request names this finding."];
+      case "change-pending":
+        return [
+          `Pull request #${finding.pullRequest?.number ?? "?"} names this finding. It is verified only when a later scan passes.`,
+        ];
+      case "verified":
+        return [
+          `A later scan passed, on build ${shortBuild(finding.latest.build)}. The values below are from the scan that last failed.`,
+        ];
+      case "excepted":
+        return [
+          `The latest scan still fails. A signed exception covers it: ${finding.reason ?? ""}`,
+        ];
+      case "dismissed":
+        return [
+          `The latest scan still fails. It is signed off as a measurement error: ${finding.reason ?? ""}`,
+        ];
+      default:
+        return [];
+    }
+  }
+}
+
+customElements.define("seam-drift", SeamDrift);

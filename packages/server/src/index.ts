@@ -6,6 +6,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import {
+  bundlePath,
   type Contract,
   contractPaths,
   DB_FILE,
@@ -54,6 +55,8 @@ export type LedgerEntry =
       kind: "review";
       time: string;
       login: string;
+      /** True when the reviewer is not a person's account. */
+      bot: boolean;
       state: string;
       commit: string | null;
       pullRequest: { number: number; url: string };
@@ -201,6 +204,7 @@ export function createHandler(
               kind: "review",
               time: new Date(review.submittedAt).toISOString(),
               login: review.login,
+              bot: review.bot,
               state: review.state,
               commit: review.commitId,
               pullRequest: { number: pull.number, url: pull.url },
@@ -276,6 +280,20 @@ export function createHandler(
     throw new NotFound(`no endpoint ${path}`);
   }
 
+  /**
+   * A screenshot a scan saved beside its bundle: `/evidence/<run>/<file>.png`. The run must
+   * be indexed and the file name plain, so nothing outside a bundle's own folder is served.
+   */
+  function evidenceFile(path: string): string | undefined {
+    const [run, name, ...rest] = decodeURIComponent(path.slice("/evidence/".length)).split("/");
+    if (run === undefined || name === undefined || rest.length > 0) return undefined;
+    if (!/^[\w.-]+\.png$/.test(name) || name.includes("..")) return undefined;
+    const bundle = bundlePath(resolve(root, DB_FILE), run);
+    if (bundle === undefined) return undefined;
+    const file = join(resolve(root, bundle).replace(/\.json$/, ""), name);
+    return existsSync(file) && statSync(file).isFile() ? file : undefined;
+  }
+
   function staticFile(path: string): { file: string; type: string } | undefined {
     const candidate = normalize(join(uiDir, decodeURIComponent(path)));
     if (candidate !== uiDir && !candidate.startsWith(uiDir + sep)) return undefined;
@@ -341,6 +359,14 @@ export function createHandler(
       }
     }
 
+    if (path.startsWith("/evidence/")) {
+      const file = evidenceFile(path);
+      if (file === undefined) return refuse(404, "server/not-found", `nothing at ${path}`);
+      response
+        .writeHead(200, { "content-type": "image/png", "x-content-type-options": "nosniff" })
+        .end(request.method === "HEAD" ? undefined : readFileSync(file));
+      return;
+    }
     const found = staticFile(path);
     if (found === undefined) return refuse(404, "server/not-found", `nothing at ${path}`);
     response
