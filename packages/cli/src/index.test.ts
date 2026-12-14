@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
   cpSync,
   mkdirSync,
@@ -598,4 +599,111 @@ test("signatures refuses bad arguments and reports a GitHub failure", async () =
   assert.equal((await run(["signatures", "--pr", "abc"], root)).exitCode, 2);
   const result = await run(["signatures", "--pr", "99"], root, { github: new FakeGitHub() });
   assert.deepEqual([result.exitCode, result.stderr], [1, "seam signatures: no pull request #99\n"]);
+});
+
+// P11: seam pull.
+
+const sh = (cwd: string, ...args: string[]) =>
+  execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+/** A repo whose origin has a seam-bundles branch holding the given runs. */
+function pullRepos(runs: string[]): {
+  origin: string;
+  clone: string;
+  publish: (run: string) => void;
+} {
+  const origin = mkdtempSync(join(tmpdir(), "seam-origin-"));
+  sh(origin, "init", "--quiet", "--initial-branch", "main");
+  sh(origin, "config", "user.name", "Test");
+  sh(origin, "config", "user.email", "test@example.test");
+  writeFileSync(join(origin, "README.md"), "origin\n");
+  sh(origin, "add", ".");
+  sh(origin, "commit", "--quiet", "--message", "start");
+  sh(origin, "switch", "--quiet", "--orphan", "seam-bundles");
+  const publish = (run: string) => {
+    const source = gateRepo([gateObservation(run === RUN_1 ? "fail" : "pass")]);
+    const bundle = JSON.parse(
+      readFileSync(join(source, "out", "20261213T224510123Z-hosted-4f2c1a0.json"), "utf8"),
+    );
+    bundle.run = run;
+    bundle.observations[0].evidence = "shot.png";
+    const day = join(origin, "bundles", run.slice(0, 4), run.slice(4, 6), run.slice(6, 8));
+    mkdirSync(join(day, run), { recursive: true });
+    writeFileSync(join(day, `${run}.json`), JSON.stringify(bundle));
+    writeFileSync(join(day, run, "shot.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]));
+    sh(origin, "add", ".");
+    sh(origin, "commit", "--quiet", "--message", `Add bundle ${run}`);
+  };
+  for (const run of runs) publish(run);
+  sh(origin, "switch", "--quiet", "main");
+  const clone = mkdtempSync(join(tmpdir(), "seam-clone-"));
+  sh(clone, "clone", "--quiet", origin, ".");
+  return {
+    origin,
+    clone,
+    publish: (run) => {
+      sh(origin, "switch", "--quiet", "seam-bundles");
+      publish(run);
+      sh(origin, "switch", "--quiet", "main");
+    },
+  };
+}
+
+const RUN_1 = "20261213T224510121Z-hosted-4f2c1a0";
+const RUN_2 = "20261214T224510122Z-hosted-4f2c1a0";
+
+test("pull copies bundles from the seam-bundles branch and rebuilds the index", async () => {
+  const { clone, publish } = pullRepos([RUN_1]);
+  const first = await run(["pull"], clone);
+  assert.deepEqual(
+    [first.exitCode, first.stderr, first.stdout.split("\n")[0]],
+    [0, "", "pulled 1 new of 1 bundles from origin/seam-bundles"],
+  );
+  assert.match(first.stdout, /rebuilt seam\.db: 1 bundles, 1 observations, 1 findings/);
+  // Evidence comes too, byte for byte.
+  const shot = readFileSync(join(clone, "seam-bundles", "2026", "12", "13", RUN_1, "shot.png"));
+  assert.deepEqual([...shot], [0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]);
+
+  // A later passing bundle arrives. Only it is new, and the finding is now verified.
+  publish(RUN_2);
+  const second = await run(["pull"], clone);
+  assert.equal(second.stdout.split("\n")[0], "pulled 1 new of 2 bundles from origin/seam-bundles");
+  const findings = await run(["findings", "--offline"], clone);
+  assert.match(findings.stdout, /verified {2,}plan-card\/padding-rendered\/checkout-default/);
+});
+
+// Exit check: deleting seam.db and pulling again reproduces the full history.
+test("deleting the index and pulling again reproduces the same findings", async () => {
+  const { clone } = pullRepos([RUN_1, RUN_2]);
+  await run(["pull"], clone);
+  const before = (await run(["findings", "--json", "--offline"], clone)).stdout;
+  rmSync(join(clone, "seam.db"));
+  const again = await run(["pull"], clone);
+  assert.equal(again.stdout.split("\n")[0], "pulled 0 new of 2 bundles from origin/seam-bundles");
+  assert.equal((await run(["findings", "--json", "--offline"], clone)).stdout, before);
+
+  // Losing the local copies as well changes nothing either.
+  rmSync(join(clone, "seam.db"));
+  rmSync(join(clone, "seam-bundles"), { recursive: true });
+  assert.equal(
+    (await run(["pull"], clone)).stdout.split("\n")[0],
+    "pulled 2 new of 2 bundles from origin/seam-bundles",
+  );
+  assert.equal((await run(["findings", "--json", "--offline"], clone)).stdout, before);
+});
+
+test("pull says so when the remote has no seam-bundles branch", async () => {
+  const origin = mkdtempSync(join(tmpdir(), "seam-origin-"));
+  sh(origin, "init", "--quiet", "--initial-branch", "main");
+  sh(origin, "config", "user.name", "Test");
+  sh(origin, "config", "user.email", "test@example.test");
+  writeFileSync(join(origin, "README.md"), "origin\n");
+  sh(origin, "add", ".");
+  sh(origin, "commit", "--quiet", "--message", "start");
+  const clone = mkdtempSync(join(tmpdir(), "seam-clone-"));
+  sh(clone, "clone", "--quiet", origin, ".");
+  const result = await run(["pull"], clone);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /^seam pull: cannot read seam-bundles from origin/);
+  assert.equal((await run(["pull", "--remote", "bad name"], clone)).exitCode, 2);
 });
