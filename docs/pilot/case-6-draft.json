@@ -1,0 +1,12 @@
+{
+  "findingKey": "plan-card/padding-rendered/checkout-default/style-equals-token",
+  "baseRevision": 4,
+  "kind": "fix-code",
+  "summary": "The plan card renders with 20px of padding instead of the 24px the contract requires, so the code should be brought back to the space.6 token.",
+  "rationale": "The contract requires the card's root padding to equal space.6, expected as 24px, but the checkout-default scenario rendered 20px. The checkout-long-list scenario in the same run also rendered 20px, so the reading is consistent and the difference is not special to one scenario, which argues against a measurement error or an exception. The only commit message available is a merge titled \"P18: Model step\", which says nothing about a deliberate padding change, so nothing shows the owners changed their mind. The screenshot was provided by name only, and no source excerpt was included, so the cause in the code is not identified here.",
+  "evidenceRefs": [
+    "20261214T171656201Z-local-3d34a38#padding-rendered/checkout-default/style-equals-token",
+    "20261214T171656201Z-local-3d34a38#padding-rendered/checkout-long-list/style-equals-token"
+  ],
+  "confidence": 0.85
+}

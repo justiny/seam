@@ -1,0 +1,13 @@
+diff --git a/examples/checkout/src/checkout.css b/examples/checkout/src/checkout.css
+index 64fd878..fa1bcc6 100644
+--- a/examples/checkout/src/checkout.css
++++ b/examples/checkout/src/checkout.css
+@@ -62,3 +62,8 @@ h1 {
+   margin: 0;
+   color: var(--color-text);
+ }
++
++/* Acceptance case 2: a page-level override changes the card padding. */
++body [data-seam="plan-card"] {
++  padding: 20px;
++}
