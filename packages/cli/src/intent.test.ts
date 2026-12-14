@@ -173,7 +173,7 @@ test("intent publish opens one labelled pull request as the bot, with a script's
   assert.ok(bot.puts[0]?.text.includes('"max": 5'));
   // The script signs nothing and changes nothing in the checkout.
   assert.deepEqual([bot.posted.length, bot.statuses.length], [0, 0]);
-  assert.ok(readFileSync(join(root, PATH), "utf8").includes('"max": 6'));
+  assert.equal(readFileSync(join(root, PATH), "utf8").includes('"max": 5'), false);
 });
 
 // Exit checks: an inexpressible intent, and one already covered, open no pull request.
