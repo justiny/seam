@@ -43,6 +43,13 @@ export type Requirement =
   | { id: string; kind: "accessible-name"; part: string; pattern: string }
   | { id: string; kind: "manual"; statement: string };
 
+/** A signed exception. It covers one requirement, in one scenario or in all of them. */
+export interface ContractException {
+  requirement: string;
+  scenario?: string;
+  reason: string;
+}
+
 export interface Contract {
   id: string;
   revision: number;
@@ -59,6 +66,7 @@ export interface Contract {
   scenarios: string[];
   outOfScope?: string[];
   requirements: Requirement[];
+  exceptions?: ContractException[];
 }
 
 /** Kept as a name for callers. Every validator in core reports errors in this shape. */
@@ -159,6 +167,34 @@ function referenceErrors(value: unknown): ContractError[] {
           code: "contract/duplicate-requirement-id",
           pointer: `/requirements/${index}/id`,
           message: `requirement id "${id}" is already used at /requirements/${first}/id`,
+        });
+      }
+    });
+  }
+
+  // An exception must point at a requirement and a scenario this contract has.
+  if (Array.isArray(value.exceptions)) {
+    const ids = new Set(
+      (Array.isArray(value.requirements) ? value.requirements : []).flatMap((r: unknown) =>
+        isRecord(r) && typeof r.id === "string" ? [r.id] : [],
+      ),
+    );
+    const scenarios: unknown[] = Array.isArray(value.scenarios) ? value.scenarios : [];
+    value.exceptions.forEach((exception: unknown, index) => {
+      if (!isRecord(exception)) return;
+      const { requirement, scenario } = exception;
+      if (typeof requirement === "string" && !ids.has(requirement)) {
+        errors.push({
+          code: "contract/unknown-exception-requirement",
+          pointer: `/exceptions/${index}/requirement`,
+          message: `exception names requirement "${requirement}", which this contract does not have`,
+        });
+      }
+      if (typeof scenario === "string" && !scenarios.includes(scenario)) {
+        errors.push({
+          code: "contract/unknown-exception-scenario",
+          pointer: `/exceptions/${index}/scenario`,
+          message: `exception names scenario "${scenario}", which this contract does not list`,
         });
       }
     });

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/justiny/seam/schemas/dismissed.schema.json",
+  "title": "Seam dismissed findings",
+  "description": "Findings signed off as measurement errors, each with a reason. The file is optional.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["key", "reason"],
+    "properties": {
+      "key": {
+        "description": "Finding key: <contract>/<requirement>/<scenario>/<check>.",
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*){3}$"
+      },
+      "reason": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}

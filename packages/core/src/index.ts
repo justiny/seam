@@ -14,6 +14,7 @@ export {
   type AssertionKind,
   type Contract,
   type ContractError,
+  type ContractException,
   type ContractResult,
   loadContract,
   OWNER_GROUPS,
@@ -21,6 +22,40 @@ export {
   type Requirement,
   validateContract,
 } from "./contract.ts";
+export {
+  type Dismissal,
+  type DismissedResult,
+  loadDismissed,
+  validateDismissed,
+} from "./dismissed.ts";
+export {
+  deriveFindings,
+  type Finding,
+  type FindingContext,
+  type FindingRecord,
+  type FindingState,
+  findingKey,
+  summariseFindings,
+} from "./findings.ts";
+export {
+  createGitHubClient,
+  FakeGitHub,
+  findingTrailers,
+  type GitHubClientOptions,
+  type GitHubPort,
+  type PullRequest,
+  parseGitHubRemote,
+} from "./github.ts";
+export {
+  BUNDLES_DIR,
+  DB_FILE,
+  type IndexResult,
+  type IndexSnapshot,
+  type LatestScan,
+  type RebuildResult,
+  readIndex,
+  rebuildIndex,
+} from "./index-db.ts";
 export {
   loadScenarios,
   type Scenario,
@@ -40,6 +75,7 @@ export type { ValidationError } from "./validation.ts";
 export {
   CONTRACTS_DIR,
   contractPaths,
+  DISMISSED_PATH,
   type FileReport,
   SCENARIOS_PATH,
   validateWorkspace,

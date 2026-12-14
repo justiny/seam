@@ -4,12 +4,14 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { type Contract, loadContract } from "./contract.ts";
+import { loadDismissed } from "./dismissed.ts";
 import { loadScenarios } from "./scenarios.ts";
 import { loadTokens, resolveToken, type TokensResult } from "./tokens.ts";
 import type { ValidationError } from "./validation.ts";
 
 export const SCENARIOS_PATH = join(".seam", "scenarios.json");
 export const CONTRACTS_DIR = join(".seam", "contracts");
+export const DISMISSED_PATH = join(".seam", "dismissed.json");
 
 export interface FileReport {
   /** Path relative to the repo root. */
@@ -97,6 +99,16 @@ export function validateWorkspace(root: string, files: readonly string[] = []): 
       : { path: SCENARIOS_PATH, errors: scenarios.errors },
   );
   const scenarioIds = scenarios.ok ? new Set(scenarios.scenarios.map((s) => s.id)) : undefined;
+
+  // The dismissed list is optional. When it exists it must be valid.
+  if (existsSync(join(root, DISMISSED_PATH))) {
+    const dismissed = loadDismissed(join(root, DISMISSED_PATH));
+    reports.push(
+      dismissed.ok
+        ? { path: DISMISSED_PATH, summary: `${dismissed.dismissed.length} dismissed`, errors: [] }
+        : { path: DISMISSED_PATH, errors: dismissed.errors },
+    );
+  }
 
   const paths = files.length > 0 ? files.map((file) => resolve(root, file)) : contractPaths(root);
   for (const path of paths) {

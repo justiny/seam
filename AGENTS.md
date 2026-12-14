@@ -113,6 +113,8 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npx seam validate` | Validate the scenario list and every contract, and check that each scenario and token a contract names exists |
 | `npx seam scan --target <url> --out <dir>` | Open each scenario in Chromium, run the rendered checks, read the stylesheets for the binding check and write one bundle. Screenshots of failures go in `<dir>/<run>/`. A bundle is never overwritten. |
 | `npx playwright install --only-shell chromium` | One-time browser download the scanner and its tests need |
+| `npx seam index rebuild` | Rebuild `seam.db` from the bundle files in `seam-bundles/`. Both are ignored by git. |
+| `npx seam findings [--json]` | List findings and their derived state. `--offline` skips GitHub. |
 | `npx seam tokens resolve <name>` | Print a token's value and the tokens revision |
 | `npm run build --workspace seam-example-checkout` | Build the fixture into `examples/checkout/dist` |
 

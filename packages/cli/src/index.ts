@@ -4,9 +4,22 @@ import { execFileSync } from "node:child_process";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  BUNDLES_DIR,
+  type Contract,
   contractPaths,
+  createGitHubClient,
+  DB_FILE,
+  DISMISSED_PATH,
+  deriveFindings,
+  type Finding,
+  type GitHubPort,
   loadContract,
+  loadDismissed,
   loadTokens,
+  type PullRequest,
+  parseGitHubRemote,
+  readIndex,
+  rebuildIndex,
   resolveToken,
   type ValidationError,
   validateWorkspace,
@@ -25,6 +38,10 @@ Commands:
   scan --target <url> --out <dir>
                                 Scan a running build and write one bundle to <dir>.
       [--runner <name>]         Defaults to hosted on GitHub Actions, otherwise local
+  index rebuild                 Rebuild seam.db from the bundle files
+      [--bundles <dir>]         Defaults to seam-bundles
+  findings [--json]             List findings and their state, from seam.db, open pull
+      [--offline]               requests and the signed files. --offline skips GitHub
   tokens resolve <name>         Print a token's value and the tokens revision
       [--file <tokens.json>]    Needed only when contracts name different tokens files
 
@@ -205,10 +222,164 @@ async function scanCommand(args: readonly string[], cwd: string): Promise<CliRes
   return { exitCode: 0, stdout: `${lines.join("\n")}\n`, stderr: "" };
 }
 
-/** Runs the CLI on already-split arguments and returns what to print. Only `scan` writes a file. */
+/** Things the CLI reaches outside the repo for. Tests replace them. */
+export interface CliDeps {
+  github?: GitHubPort;
+}
+
+function git(cwd: string, args: string[]): string | undefined {
+  try {
+    return execFileSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/** The repo's GitHub, from its origin remote. The token never leaves this process. */
+function githubFor(cwd: string): GitHubPort | undefined {
+  const remote = git(cwd, ["remote", "get-url", "origin"]);
+  const repo = remote === undefined ? undefined : parseGitHubRemote(remote);
+  if (repo === undefined) return undefined;
+  let token = process.env.GITHUB_TOKEN;
+  if (token === undefined || token === "") {
+    try {
+      token = execFileSync("gh", ["auth", "token"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+    } catch {
+      token = undefined;
+    }
+  }
+  return createGitHubClient({ ...repo, ...(token ? { token } : {}) });
+}
+
+function indexRebuild(args: readonly string[], cwd: string): CliResult {
+  const usage = "Usage: seam index rebuild [--bundles <dir>]";
+  let bundles: string | undefined;
+  try {
+    ({
+      values: { bundles },
+    } = parseArgs({ args: [...args], options: { bundles: { type: "string" } } }));
+  } catch (error) {
+    return fail(
+      2,
+      `seam index rebuild: ${error instanceof Error ? error.message : "bad arguments"}\n${usage}`,
+    );
+  }
+  const result = rebuildIndex(resolve(cwd, DB_FILE), resolve(cwd, bundles ?? BUNDLES_DIR));
+  if (!result.ok) return printErrors("seam index rebuild", result.errors);
+  return {
+    exitCode: 0,
+    stdout: `rebuilt ${DB_FILE}: ${result.bundles} bundles, ${result.observations} observations, ${result.findings} findings\n`,
+    stderr: "",
+  };
+}
+
+type GitHubStatus =
+  { status: "ok" } | { status: "offline" } | { status: "unavailable"; reason: string };
+
+async function findingsCommand(
+  args: readonly string[],
+  cwd: string,
+  deps: CliDeps,
+): Promise<CliResult> {
+  const usage = "Usage: seam findings [--json] [--offline]";
+  let values: { json?: boolean; offline?: boolean };
+  try {
+    ({ values } = parseArgs({
+      args: [...args],
+      options: { json: { type: "boolean" }, offline: { type: "boolean" } },
+    }));
+  } catch (error) {
+    return fail(
+      2,
+      `seam findings: ${error instanceof Error ? error.message : "bad arguments"}\n${usage}`,
+    );
+  }
+
+  const index = readIndex(resolve(cwd, DB_FILE));
+  if (!index.ok) return printErrors("seam findings", index.errors);
+
+  // Signed files: exceptions live in contracts, measurement errors in the dismissed list.
+  const contracts: Contract[] = [];
+  for (const path of contractPaths(cwd)) {
+    const loaded = loadContract(path);
+    if (!loaded.ok) return printErrors(`seam findings: ${relative(cwd, path)}`, loaded.errors);
+    contracts.push(loaded.contract);
+  }
+  const dismissed = loadDismissed(resolve(cwd, DISMISSED_PATH));
+  if (!dismissed.ok) return printErrors(`seam findings: ${DISMISSED_PATH}`, dismissed.errors);
+
+  // GitHub is optional. Without it no finding can read change-pending, and the output says so.
+  let pullRequests: PullRequest[] = [];
+  let github: GitHubStatus;
+  if (values.offline === true) {
+    github = { status: "offline" };
+  } else {
+    const port = deps.github ?? githubFor(cwd);
+    if (port === undefined) {
+      github = { status: "unavailable", reason: "no GitHub origin remote" };
+    } else {
+      try {
+        pullRequests = await port.openPullRequests();
+        github = { status: "ok" };
+      } catch (error) {
+        github = {
+          status: "unavailable",
+          reason: error instanceof Error ? error.message : "unknown error",
+        };
+      }
+    }
+  }
+
+  const findings = deriveFindings(index.index.records, {
+    pullRequests,
+    contracts,
+    dismissed: dismissed.dismissed,
+  });
+  const { bundles, latestScan } = index.index;
+
+  if (values.json === true) {
+    const body = { bundles, latestScan: latestScan ?? null, github, findings };
+    return { exitCode: 0, stdout: `${JSON.stringify(body, null, 2)}\n`, stderr: "" };
+  }
+
+  const states = ["open", "change-pending", "excepted", "dismissed", "verified"] as const;
+  const tally = states
+    .map((state) => [state, findings.filter((f) => f.state === state).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([state, n]) => `${n} ${state}`);
+  const line = (f: Finding) =>
+    [
+      `${f.state.padEnd(14)}  ${f.key}`,
+      `expected ${f.failed.expected}`,
+      `observed ${f.failed.observed}`,
+      ...(f.pullRequest === undefined ? [] : [`pull request #${f.pullRequest.number}`]),
+      ...(f.reason === undefined ? [] : [`reason: ${f.reason}`]),
+    ].join("  ");
+  const lines = [
+    `${findings.length} findings${tally.length > 0 ? `: ${tally.join(", ")}` : ""}`,
+    latestScan === undefined
+      ? "no scans indexed"
+      : `latest scan ${latestScan.run}  build ${latestScan.build.slice(0, 7)}  scenarios checked ${latestScan.checked.length}, not checked ${latestScan.notChecked.length}  (${bundles} bundles)`,
+    github.status === "ok"
+      ? "github: ok"
+      : `github: ${github.status}${"reason" in github ? ` (${github.reason})` : ""}; no finding can read change-pending`,
+    ...findings.map(line),
+  ];
+  return { exitCode: 0, stdout: `${lines.join("\n")}\n`, stderr: "" };
+}
+
+/** Runs the CLI on already-split arguments and returns what to print. */
 export async function run(
   args: readonly string[],
   cwd: string = process.cwd(),
+  deps: CliDeps = {},
 ): Promise<CliResult> {
   const [first, ...rest] = args;
   if (first === "--version") {
@@ -222,6 +393,12 @@ export async function run(
   }
   if (first === "scan") {
     return scanCommand(rest, cwd);
+  }
+  if (first === "index" && rest[0] === "rebuild") {
+    return indexRebuild(rest.slice(1), cwd);
+  }
+  if (first === "findings") {
+    return findingsCommand(rest, cwd, deps);
   }
   if (first === "tokens" && rest[0] === "resolve") {
     return tokensResolve(rest.slice(1), cwd);

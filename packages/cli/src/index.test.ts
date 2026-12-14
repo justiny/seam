@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { loadBundle } from "@seam/core";
+import { type Bundle, FakeGitHub, type GitHubPort, loadBundle, type Observation } from "@seam/core";
 import manifest from "../package.json" with { type: "json" };
 import { run } from "./index.ts";
 
@@ -214,4 +222,192 @@ test("scan refuses bad arguments before doing anything", async () => {
     repoRoot,
   );
   assert.equal(runner.exitCode, 2);
+});
+
+// P8: seam index rebuild and seam findings. These run in a throwaway copy of the repo's signed
+// files, with bundles written by hand.
+
+const sha = (seed: string) => seed.padEnd(40, "0");
+const PADDING = "plan-card/padding-rendered/checkout-default/style-equals-token";
+const SIZE = "plan-card/target-size/checkout-default/min-size";
+
+function observed(requirement: string, check: string, outcome: "pass" | "fail"): Observation {
+  return {
+    contract: "plan-card",
+    requirement,
+    scenario: "checkout-default",
+    check,
+    expected: "24px",
+    observed: outcome === "pass" ? "24px" : "20px",
+    outcome,
+  };
+}
+
+function scanBundle(n: number, observations: Observation[]): Bundle {
+  const build = sha(`${n}bbbbbb`);
+  return {
+    run: `20261213T220${n}00000Z-local-${build.slice(0, 7)}`,
+    runner: "local",
+    scanner: "0.1.0",
+    inputs: {
+      target: "http://127.0.0.1:4173",
+      build,
+      contracts: [{ id: "plan-card", revision: 2, commit: build, tokens: "7cb1cdf156c3" }],
+    },
+    coverage: { checked: ["checkout-default"], notChecked: [] },
+    observations,
+  };
+}
+
+function workspace(bundles: Bundle[]): string {
+  const root = mkdtempSync(join(tmpdir(), "seam-findings-"));
+  cpSync(join(repoRoot, ".seam"), join(root, ".seam"), { recursive: true });
+  mkdirSync(join(root, "seam-bundles"));
+  for (const b of bundles) {
+    writeFileSync(join(root, "seam-bundles", `${b.run}.json`), JSON.stringify(b));
+  }
+  return root;
+}
+
+const twoScans = () =>
+  workspace([
+    scanBundle(1, [
+      observed("padding-rendered", "style-equals-token", "fail"),
+      observed("target-size", "min-size", "fail"),
+    ]),
+    scanBundle(2, [
+      observed("padding-rendered", "style-equals-token", "fail"),
+      observed("target-size", "min-size", "pass"),
+    ]),
+  ]);
+
+const noPulls = { github: new FakeGitHub() };
+
+test("index rebuild reports what it indexed", async () => {
+  const result = await run(["index", "rebuild"], twoScans());
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, "rebuilt seam.db: 2 bundles, 4 observations, 2 findings\n");
+});
+
+test("index rebuild takes another bundle directory, and fails when there is none", async () => {
+  const root = twoScans();
+  assert.equal((await run(["index", "rebuild", "--bundles", "seam-bundles"], root)).exitCode, 0);
+  const missing = await run(["index", "rebuild", "--bundles", "elsewhere"], root);
+  assert.equal(missing.exitCode, 1);
+  assert.match(missing.stderr, /index\/no-bundles/);
+});
+
+test("findings needs an index first", async () => {
+  const result = await run(["findings"], twoScans(), noPulls);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /index\/missing.*seam index rebuild/);
+});
+
+test("findings lists each finding with its state", async () => {
+  const root = twoScans();
+  await run(["index", "rebuild"], root);
+  const result = await run(["findings"], root, noPulls);
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(result.stdout.split("\n"), [
+    "2 findings: 1 open, 1 verified",
+    "latest scan 20261213T220200000Z-local-2bbbbbb  build 2bbbbbb  scenarios checked 1, not checked 0  (2 bundles)",
+    "github: ok",
+    `open            ${PADDING}  expected 24px  observed 20px`,
+    `verified        ${SIZE}  expected 24px  observed 20px`,
+    "",
+  ]);
+});
+
+// Exit check: deleting seam.db and rebuilding gives byte-identical `seam findings --json`.
+test("deleting seam.db and rebuilding gives byte-identical findings --json", async () => {
+  const root = twoScans();
+  await run(["index", "rebuild"], root);
+  const before = await run(["findings", "--json"], root, noPulls);
+  assert.equal(before.exitCode, 0);
+  assert.ok(before.stdout.length > 500);
+
+  rmSync(join(root, "seam.db"));
+  assert.equal((await run(["findings", "--json"], root, noPulls)).exitCode, 1);
+  await run(["index", "rebuild"], root);
+  const after = await run(["findings", "--json"], root, noPulls);
+  assert.ok(Buffer.from(after.stdout).equals(Buffer.from(before.stdout)));
+
+  const body: unknown = JSON.parse(after.stdout);
+  assert.ok(typeof body === "object" && body !== null && "findings" in body);
+  assert.ok(Array.isArray(body.findings));
+  assert.deepEqual(
+    body.findings.map((f: unknown) =>
+      typeof f === "object" && f !== null && "key" in f && "state" in f ? [f.key, f.state] : [],
+    ),
+    [
+      [PADDING, "open"],
+      [SIZE, "verified"],
+    ],
+  );
+});
+
+// Exit check: with a fake pull request carrying the trailer, the finding reads change-pending.
+test("a pull request carrying the trailer makes the finding read change-pending", async () => {
+  const root = twoScans();
+  await run(["index", "rebuild"], root);
+  const github = new FakeGitHub([
+    {
+      number: 12,
+      url: "https://github.com/justiny/seam/pull/12",
+      body: `Seam-Finding: ${PADDING}`,
+    },
+  ]);
+  const result = await run(["findings"], root, { github });
+  assert.match(result.stdout, /^2 findings: 1 change-pending, 1 verified\n/);
+  assert.match(
+    result.stdout,
+    new RegExp(
+      `change-pending {2}${PADDING} {2}expected 24px {2}observed 20px {2}pull request #12`,
+    ),
+  );
+});
+
+test("without GitHub, findings still load and say what they cannot know", async () => {
+  const root = twoScans();
+  await run(["index", "rebuild"], root);
+  const down: GitHubPort = {
+    async openPullRequests() {
+      throw new Error("GitHub answered HTTP 503");
+    },
+  };
+  const result = await run(["findings"], root, { github: down });
+  assert.equal(result.exitCode, 0);
+  assert.match(
+    result.stdout,
+    /github: unavailable \(GitHub answered HTTP 503\); no finding can read change-pending/,
+  );
+  assert.match(result.stdout, /^2 findings: 1 open, 1 verified\n/);
+
+  const offline = await run(["findings", "--offline"], root, { github: down });
+  assert.match(offline.stdout, /github: offline; no finding can read change-pending/);
+});
+
+test("a signed exception and a signed dismissal change the state and show their reason", async () => {
+  const root = workspace([
+    scanBundle(1, [
+      observed("padding-rendered", "style-equals-token", "fail"),
+      observed("target-size", "min-size", "fail"),
+    ]),
+  ]);
+  await run(["index", "rebuild"], root);
+  const path = join(root, ".seam", "contracts", "plan-card.json");
+  const contract: unknown = JSON.parse(readFileSync(path, "utf8"));
+  assert.ok(typeof contract === "object" && contract !== null);
+  writeFileSync(
+    path,
+    JSON.stringify({ ...contract, exceptions: [{ requirement: "target-size", reason: "legacy" }] }),
+  );
+  writeFileSync(
+    join(root, ".seam", "dismissed.json"),
+    JSON.stringify([{ key: PADDING, reason: "font had not loaded" }]),
+  );
+  const result = await run(["findings"], root, noPulls);
+  assert.match(result.stdout, /^2 findings: 1 excepted, 1 dismissed\n/);
+  assert.match(result.stdout, /dismissed .* reason: font had not loaded/);
+  assert.match(result.stdout, /excepted .* reason: legacy/);
 });

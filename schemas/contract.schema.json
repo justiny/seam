@@ -109,6 +109,28 @@
       "items": {
         "$ref": "#/$defs/requirement"
       }
+    },
+    "exceptions": {
+      "description": "Signed, scoped exceptions. A failing observation an exception covers does not count as open drift.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requirement", "reason"],
+        "properties": {
+          "requirement": {
+            "$ref": "#/$defs/slug"
+          },
+          "scenario": {
+            "description": "Limits the exception to one scenario. Without it, every scenario is covered.",
+            "$ref": "#/$defs/slug"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
     }
   },
   "$defs": {

@@ -159,3 +159,30 @@ test("styles and parts are checked for shape", () => {
   assert.deepEqual(codes({ parts: { root: "" } }), ["schema/minLength /source/parts/root"]);
   assert.deepEqual(codes({ parts: { Root: ".card" } }).length > 0, true);
 });
+
+test("an exception must name a requirement and a scenario the contract has", () => {
+  const codes = (exceptions: unknown) => {
+    const contract = pilot();
+    contract.exceptions = exceptions;
+    const result = validateContract(contract);
+    return result.ok ? [] : result.errors.map((error) => `${error.code} ${error.pointer}`);
+  };
+  assert.deepEqual(codes([]), []);
+  assert.deepEqual(codes([{ requirement: "features-max", reason: "launch week" }]), []);
+  assert.deepEqual(
+    codes([{ requirement: "features-max", scenario: "checkout-long-list", reason: "r" }]),
+    [],
+  );
+  assert.deepEqual(codes([{ requirement: "nope", reason: "r" }]), [
+    "contract/unknown-exception-requirement /exceptions/0/requirement",
+  ]);
+  assert.deepEqual(codes([{ requirement: "features-max", scenario: "nope", reason: "r" }]), [
+    "contract/unknown-exception-scenario /exceptions/0/scenario",
+  ]);
+  assert.deepEqual(codes([{ requirement: "features-max" }]), [
+    "schema/required /exceptions/0/reason",
+  ]);
+  assert.deepEqual(codes([{ requirement: "features-max", reason: "r", observed: "7" }]), [
+    "contract/observed-field /exceptions/0/observed",
+  ]);
+});

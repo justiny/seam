@@ -7,7 +7,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { type Bundle, validateBundle } from "@seam/core";
+import { type Bundle, deriveFindings, summariseFindings, validateBundle } from "@seam/core";
 import { renderScenarios } from "./rendered.ts";
 import { scan } from "./scan.ts";
 
@@ -132,6 +132,26 @@ test("the fixture's planted faults are measured and everything else passes", asy
       "padding-binding checkout-long-list",
       "padding-rendered checkout-long-list",
       "features-max checkout-long-list",
+    ],
+  );
+});
+
+// P8 exit check: the fixture yields the expected open findings.
+test("a scan of the fixture yields five open findings", async () => {
+  const bundle = await scanFixture();
+  const findings = deriveFindings(summariseFindings([bundle]), {
+    pullRequests: [],
+    contracts: [],
+    dismissed: [],
+  });
+  assert.deepEqual(
+    findings.map((f) => `${f.state} ${f.key} | ${f.failed.expected} | ${f.failed.observed}`),
+    [
+      "open plan-card/features-max/checkout-long-list/max-count | <= 6 | 7",
+      "open plan-card/padding-binding/checkout-default/token-binding | space.6 | literal 20px",
+      "open plan-card/padding-binding/checkout-long-list/token-binding | space.6 | literal 20px",
+      "open plan-card/padding-rendered/checkout-default/style-equals-token | 24px | 20px",
+      "open plan-card/padding-rendered/checkout-long-list/style-equals-token | 24px | 20px",
     ],
   );
 });
