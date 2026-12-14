@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Drift · Seam</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="seam.css" />
+    <script type="module" src="elements.js"></script>
+    <script type="module" src="drift.js"></script>
+  </head>
+  <body>
+    <seam-shell active="drift" app="Checkout app" counts>
+      <header class="seam-bar">
+        <span>Checkout / Drift</span>
+        <seam-coverage src="/api/coverage"></seam-coverage>
+      </header>
+      <seam-drift></seam-drift>
+    </seam-shell>
+  </body>
+</html>

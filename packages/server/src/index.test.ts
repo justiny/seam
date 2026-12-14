@@ -217,6 +217,7 @@ test("/api/ledger merges signed changes, reviews and scans, newest first", async
     kind: "review",
     time: "2026-12-13T11:00:00.000Z",
     login: "ana",
+    bot: false,
     state: "APPROVED",
     commit: "c".repeat(40),
     pullRequest: { number: 7, url: "https://example.test/pull/7" },
@@ -369,6 +370,29 @@ test("static files are served from the UI folder and nowhere else", async () => 
   assert.equal((await fetch(`${withUi}/missing.css`)).status, 404);
   for (const path of ["/../secret.txt", "/%2e%2e/secret.txt", "/..%2fsecret.txt"]) {
     assert.equal((await raw(withUi, { path })).status, 404, path);
+  }
+});
+
+test("a scan's screenshot is served from its bundle's folder, and nothing else is", async () => {
+  const root = fixtureRoot();
+  mkdirSync(join(root, "seam-bundles", RUN_1));
+  writeFileSync(join(root, "seam-bundles", RUN_1, "shot.png"), "png bytes");
+  writeFileSync(join(root, "seam-bundles", RUN_1, "notes.txt"), "not a screenshot");
+  writeFileSync(join(root, "seam-bundles", "loose.png"), "outside any run");
+  const url = await serve(root);
+  const shot = await fetch(`${url}/evidence/${RUN_1}/shot.png`);
+  assert.deepEqual([shot.status, shot.headers.get("content-type")], [200, "image/png"]);
+  assert.equal(await shot.text(), "png bytes");
+  for (const path of [
+    `/evidence/${RUN_1}/missing.png`,
+    `/evidence/${RUN_1}/notes.txt`,
+    "/evidence/no-such-run/shot.png",
+    `/evidence/${RUN_1}/..%2floose.png`,
+    `/evidence/${RUN_1}/%2e%2e/loose.png`,
+    `/evidence/${RUN_1}/a/shot.png`,
+    `/evidence/${RUN_1}`,
+  ]) {
+    assert.equal((await raw(url, { path })).status, 404, path);
   }
 });
 

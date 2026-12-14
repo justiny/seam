@@ -1,0 +1,288 @@
+// The Activity screen: the ledger of signed changes, reviews and scans, newest first, so a
+// person can see why the current state exists. Read only.
+
+import { dayLabel, getData, plural, shortBuild, timeLabel } from "./api.js";
+import { el } from "./elements.js";
+
+/** @typedef {import("../../server/src/index.ts").LedgerEntry} LedgerEntry */
+/** @typedef {import("../../core/src/state.ts").GitHubStatus} GitHubStatus */
+
+const SHARED = "shared";
+
+/** Who an entry is by: a person, or a script or agent. */
+const WHO = [
+  { id: "all", label: "Everyone" },
+  { id: "people", label: "People" },
+  { id: "automated", label: "Scripts and agents" },
+];
+
+const REVIEWS = {
+  APPROVED: "Approved",
+  CHANGES_REQUESTED: "Requested changes on",
+  COMMENTED: "Commented on",
+  DISMISSED: "Had a review dismissed on",
+};
+
+/** @param {LedgerEntry} entry */
+function automated(entry) {
+  if (entry.kind === "scan") return true;
+  if (entry.kind === "review") return entry.bot;
+  return entry.author.endsWith("[bot]");
+}
+
+/**
+ * The components a signed change touches. A file that belongs to no one component, such as
+ * the scenarios, counts as shared. Git lists no files for a merge commit, so it has no scope.
+ * @param {string[]} files
+ */
+function scopesOfFiles(files) {
+  const scopes = new Set();
+  for (const file of files) {
+    const match = /^\.seam\/(?:contracts\/([^/]+)\.json|attestations\/([^/]+)\/)/.exec(file);
+    scopes.add(match?.[1] ?? match?.[2] ?? SHARED);
+  }
+  return scopes;
+}
+
+/** `<seam-ledger>`: every entry, with filters for scope and for people or automation. */
+export class SeamLedger extends HTMLElement {
+  /** @type {LedgerEntry[]} */
+  #entries = [];
+  /** Scopes of the changes each pull request carried, so its reviews share them. */
+  /** @type {Map<number, Set<string>>} */
+  #pullScopes = new Map();
+  #scope = "all";
+  #who = "all";
+  /** @type {HTMLElement | undefined} */
+  #list;
+  /** @type {HTMLElement | undefined} */
+  #summary;
+
+  connectedCallback() {
+    this.replaceChildren(el("p", { class: "seam-muted" }, ["Loading activity…"]));
+    void this.#load();
+  }
+
+  async #load() {
+    try {
+      /** @type {import("./api.js").Envelope<{ reviews: GitHubStatus, entries: LedgerEntry[] }>} */
+      const envelope = await getData("/api/ledger");
+      this.#entries = envelope.data.entries;
+      for (const entry of this.#entries) {
+        if (entry.kind !== "change" || entry.pullRequest === undefined) continue;
+        const scopes = this.#pullScopes.get(entry.pullRequest.number) ?? new Set();
+        for (const scope of scopesOfFiles(entry.files)) scopes.add(scope);
+        this.#pullScopes.set(entry.pullRequest.number, scopes);
+      }
+      this.#build(Object.keys(envelope.contractRevision), envelope.data.reviews);
+    } catch (error) {
+      this.replaceChildren(
+        el("p", { class: "seam-notice" }, [
+          `Activity could not be read: ${error instanceof Error ? error.message : error}`,
+        ]),
+      );
+    }
+  }
+
+  /**
+   * @param {LedgerEntry} entry
+   * @returns {Set<string> | "every"}
+   */
+  #scopes(entry) {
+    // A scan checks every contract, so it belongs to each component.
+    if (entry.kind === "scan") return "every";
+    if (entry.kind === "change") return scopesOfFiles(entry.files);
+    return this.#pullScopes.get(entry.pullRequest.number) ?? new Set([SHARED]);
+  }
+
+  /**
+   * @param {string[]} contracts
+   * @param {GitHubStatus} reviews
+   */
+  #build(contracts, reviews) {
+    const query = new URLSearchParams(location.search);
+    const scopes = [
+      { id: "all", label: "All" },
+      ...contracts.sort().map((id) => ({ id, label: id })),
+      { id: SHARED, label: "Shared files" },
+    ];
+    const asked = { scope: query.get("scope"), who: query.get("who") };
+    if (scopes.some((scope) => scope.id === asked.scope)) this.#scope = asked.scope ?? "all";
+    if (WHO.some((who) => who.id === asked.who)) this.#who = asked.who ?? "all";
+
+    /**
+     * @param {string} label
+     * @param {{ id: string, label: string }[]} options
+     * @param {() => string} current
+     * @param {(id: string) => void} choose
+     */
+    const filter = (label, options, current, choose) => {
+      const group = el("div", { class: "seam-filter", role: "group", "aria-label": label }, [
+        el("span", { class: "seam-label" }, [label]),
+      ]);
+      const buttons = options.map((option) => {
+        const button = el("seam-button", { variant: "quiet" }, [option.label]);
+        button.addEventListener("click", () => {
+          choose(option.id);
+          sync();
+          this.#show();
+        });
+        return button;
+      });
+      const sync = () => {
+        buttons.forEach((button, i) => {
+          button.setAttribute("pressed", String(options[i]?.id === current()));
+        });
+      };
+      sync();
+      group.append(...buttons);
+      return group;
+    };
+
+    this.#list = el("div", { class: "seam-stack-6" });
+    this.#summary = el("p", { class: "seam-muted", role: "status" });
+    const page = el("div", { class: "seam-stack-6" }, [
+      el("div", { class: "seam-stack-2" }, [
+        el("h1", {}, ["Activity"]),
+        el("p", { class: "seam-muted" }, [
+          "Every signed change, review and scan, newest first. This is why the current state exists.",
+        ]),
+      ]),
+      el("div", { class: "seam-stack-2" }, [
+        filter(
+          "Scope",
+          scopes,
+          () => this.#scope,
+          (id) => {
+            this.#scope = id;
+          },
+        ),
+        filter(
+          "By",
+          WHO,
+          () => this.#who,
+          (id) => {
+            this.#who = id;
+          },
+        ),
+      ]),
+    ]);
+    if (reviews.status !== "ok") {
+      page.append(
+        el("p", { class: "seam-notice" }, [
+          `Reviews are unavailable${reviews.status === "unavailable" && reviews.reason !== "" ? ` (${reviews.reason})` : ""}. Signed changes and scans are still listed.`,
+        ]),
+      );
+    }
+    page.append(this.#summary, this.#list);
+    this.replaceChildren(page);
+    this.#show();
+    this.setAttribute("ready", "");
+  }
+
+  #show() {
+    if (this.#list === undefined || this.#summary === undefined) return;
+    const shown = this.#entries.filter((entry) => {
+      const scopes = this.#scopes(entry);
+      const inScope =
+        this.#scope === "all" ||
+        (scopes === "every" ? this.#scope !== SHARED : scopes.has(this.#scope));
+      const byWho = this.#who === "all" || (this.#who === "automated") === automated(entry);
+      return inScope && byWho;
+    });
+
+    // The address keeps the filters, so a filtered view can be reloaded or shared.
+    const query = new URLSearchParams();
+    if (this.#scope !== "all") query.set("scope", this.#scope);
+    if (this.#who !== "all") query.set("who", this.#who);
+    const search = query.toString();
+    history.replaceState(null, "", search === "" ? location.pathname : `?${search}`);
+
+    this.#summary.textContent =
+      shown.length === this.#entries.length
+        ? `${plural(shown.length, "entry", "entries")}.`
+        : `${shown.length} of ${plural(this.#entries.length, "entry", "entries")} shown.`;
+
+    /** @type {Map<string, LedgerEntry[]>} */
+    const days = new Map();
+    for (const entry of shown) {
+      const day = dayLabel(new Date(entry.time));
+      days.set(day, [...(days.get(day) ?? []), entry]);
+    }
+    this.#list.replaceChildren(
+      ...(shown.length === 0
+        ? [el("p", { class: "seam-muted" }, ["Nothing here for this filter."])]
+        : [...days].map(([day, entries]) =>
+            el("section", {}, [
+              el("h2", { class: "seam-day" }, [day]),
+              el(
+                "ul",
+                { class: "seam-list seam-list-flush" },
+                entries.map((entry) => this.#entry(entry)),
+              ),
+            ]),
+          )),
+    );
+  }
+
+  /** @param {LedgerEntry} entry */
+  #entry(entry) {
+    const scopes = this.#scopes(entry);
+    const scope =
+      scopes === "every"
+        ? "all components"
+        : scopes.size === 0
+          ? "merge commit"
+          : [...scopes].map((s) => (s === SHARED ? "shared files" : s)).join(", ");
+    const time = new Date(entry.time);
+
+    let actor = "";
+    let text = "";
+    let detail = "";
+    /** @type {{ number: number, url: string } | undefined} */
+    let pull;
+    if (entry.kind === "scan") {
+      actor = `Scanner (${entry.runner})`;
+      text = `Scanned build ${shortBuild(entry.build)}.`;
+      detail = `${plural(entry.checked, "scenario")} checked, ${entry.notChecked} not checked, ${plural(entry.failed, "failing observation")}.`;
+    } else if (entry.kind === "review") {
+      actor = entry.login;
+      const verb = Object.hasOwn(REVIEWS, entry.state)
+        ? REVIEWS[/** @type {keyof typeof REVIEWS} */ (entry.state)]
+        : `Left a review (${entry.state.toLowerCase()}) on`;
+      text = `${verb} pull request #${entry.pullRequest.number}.`;
+      detail = entry.commit === null ? "" : `At commit ${shortBuild(entry.commit)}.`;
+      pull = entry.pullRequest;
+    } else {
+      actor = entry.author;
+      text = entry.subject;
+      detail =
+        entry.files.length === 0
+          ? `Commit ${shortBuild(entry.commit)}.`
+          : `Commit ${shortBuild(entry.commit)} changed ${entry.files.join(", ")}.`;
+      pull = entry.pullRequest;
+    }
+
+    const body = el("div", { class: "seam-entry-body" }, [
+      el("span", { class: "seam-entry-who" }, [
+        ...(automated(entry)
+          ? [el("span", { class: "seam-status-mark", "aria-hidden": "true" })]
+          : []),
+        actor,
+        el("span", { class: "seam-label" }, [`· ${scope}`]),
+      ]),
+      el("span", {}, [text]),
+    ]);
+    if (detail !== "") body.append(el("span", { class: "seam-row-detail" }, [detail]));
+    const item = el("li", { class: "seam-entry", "data-kind": entry.kind }, [
+      el("time", { class: "seam-entry-time", datetime: entry.time }, [timeLabel(time)]),
+      body,
+    ]);
+    if (pull !== undefined) {
+      item.append(el("seam-button", { href: pull.url }, [`Pull request #${pull.number}`]));
+    }
+    return item;
+  }
+}
+
+customElements.define("seam-ledger", SeamLedger);
