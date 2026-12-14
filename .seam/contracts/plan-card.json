@@ -1,6 +1,6 @@
 {
   "id": "plan-card",
-  "revision": 4,
+  "revision": 5,
   "source": {
     "code": "examples/checkout/src/components/PlanCard.ts#createPlanCard",
     "tokens": "tokens/tokens.json",
@@ -15,7 +15,7 @@
     "accessibility": ["justiny"]
   },
   "scenarios": ["checkout-default", "checkout-long-list"],
-  "outOfScope": ["compact density", "dark theme"],
+  "outOfScope": ["compact density", "dark theme", "print layout"],
   "requirements": [
     {
       "id": "padding-binding",
