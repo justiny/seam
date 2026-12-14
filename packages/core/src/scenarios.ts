@@ -10,6 +10,13 @@ import {
   type ValidationError,
 } from "./validation.ts";
 
+/** Where a scenario lives on a target: `target + route + ?fixture=<name>`. */
+export function scenarioUrl(target: string, scenario: Scenario): string {
+  const url = new URL(`${target.replace(/\/+$/, "")}${scenario.route}`);
+  url.searchParams.set("fixture", scenario.fixture);
+  return url.href;
+}
+
 export interface Scenario {
   id: string;
   /** Path on the target, without a query string. */

@@ -59,6 +59,7 @@ export {
   type PullRequestDetail,
   parseGitHubRemote,
 } from "./github.ts";
+export { type ContractVersion, type RequirementChange, requirementHistory } from "./history.ts";
 export {
   BUNDLES_DIR,
   bundlePath,
@@ -80,10 +81,21 @@ export {
   type OwnersResult,
   validateOwners,
 } from "./owners.ts";
+export { applyPatch, type PatchOperation, type PatchResult, validatePatch } from "./patch.ts";
+export {
+  checkProposal,
+  listProposals,
+  PROPOSALS_DIR,
+  type Proposal,
+  type ProposalCheck,
+  type SavedProposal,
+  saveProposal,
+} from "./proposal.ts";
 export {
   loadScenarios,
   type Scenario,
   type ScenariosResult,
+  scenarioUrl,
   validateScenarios,
 } from "./scenarios.ts";
 export {
@@ -112,6 +124,7 @@ export type { ValidationError } from "./validation.ts";
 export {
   CONTRACTS_DIR,
   contractPaths,
+  contractReferenceErrors,
   DISMISSED_PATH,
   type FileReport,
   SCENARIOS_PATH,

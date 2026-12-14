@@ -1,10 +1,24 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { type Bundle, FakeGitHub, type GitHubPort, rebuildIndex } from "@seam/core";
+import {
+  type Bundle,
+  type ContractVersion,
+  FakeGitHub,
+  type GitHubPort,
+  rebuildIndex,
+} from "@seam/core";
 import { type SignedChange, startServer } from "./index.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
@@ -43,7 +57,10 @@ function bundle(run: string, build: string, outcome: "pass" | "fail"): Bundle {
 /** A repo root with the real signed files and, unless told otherwise, two indexed scans. */
 function fixtureRoot(indexed = true): string {
   const root = mkdtempSync(join(tmpdir(), "seam-server-"));
-  cpSync(join(repoRoot, ".seam"), join(root, ".seam"), { recursive: true });
+  // The signed files, and what the contract names: its tokens and its source.
+  for (const path of [".seam", "tokens", "examples/checkout/src/components"]) {
+    cpSync(join(repoRoot, path), join(root, path), { recursive: true });
+  }
   if (indexed) {
     mkdirSync(join(root, "seam-bundles"));
     for (const b of [
@@ -64,6 +81,24 @@ const changes: SignedChange[] = [
     author: "Example Person",
     subject: "Raise the feature limit",
     files: [".seam/contracts/plan-card.json"],
+  },
+];
+
+/** Two versions of the contract file: the limit was added at 5, then raised to 6. */
+const versions: ContractVersion[] = [
+  {
+    commit: "b".repeat(40),
+    time: "2026-12-13T10:00:00.000Z",
+    author: "Example Person",
+    subject: "Raise the feature limit",
+    text: JSON.stringify({ revision: 2, requirements: [{ id: "features-max", max: 6 }] }),
+  },
+  {
+    commit: "a".repeat(40),
+    time: "2026-12-12T10:00:00.000Z",
+    author: "Example Person",
+    subject: "Add the contract",
+    text: JSON.stringify({ revision: 1, requirements: [{ id: "features-max", max: 5 }] }),
   },
 ];
 
@@ -95,6 +130,7 @@ async function serve(root: string, port?: GitHubPort, uiDir?: string): Promise<s
     root,
     port: 0,
     signedChanges: () => changes,
+    contractVersions: () => versions,
     ...(port === undefined ? {} : { github: port }),
     ...(uiDir === undefined ? {} : { uiDir }),
   });
@@ -393,6 +429,175 @@ test("a scan's screenshot is served from its bundle's folder, and nothing else i
     `/evidence/${RUN_1}`,
   ]) {
     assert.equal((await raw(url, { path })).status, 404, path);
+  }
+});
+
+test("/api/lenses/:id gathers one component's scenarios, tokens, observations, history and source", async () => {
+  const { status, body } = await get(base, "/api/lenses/plan-card");
+  assert.equal(status, 200);
+  assert.equal(at(body, "data", "contract", "id"), "plan-card");
+  assert.equal(at(body, "data", "target"), "https://example.test");
+  const scenarios = at(body, "data", "scenarios");
+  assert.ok(Array.isArray(scenarios));
+  assert.deepEqual(
+    scenarios.map((s) => [at(s, "id"), at(s, "url"), at(s, "checked"), at(s, "reason")]),
+    [
+      ["checkout-default", "https://example.test/checkout?fixture=plans", true, undefined],
+      [
+        "checkout-long-list",
+        "https://example.test/checkout?fixture=plans-long",
+        false,
+        "fixture missing",
+      ],
+    ],
+  );
+  assert.deepEqual(at(body, "data", "tokens"), { "space.6": "24px" });
+  const observations = at(body, "data", "observations");
+  assert.ok(Array.isArray(observations));
+  assert.deepEqual(
+    observations.map((o) => `${at(o, "requirement")} ${at(o, "outcome")}`),
+    ["padding-rendered fail"],
+  );
+  const history = at(body, "data", "history", "features-max");
+  assert.ok(Array.isArray(history));
+  assert.deepEqual(
+    history.map((h) => [at(h, "subject"), at(h, "revision"), at(h, "change"), at(h, "fields")]),
+    [
+      ["Raise the feature limit", 2, "changed", ["max"]],
+      ["Add the contract", 1, "added", undefined],
+    ],
+  );
+  const sources = at(body, "data", "sources");
+  assert.ok(Array.isArray(sources));
+  assert.deepEqual(
+    sources.map((f) => [
+      at(f, "path"),
+      at(f, "role"),
+      at(f, "symbol"),
+      Array.isArray(at(f, "lines")),
+    ]),
+    [
+      ["examples/checkout/src/components/plan-card.css", "styles", undefined, true],
+      ["examples/checkout/src/components/PlanCard.ts", "code", "createPlanCard", true],
+    ],
+  );
+  assert.equal((await get(base, "/api/lenses/nope")).status, 404);
+});
+
+test("a source line is marked only where a check recorded it as evidence", async () => {
+  const root = fixtureRoot(false);
+  mkdirSync(join(root, "seam-bundles"));
+  const b = bundle(RUN_1, "4f2c1a0".padEnd(40, "0"), "fail");
+  b.observations.push({
+    contract: "plan-card",
+    requirement: "padding-binding",
+    scenario: "checkout-default",
+    check: "token-binding",
+    expected: "space.6",
+    observed: "space.6",
+    outcome: "pass",
+    evidence: "examples/checkout/src/components/plan-card.css:7",
+  });
+  writeFileSync(join(root, "seam-bundles", `${b.run}.json`), JSON.stringify(b));
+  assert.equal(rebuildIndex(join(root, "seam.db"), join(root, "seam-bundles")).ok, true);
+  const { body } = await get(await serve(root), "/api/lenses/plan-card");
+  assert.deepEqual(at(body, "data", "sources", 0, "marks"), [
+    { line: 7, requirement: "padding-binding" },
+  ]);
+  assert.deepEqual(at(body, "data", "sources", 1, "marks"), []);
+});
+
+test("with no scan, lenses still loads and knows no address for a scenario", async () => {
+  const { body } = await get(await serve(fixtureRoot(false)), "/api/lenses/plan-card");
+  assert.equal(at(body, "data", "target"), null);
+  assert.deepEqual(at(body, "data", "observations"), []);
+  assert.equal(at(body, "data", "scenarios", 0, "url"), null);
+  assert.equal(at(body, "data", "scenarios", 0, "checked"), false);
+});
+
+/** Sends a proposal. Headers can be replaced to try a refusal. */
+async function propose(
+  url: string,
+  body: string,
+  headers: Record<string, string> = { "content-type": "application/json" },
+): Promise<{ status: number; body: unknown }> {
+  const response = await fetch(`${url}/api/proposals`, { method: "POST", headers, body });
+  return { status: response.status, body: await response.json() };
+}
+
+/** Raises the feature limit to 8, against revision 4. */
+function proposalBody(overrides: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    contract: "plan-card",
+    baseRevision: 4,
+    reason: "Team plans list eight features.",
+    patch: [
+      { op: "test", path: "/requirements/3/id", value: "features-max" },
+      { op: "replace", path: "/requirements/3/max", value: 8 },
+      { op: "replace", path: "/revision", value: 5 },
+    ],
+    ...overrides,
+  });
+}
+
+test("a valid proposal is saved outside .seam, and then listed", async () => {
+  const root = fixtureRoot();
+  const url = await serve(root);
+  const contract = readFileSync(join(root, ".seam", "contracts", "plan-card.json"), "utf8");
+  assert.deepEqual(at((await get(url, "/api/proposals")).body, "data"), []);
+
+  const saved = await propose(url, proposalBody());
+  assert.equal(saved.status, 201);
+  const id = at(saved.body, "data", "id");
+  assert.match(String(id), /^plan-card-r4-\d{8}T\d{9}Z$/);
+  assert.deepEqual(readdirSync(join(root, "seam-proposals")), [`${id}.json`]);
+  // Nothing signed changed (INV-2).
+  assert.equal(readFileSync(join(root, ".seam", "contracts", "plan-card.json"), "utf8"), contract);
+
+  const listed = at((await get(url, "/api/proposals")).body, "data");
+  assert.ok(Array.isArray(listed));
+  assert.deepEqual(
+    listed.map((p) => [at(p, "id"), at(p, "reason")]),
+    [[id, "Team plans list eight features."]],
+  );
+});
+
+test("a proposal that is stale, invalid or badly sent is refused, and nothing is saved", async () => {
+  const root = fixtureRoot();
+  const url = await serve(root);
+  const stale = await propose(url, proposalBody({ baseRevision: 3 }));
+  assert.equal(stale.status, 409);
+  assert.equal(at(stale.body, "error", "errors", 0, "code"), "proposal/stale-base");
+
+  const invalid = await propose(
+    url,
+    proposalBody({
+      patch: [
+        { op: "replace", path: "/requirements/3/max", value: "many" },
+        { op: "replace", path: "/revision", value: 5 },
+      ],
+    }),
+  );
+  assert.equal(invalid.status, 422);
+  assert.equal(at(invalid.body, "error", "code"), "proposal/refused");
+  assert.equal(at(invalid.body, "error", "errors", 0, "code"), "schema/type");
+  // A refusal still says how fresh the data is.
+  assert.equal(at(invalid.body, "contractRevision", "plan-card"), 4);
+
+  assert.equal((await propose(url, "{ not json")).status, 400);
+  // A plain form post, the kind another site could send without asking.
+  assert.equal((await propose(url, proposalBody(), { "content-type": "text/plain" })).status, 415);
+  assert.equal((await propose(url, proposalBody({ reason: "x".repeat(70_000) }))).status, 413);
+  const foreign = await propose(url, proposalBody(), {
+    "content-type": "application/json",
+    origin: "https://evil.example",
+  });
+  assert.equal(foreign.status, 403);
+  assert.equal(existsSync(join(root, "seam-proposals")), false);
+
+  // No other path takes a write.
+  for (const path of ["/api/contracts", "/api/proposals/x", "/"]) {
+    assert.equal((await raw(url, { method: "POST", path })).status, 405, path);
   }
 });
 

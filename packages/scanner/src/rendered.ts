@@ -8,6 +8,7 @@ import {
   type Requirement,
   resolveToken,
   type Scenario,
+  scenarioUrl,
   type Tokens,
 } from "@seam/core";
 import axeCore from "axe-core";
@@ -64,13 +65,6 @@ function isMeasured(requirement: Requirement): requirement is MeasuredRequiremen
     requirement.kind === "max-count" ||
     requirement.kind === "largest-text"
   );
-}
-
-/** `target + route + ?fixture=<name>`. */
-export function scenarioUrl(target: string, scenario: Scenario): string {
-  const url = new URL(`${target.replace(/\/+$/, "")}${scenario.route}`);
-  url.searchParams.set("fixture", scenario.fixture);
-  return url.href;
 }
 
 function viewport(scenario: Scenario): { width: number; height: number } {
@@ -382,3 +376,5 @@ export const renderScenarios: Render = async (request) => {
   }
   return result;
 };
+
+export { scenarioUrl };

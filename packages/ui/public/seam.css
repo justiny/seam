@@ -706,3 +706,160 @@ seam-drift {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Lenses: one component, three ways, and a form. */
+
+.seam-page-wide {
+  max-width: 1040px;
+}
+
+.seam-section {
+  font-size: var(--seam-text-heading);
+  letter-spacing: -0.02em;
+}
+
+.seam-part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--seam-space-3);
+  padding-bottom: var(--seam-space-2);
+  border-bottom: 1px solid var(--seam-color-text);
+}
+
+.seam-requirement {
+  display: flex;
+  flex-direction: column;
+  gap: var(--seam-space-4);
+  padding-bottom: var(--seam-space-6);
+  border-bottom: 1px solid var(--seam-color-border);
+}
+
+.seam-requirement-id {
+  font-size: 18px;
+  font-weight: var(--seam-weight-strong);
+}
+
+.seam-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--seam-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seam-history li {
+  display: flex;
+  flex-direction: column;
+}
+
+.seam-frame {
+  border: 1px solid var(--seam-color-border);
+  border-radius: var(--seam-radius);
+}
+
+.seam-frame iframe {
+  display: block;
+  border: 0;
+}
+
+.seam-code {
+  margin: 0;
+  padding: var(--seam-space-3) 0 var(--seam-space-3) 56px;
+  border: 1px solid var(--seam-color-border);
+  border-radius: var(--seam-radius);
+  background: var(--seam-color-surface-sunken);
+  font-family: var(--seam-font-mono);
+  font-size: var(--seam-text-small);
+  color: var(--seam-color-text-muted);
+}
+
+.seam-code li {
+  padding: 0 var(--seam-space-3);
+}
+
+.seam-code code {
+  font: inherit;
+  color: var(--seam-color-text);
+  white-space: pre;
+}
+
+.seam-code-marked {
+  background: var(--seam-color-surface);
+  box-shadow: inset 3px 0 0 var(--seam-color-text);
+}
+
+.seam-code-mark {
+  margin-left: var(--seam-space-4);
+  padding: 1px var(--seam-space-2);
+  border: 1px solid var(--seam-color-text);
+  border-radius: var(--seam-radius-small);
+  color: var(--seam-color-text);
+  white-space: nowrap;
+}
+
+.seam-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--seam-space-4);
+  max-width: 640px;
+  padding-top: var(--seam-space-8);
+  border-top: 1px solid var(--seam-color-text);
+}
+
+.seam-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--seam-space-4);
+}
+
+.seam-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--seam-space-1);
+}
+
+.seam-field label {
+  font-size: var(--seam-text-detail);
+  font-weight: var(--seam-weight-medium);
+}
+
+.seam-input {
+  min-height: var(--seam-target);
+  padding: var(--seam-space-2) var(--seam-space-3);
+  border: 1px solid var(--seam-color-border-input);
+  border-radius: var(--seam-radius);
+  background: var(--seam-color-surface);
+  color: var(--seam-color-text);
+  font: inherit;
+}
+
+.seam-patch {
+  min-height: var(--seam-target);
+  margin: 0;
+  padding: var(--seam-space-3) var(--seam-space-4);
+  border-radius: var(--seam-radius);
+  background: var(--seam-color-surface-sunken);
+  font-family: var(--seam-font-mono);
+  font-size: var(--seam-text-small);
+  overflow-x: auto;
+  align-self: stretch;
+}
+
+.seam-errors {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seam-errors li {
+  padding: var(--seam-space-3) var(--seam-space-4);
+  border-left: 2px solid var(--seam-color-text);
+  background: var(--seam-color-surface-sunken);
+  font-size: var(--seam-text-detail);
+}
+
+.seam-errors li + li {
+  margin-top: var(--seam-space-1);
+}

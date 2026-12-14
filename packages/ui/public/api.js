@@ -55,3 +55,19 @@ export const dateTimeLabel = (date) =>
  * @param {string} [many]
  */
 export const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/**
+ * Sends one JSON value. A refusal is returned, not thrown, so a form can show each reason.
+ * @template T
+ * @param {string} path
+ * @param {unknown} value
+ * @returns {Promise<{ ok: boolean, body: Envelope<T> & { error?: { message: string, errors?: { code: string, pointer: string, message: string }[] } } }>}
+ */
+export async function postData(path, value) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(value),
+  });
+  return { ok: response.ok, body: await response.json() };
+}

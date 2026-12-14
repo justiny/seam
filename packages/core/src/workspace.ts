@@ -87,6 +87,17 @@ function referenceErrors(
   return errors;
 }
 
+/** What a contract refers to that does not exist: scenarios, tokens, parts and files. */
+export function contractReferenceErrors(root: string, contract: Contract): ValidationError[] {
+  const scenarios = loadScenarios(resolve(root, SCENARIOS_PATH));
+  return referenceErrors(
+    root,
+    contract,
+    scenarios.ok ? new Set(scenarios.scenarios.map((s) => s.id)) : undefined,
+    loadTokens(resolve(root, contract.source.tokens)),
+  );
+}
+
 /**
  * Validates the scenario list and the given contracts, or every contract under
  * `.seam/contracts` when none are given. Paths in `files` are relative to root.
