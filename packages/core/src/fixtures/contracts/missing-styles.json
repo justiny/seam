@@ -1,6 +1,6 @@
 {
   "id": "plan-card",
-  "revision": 3,
+  "revision": 4,
   "source": {
     "code": "examples/checkout/src/components/PlanCard.ts#createPlanCard",
     "tokens": "tokens/tokens.json",
@@ -64,6 +64,13 @@
     {
       "id": "axe-clean",
       "kind": "axe"
+    }
+  ],
+  "exceptions": [
+    {
+      "requirement": "features-max",
+      "scenario": "checkout-long-list",
+      "reason": "The long-list fixture gives the Team plan seven features on purpose, to exercise the limit. It is test data, not a plan on sale."
     }
   ]
 }

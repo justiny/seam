@@ -4,8 +4,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  /* Planted fault for the Seam pilot: this should be var(--space-6), which is 24px. Do not fix. */
-  padding: 20px;
+  padding: var(--space-6);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);

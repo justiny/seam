@@ -102,7 +102,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `packages/server` | Local read API |
 | `packages/ui` | Seam's own screens |
 | `packages/mcp` | MCP server |
-| `examples/checkout` | The pilot fixture app. Its padding fault is planted; do not fix it. |
+| `examples/checkout` | The pilot fixture app. Its padding fault was planted in P0 and fixed by the pull request P11 merges. The seven-feature long list is covered by a signed exception. |
 | `tokens/tokens.json` | The fixture's design tokens |
 | `schemas/` | JSON Schemas |
 | `.seam/contracts/` | Signed contracts. Change them only by pull request (INV-2). |
