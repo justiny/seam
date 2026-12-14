@@ -4,18 +4,30 @@
   "source": {
     "code": "examples/checkout/src/components/PlanCard.ts#createPlanCard",
     "tokens": "tokens/tokens.json",
-    "styles": ["examples/checkout/src/components/plan-card.css"],
+    "styles": [
+      "examples/checkout/src/components/plan-card.css"
+    ],
     "parts": {
       "root": "[data-seam='plan-card']"
     }
   },
   "owners": {
-    "appearance": ["justiny"],
-    "behavior": ["justiny"],
-    "accessibility": ["justiny"]
+    "appearance": [
+      "justiny"
+    ],
+    "behavior": [
+      "justiny"
+    ],
+    "accessibility": []
   },
-  "scenarios": ["checkout-default", "checkout-long-list"],
-  "outOfScope": ["compact density", "dark theme"],
+  "scenarios": [
+    "checkout-default",
+    "checkout-long-list"
+  ],
+  "outOfScope": [
+    "compact density",
+    "dark theme"
+  ],
   "requirements": [
     {
       "id": "padding-binding",
@@ -35,7 +47,11 @@
       "id": "price-largest",
       "kind": "largest-text",
       "part": "price",
-      "than": ["title", "features", "action"]
+      "than": [
+        "title",
+        "features",
+        "action"
+      ]
     },
     {
       "id": "features-max",
