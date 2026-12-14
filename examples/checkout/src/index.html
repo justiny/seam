@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Seam checkout fixture</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="checkout.css" />
+    <style>
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+      }
+      li {
+        margin-block: var(--space-4);
+      }
+      a {
+        display: inline-block;
+        min-height: 44px;
+        padding-block: var(--space-2);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Seam checkout fixture</h1>
+      <p>
+        A small pilot page that Seam scans. It is test data, not a product on sale. Each link
+        below opens one scenario from the signed scenario list.
+      </p>
+      <ul>
+        <li>
+          <a href="checkout?fixture=plans">Default plans</a><br />
+          Three plan cards. The scan looks at the Pro card on a wide screen.
+        </li>
+        <li>
+          <a href="checkout?fixture=plans-long">Long feature list</a><br />
+          The Team plan lists seven features. The scan looks at it on a phone-sized screen.
+        </li>
+      </ul>
+      <p>
+        <a href="seam-build.json">Which commit is this build?</a>
+      </p>
+    </main>
+  </body>
+</html>

@@ -252,6 +252,22 @@ test("three scans of the fixture give identical observations", async () => {
   }
 });
 
+test("the site root links to every scenario in the signed list", async () => {
+  const response = await fetch(`${target}/`);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  const scenarios: unknown = JSON.parse(
+    readFileSync(join(repoRoot, ".seam", "scenarios.json"), "utf8"),
+  );
+  assert.ok(Array.isArray(scenarios) && scenarios.length > 0);
+  for (const scenario of scenarios) {
+    // Relative, so the link works under a path prefix.
+    const href = `${String(scenario.route).slice(1)}?fixture=${scenario.fixture}`;
+    assert.ok(html.includes(`href="${href}"`), `no link to ${href}`);
+    assert.equal((await fetch(`${target}/${href}`)).status, 200);
+  }
+});
+
 // P11: a static host may serve the build under a path, as GitHub Pages does.
 test("the fixture scans the same when it is served under a path prefix", async () => {
   const site = mkdtempSync(join(tmpdir(), "seam-prefixed-"));
