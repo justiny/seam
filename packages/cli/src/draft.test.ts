@@ -2,6 +2,7 @@
 // runs a real model: a stand-in answers, so what is tested is everything around the model.
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -40,8 +41,7 @@ const INDEX: number = JSON.parse(signed).requirements.findIndex(
 );
 
 /** A checkout with the signed files and one scan in which the card's padding failed. */
-function fixtureRoot(): string {
-  const root = mkdtempSync(join(tmpdir(), "seam-draft-cli-"));
+function fixtureRoot(build = BUILD, root = mkdtempSync(join(tmpdir(), "seam-draft-cli-"))): string {
   for (const path of [".seam", "tokens", "examples/checkout/src/components"]) {
     cpSync(join(repoRoot, path), join(root, path), { recursive: true });
   }
@@ -51,8 +51,8 @@ function fixtureRoot(): string {
     scanner: "0.1.0",
     inputs: {
       target: "https://example.test",
-      build: BUILD,
-      contracts: [{ id: "plan-card", revision: REVISION, commit: BUILD, tokens: "7cb1cdf156c3" }],
+      build,
+      contracts: [{ id: "plan-card", revision: REVISION, commit: build, tokens: "7cb1cdf156c3" }],
     },
     coverage: { checked: ["checkout-default"], notChecked: [] },
     observations: [
@@ -311,6 +311,63 @@ test("draft input prints what the model reads, and draft run writes an unchecked
   assert.equal((await run(["draft", "input", "../../etc"], root)).exitCode, 2);
   assert.equal((await run(["draft", "run", KEY], root)).exitCode, 2);
   assert.equal((await run(["draft", "sign", KEY], root)).exitCode, 2);
+});
+
+// Found by the live run: the deployed build is a merge commit, whose own message is only the
+// pull request's title. The reason for the change is in the commit it merged.
+test("draft input gives the merged commits' messages and the token table", async () => {
+  const root = mkdtempSync(join(tmpdir(), "seam-draft-git-"));
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", ...args], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  git("init", "-q", "-b", "main");
+  git("commit", "-q", "--allow-empty", "-m", "Start");
+  git("checkout", "-q", "-b", "tighten");
+  git(
+    "commit",
+    "-q",
+    "--allow-empty",
+    "-m",
+    "Tighten the card",
+    "-m",
+    "Design signed off on 20px.",
+  );
+  git("checkout", "-q", "main");
+  git("merge", "-q", "--no-ff", "tighten", "-m", "Merge pull request #9 from x/tighten");
+  fixtureRoot(git("rev-parse", "HEAD"), root);
+
+  const merge: DraftInput = JSON.parse((await run(["draft", "input", KEY], root)).stdout);
+  assert.equal(merge.commit?.message, "Merge pull request #9 from x/tighten");
+  assert.deepEqual(merge.commit?.merged, ["Tighten the card\n\nDesign signed off on 20px."]);
+  assert.equal(merge.tokens?.["space.5"], "20px");
+  // The commit before the merge is not part of it.
+  assert.equal(JSON.stringify(merge.commit).includes("Start"), false);
+
+  // A plain commit has nothing merged, and so does a commit with no parent.
+  const plain = mkdtempSync(join(tmpdir(), "seam-draft-git-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: plain });
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.test",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "Only",
+    ],
+    { cwd: plain },
+  );
+  const only = execFileSync("git", ["rev-parse", "HEAD"], { cwd: plain, encoding: "utf8" }).trim();
+  fixtureRoot(only, plain);
+  const root0: DraftInput = JSON.parse((await run(["draft", "input", KEY], plain)).stdout);
+  assert.deepEqual(root0.commit, { sha: only, message: "Only", merged: [] });
 });
 
 test("draft check accepts a sound draft and names what is wrong with a bad one", async () => {

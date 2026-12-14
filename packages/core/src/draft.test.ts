@@ -82,7 +82,7 @@ const codes = (root: string, value: unknown, key = KEY) => {
 test("the model's input holds the finding, the contract, cited observations and the evidence", async () => {
   const root = fixtureRoot();
   const result = await buildDraftInput(root, KEY, (sha) =>
-    sha === BUILD ? "Tighten the card" : undefined,
+    sha === BUILD ? ["Merge pull request #9", "Tighten the card\n\nDesign signed off."] : undefined,
   );
   assert.ok(result.ok);
   const { input } = result;
@@ -110,7 +110,13 @@ test("the model's input holds the finding, the contract, cited observations and 
   );
   assert.equal(input.evidence?.name, "examples/checkout/src/components/plan-card.css:7");
   assert.match(input.evidence?.excerpt ?? "", /^7: .*padding/m);
-  assert.deepEqual(input.commit, { sha: BUILD, message: "Tighten the card" });
+  assert.deepEqual(input.commit, {
+    sha: BUILD,
+    message: "Merge pull request #9",
+    merged: ["Tighten the card\n\nDesign signed off."],
+  });
+  assert.equal(input.tokens?.["space.5"], "20px");
+  assert.equal(input.tokens?.["space.6"], "24px");
 
   const unknown = await buildDraftInput(root, "plan-card/nope/x/y");
   assert.deepEqual(unknown.ok ? [] : unknown.errors.map((e) => e.code), ["draft/unknown-finding"]);

@@ -10,6 +10,7 @@ import { bundlePath, DB_FILE } from "./index-db.ts";
 import { type PatchOperation, validatePatch } from "./patch.ts";
 import { checkProposal, type Proposal } from "./proposal.ts";
 import { readFindings } from "./state.ts";
+import { loadTokens, resolveToken, tokenNames } from "./tokens.ts";
 import { ajv, fromSchemaErrors, isRecord, readJson, type ValidationError } from "./validation.ts";
 
 export const AGENT_DIR = join(".seam", "agents", "draft-proposal");
@@ -48,7 +49,10 @@ export interface DraftInput {
   contract: Contract & { requirementIndex: number };
   observations: CitedObservation[];
   evidence: { name: string; excerpt?: string } | null;
-  commit: { sha: string; message: string } | null;
+  /** Every token the contract's tokens file defines, by dotted name. */
+  tokens: Record<string, string> | null;
+  /** The build's commit message and, when that commit merged others, their messages. */
+  commit: { sha: string; message: string; merged: string[] } | null;
 }
 
 export type DraftInputResult =
@@ -87,12 +91,13 @@ function excerpt(root: string, evidence: string): string | undefined {
 /**
  * Collects the model's input for one finding: the finding, its contract, the observations of
  * that requirement from the run that last failed and from the latest run, the evidence the
- * check pointed at, and the commit message when the caller has it.
+ * check pointed at, the tokens file's names and values, and the commit messages when the caller
+ * has them: the build's own first, then those of any commits it merged.
  */
 export async function buildDraftInput(
   root: string,
   findingKey: string,
-  commitMessage?: (sha: string) => string | undefined,
+  commitMessages?: (sha: string) => string[] | undefined,
 ): Promise<DraftInputResult> {
   const read = await readFindings(root, "offline");
   if (!read.ok) return { ok: false, errors: read.errors };
@@ -136,7 +141,16 @@ export async function buildDraftInput(
   }
   const name = finding.failed.evidence;
   const text = name === undefined ? undefined : excerpt(root, name);
-  const message = commitMessage?.(finding.failed.build);
+  const [message, ...merged] = commitMessages?.(finding.failed.build) ?? [];
+  const loaded = loadTokens(join(root, contract.source.tokens));
+  const tokens = loaded.ok
+    ? Object.fromEntries(
+        tokenNames(loaded.tokens).map((token) => [
+          token,
+          resolveToken(loaded.tokens, token)?.value ?? "",
+        ]),
+      )
+    : null;
 
   return {
     ok: true,
@@ -157,7 +171,8 @@ export async function buildDraftInput(
       observations,
       evidence:
         name === undefined ? null : { name, ...(text === undefined ? {} : { excerpt: text }) },
-      commit: message === undefined ? null : { sha: finding.failed.build, message },
+      tokens,
+      commit: message === undefined ? null : { sha: finding.failed.build, message, merged },
     },
   };
 }

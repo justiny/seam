@@ -635,11 +635,23 @@ async function draftCommand(
   if (action === "input" || action === "run") {
     const built = await buildDraftInput(cwd, key, (sha) => {
       try {
-        return execFileSync("git", ["show", "-s", "--format=%B", sha], {
-          cwd,
-          encoding: "utf8",
-          stdio: ["ignore", "pipe", "ignore"],
-        }).trim();
+        // The build's commit, then whatever it merged: a merge commit's own message is only
+        // the pull request's title, and the reason for a change is in the commits behind it.
+        const git = (...range: string[]) =>
+          execFileSync("git", ["log", "-n", "21", "--format=%B%x1e", ...range], {
+            cwd,
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "ignore"],
+          })
+            .split("\x1e")
+            .map((message) => message.trim())
+            .filter((message) => message !== "");
+        try {
+          return git(`${sha}^1..${sha}`);
+        } catch {
+          // A commit with no parent.
+          return git("-1", sha);
+        }
       } catch {
         // The commit is not in this checkout. The model is told there is no message.
         return undefined;
