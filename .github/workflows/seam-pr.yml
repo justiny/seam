@@ -1,0 +1,65 @@
+name: seam-pr
+
+# Every pull request is validated and scanned against its own candidate contract.
+# The jobs are named for the checks they report: seam/contract and seam/scan.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    name: seam/contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - run: npx seam validate
+
+  scan:
+    name: seam/scan
+    runs-on: ubuntu-latest
+    steps:
+      # The pull request's head, not GitHub's merge commit, so the bundle names a real build.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run build --workspace seam-example-checkout
+      - name: Serve the fixture and scan it
+        run: |
+          node examples/checkout/scripts/serve.ts 4173 examples/checkout/dist &
+          for attempt in $(seq 1 30); do
+            curl --silent --fail --output /dev/null http://127.0.0.1:4173/seam-build.json && break
+            sleep 1
+          done
+          npx seam scan --target http://127.0.0.1:4173 --out seam-bundles
+      - name: Upload the bundle
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: seam-bundle
+          path: seam-bundles/
+          if-no-files-found: warn
+      - name: Decide whether the scan blocks
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          status=0
+          npx seam gate seam-bundles --summary "$GITHUB_STEP_SUMMARY" || status=$?
+          printf '\nThe bundle and its screenshots: %s\n' "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

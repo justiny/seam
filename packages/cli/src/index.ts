@@ -1,6 +1,7 @@
 // @seam/cli: the seam command.
 
 import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
@@ -13,6 +14,9 @@ import {
   deriveFindings,
   type Finding,
   type GitHubPort,
+  gateBundle,
+  gateMarkdown,
+  loadBundle,
   loadContract,
   loadDismissed,
   loadTokens,
@@ -38,6 +42,9 @@ Commands:
   scan --target <url> --out <dir>
                                 Scan a running build and write one bundle to <dir>.
       [--runner <name>]         Defaults to hosted on GitHub Actions, otherwise local
+  gate <bundle.json | dir>      Decide whether a scan blocks. Exits 1 on a failing observation
+      [--summary <file>]        no exception covers, or on any scenario not checked. With a
+                                directory, the newest bundle in it. --summary appends Markdown
   index rebuild                 Rebuild seam.db from the bundle files
       [--bundles <dir>]         Defaults to seam-bundles
   findings [--json]             List findings and their state, from seam.db, open pull
@@ -222,6 +229,67 @@ async function scanCommand(args: readonly string[], cwd: string): Promise<CliRes
   return { exitCode: 0, stdout: `${lines.join("\n")}\n`, stderr: "" };
 }
 
+function gateCommand(args: readonly string[], cwd: string): CliResult {
+  const usage = "Usage: seam gate <bundle.json | dir> [--summary <file>]";
+  let summary: string | undefined;
+  let positionals: string[];
+  try {
+    ({
+      values: { summary },
+      positionals,
+    } = parseArgs({
+      args: [...args],
+      options: { summary: { type: "string" } },
+      allowPositionals: true,
+    }));
+  } catch (error) {
+    return fail(
+      2,
+      `seam gate: ${error instanceof Error ? error.message : "bad arguments"}\n${usage}`,
+    );
+  }
+  const [given, ...extra] = positionals;
+  if (given === undefined || extra.length > 0) return fail(2, usage);
+
+  let path = resolve(cwd, given);
+  if (existsSync(path) && statSync(path).isDirectory()) {
+    const newest = readdirSync(path)
+      .filter((name) => /^[0-9]{8}T[0-9]{9}Z-.+\.json$/.test(name))
+      .sort()
+      .at(-1);
+    if (newest === undefined) return fail(1, `seam gate: no bundle in ${given}`);
+    path = resolve(path, newest);
+  }
+  const loaded = loadBundle(path);
+  if (!loaded.ok) return printErrors(`seam gate: ${relative(cwd, path)}`, loaded.errors);
+
+  // Exceptions come from the contracts in this checkout: the candidate ones, on a pull request.
+  const contracts: Contract[] = [];
+  for (const file of contractPaths(cwd)) {
+    const contract = loadContract(file);
+    if (!contract.ok) return printErrors(`seam gate: ${relative(cwd, file)}`, contract.errors);
+    contracts.push(contract.contract);
+  }
+
+  const { bundle } = loaded;
+  const gate = gateBundle(bundle, contracts);
+  if (summary !== undefined) appendFileSync(resolve(cwd, summary), gateMarkdown(bundle, gate));
+
+  const row = (
+    label: string,
+    o: { scenario: string; requirement: string; expected: string; observed: string },
+  ) =>
+    `  ${label.padEnd(12)}  ${o.scenario}  ${o.requirement}  expected ${o.expected}  observed ${o.observed}`;
+  const lines = [
+    `${gate.clear ? "clear" : "blocked"}: ${gate.failed.length} failed, ${gate.passed.length} passed, ${gate.notChecked.length} scenarios not checked, ${gate.excepted.length} excepted, ${gate.needsPerson.length} need a person`,
+    ...gate.failed.map((o) => row("fail", o)),
+    ...gate.notChecked.map((n) => `  ${"not checked".padEnd(12)}  ${n.scenario}  ${n.reason}`),
+    ...gate.excepted.map((e) => `${row("excepted", e.observation)}  reason: ${e.reason}`),
+    ...gate.needsPerson.map((o) => row("needs-person", o)),
+  ];
+  return { exitCode: gate.clear ? 0 : 1, stdout: `${lines.join("\n")}\n`, stderr: "" };
+}
+
 /** Things the CLI reaches outside the repo for. Tests replace them. */
 export interface CliDeps {
   github?: GitHubPort;
@@ -393,6 +461,9 @@ export async function run(
   }
   if (first === "scan") {
     return scanCommand(rest, cwd);
+  }
+  if (first === "gate") {
+    return gateCommand(rest, cwd);
   }
   if (first === "index" && rest[0] === "rebuild") {
     return indexRebuild(rest.slice(1), cwd);

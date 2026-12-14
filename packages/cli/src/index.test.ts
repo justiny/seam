@@ -411,3 +411,101 @@ test("a signed exception and a signed dismissal change the state and show their 
   assert.match(result.stdout, /dismissed .* reason: font had not loaded/);
   assert.match(result.stdout, /excepted .* reason: legacy/);
 });
+
+// P9: the gate.
+
+function gateRepo(observations: Observation[], notChecked: Bundle["coverage"]["notChecked"] = []) {
+  const root = mkdtempSync(join(tmpdir(), "seam-gate-"));
+  cpSync(join(repoRoot, ".seam"), join(root, ".seam"), { recursive: true });
+  const skipped = new Set(notChecked.map((entry) => entry.scenario));
+  const bundle = {
+    run: "20261213T224510123Z-hosted-4f2c1a0",
+    runner: "hosted",
+    scanner: "0.1.0",
+    inputs: {
+      target: "http://127.0.0.1:4173",
+      build: "4f2c1a0000000000000000000000000000000000",
+      contracts: [
+        {
+          id: "plan-card",
+          revision: 3,
+          commit: "4f2c1a0000000000000000000000000000000000",
+          tokens: "7cb1cdf156c3",
+        },
+      ],
+    },
+    coverage: {
+      checked: ["checkout-default", "checkout-long-list"].filter((id) => !skipped.has(id)),
+      notChecked,
+    },
+    observations,
+  };
+  mkdirSync(join(root, "out"));
+  writeFileSync(join(root, "out", `${bundle.run}.json`), JSON.stringify(bundle));
+  return root;
+}
+
+const gateObservation = (outcome: Observation["outcome"]): Observation => ({
+  contract: "plan-card",
+  requirement: "padding-rendered",
+  scenario: "checkout-default",
+  check: "style-equals-token",
+  expected: "24px",
+  observed: outcome === "pass" ? "24px" : "20px",
+  outcome,
+});
+
+test("gate exits 0 when nothing fails, and finds the bundle in a directory", async () => {
+  const root = gateRepo([gateObservation("pass")]);
+  const result = await run(["gate", "out"], root);
+  assert.deepEqual(
+    [result.exitCode, result.stdout, result.stderr],
+    [0, "clear: 0 failed, 1 passed, 0 scenarios not checked, 0 excepted, 0 need a person\n", ""],
+  );
+});
+
+test("gate exits 1 on a failing observation and prints expected and observed", async () => {
+  const root = gateRepo([gateObservation("fail")]);
+  const result = await run(["gate", "out", "--summary", "summary.md"], root);
+  assert.equal(result.exitCode, 1);
+  assert.deepEqual(result.stdout.split("\n"), [
+    "blocked: 1 failed, 0 passed, 0 scenarios not checked, 0 excepted, 0 need a person",
+    "  fail          checkout-default  padding-rendered  expected 24px  observed 20px",
+    "",
+  ]);
+  const summary = readFileSync(join(root, "summary.md"), "utf8");
+  assert.match(summary, /^## Seam scan: blocked/);
+  assert.match(summary, /\| checkout-default \| padding-rendered \| 24px \| 20px \|/);
+});
+
+test("gate exits 1 on a scenario that was not checked", async () => {
+  const root = gateRepo(
+    [gateObservation("pass")],
+    [{ scenario: "checkout-long-list", reason: "locator matched nothing within 5s" }],
+  );
+  const result = await run(["gate", "out"], root);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stdout, /not checked {3}checkout-long-list {2}locator matched nothing/);
+});
+
+test("gate reads exceptions from the contract in the checkout", async () => {
+  const root = gateRepo([gateObservation("fail")]);
+  const path = join(root, ".seam", "contracts", "plan-card.json");
+  const contract = JSON.parse(readFileSync(path, "utf8"));
+  contract.exceptions = [{ requirement: "padding-rendered", reason: "Agreed for the pilot." }];
+  writeFileSync(path, JSON.stringify(contract));
+  const result = await run(["gate", "out"], root);
+  assert.equal(result.exitCode, 0);
+  assert.match(result.stdout, /^clear: 0 failed, 0 passed, 0 scenarios not checked, 1 excepted/);
+  assert.match(result.stdout, /excepted .* reason: Agreed for the pilot\.\n$/);
+});
+
+test("gate refuses a missing bundle, an empty directory and an invalid bundle", async () => {
+  const root = gateRepo([gateObservation("pass")]);
+  assert.equal((await run(["gate"], root)).exitCode, 2);
+  assert.equal((await run(["gate", "nope.json"], root)).exitCode, 1);
+  mkdirSync(join(root, "empty"));
+  assert.match((await run(["gate", "empty"], root)).stderr, /no bundle in empty/);
+  writeFileSync(join(root, "bad.json"), "{}");
+  assert.equal((await run(["gate", "bad.json"], root)).exitCode, 1);
+});

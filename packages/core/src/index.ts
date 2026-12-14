@@ -46,6 +46,7 @@ export {
   findingKey,
   summariseFindings,
 } from "./findings.ts";
+export { coveringException, type GateResult, gateBundle, gateMarkdown } from "./gate.ts";
 export {
   createGitHubClient,
   FakeGitHub,

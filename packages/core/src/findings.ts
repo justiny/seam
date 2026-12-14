@@ -5,6 +5,7 @@
 import type { Bundle, Observation } from "./bundle.ts";
 import type { Contract } from "./contract.ts";
 import type { Dismissal } from "./dismissed.ts";
+import { coveringException } from "./gate.ts";
 import { findingTrailers, type PullRequest } from "./github.ts";
 
 /** `<contract>/<requirement>/<scenario>/<check>`. */
@@ -133,13 +134,7 @@ export function deriveFindings(
     const dismissal = dismissed.get(record.key);
     if (dismissal !== undefined) return { ...record, state: "dismissed", reason: dismissal };
 
-    const exception = context.contracts
-      .find((contract) => contract.id === record.contract)
-      ?.exceptions?.find(
-        (entry) =>
-          entry.requirement === record.requirement &&
-          (entry.scenario === undefined || entry.scenario === record.scenario),
-      );
+    const exception = coveringException(context.contracts, record);
     if (exception !== undefined) return { ...record, state: "excepted", reason: exception.reason };
 
     const pull = pending.get(record.key);
