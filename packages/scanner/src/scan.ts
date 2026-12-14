@@ -36,6 +36,11 @@ export interface ScanOptions {
   fetchJson: (url: string) => Promise<unknown>;
   /** Runs the rendered checks. Injected so tests can run without a browser. */
   render: Render;
+  /**
+   * Contract revisions on the default branch, when the scan is of a deployed build. A newer
+   * or unknown contract there marks the bundle `rollout: pending`.
+   */
+  latest?: readonly { id: string; revision: number }[];
 }
 
 export type ScanResult =
@@ -48,6 +53,17 @@ function fail(code: string, message: string): ScanResult {
 /** The URL of a path on the target, whether or not the target ends in a slash. */
 export function targetUrl(target: string, path: string): string {
   return `${target.replace(/\/+$/, "")}${path}`;
+}
+
+/** True when the default branch holds a contract the scanned build does not have yet. */
+function rolloutPending(
+  latest: ScanOptions["latest"],
+  scanned: readonly { id: string; revision: number }[],
+): boolean {
+  return (latest ?? []).some((newer) => {
+    const deployed = scanned.find((contract) => contract.id === newer.id);
+    return deployed === undefined || deployed.revision < newer.revision;
+  });
 }
 
 async function buildSha(options: ScanOptions): Promise<string | ScanResult> {
@@ -149,6 +165,7 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
       runner: options.runner,
       scanner: scannerVersion,
       inputs: { target: options.target, build, contracts },
+      ...(rolloutPending(options.latest, contracts) ? { rollout: "pending" as const } : {}),
       coverage: { checked: rendered.checked, notChecked: rendered.notChecked },
       observations,
     },

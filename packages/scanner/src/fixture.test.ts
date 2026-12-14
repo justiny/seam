@@ -252,6 +252,37 @@ test("three scans of the fixture give identical observations", async () => {
   }
 });
 
+// P11: a static host may serve the build under a path, as GitHub Pages does.
+test("the fixture scans the same when it is served under a path prefix", async () => {
+  const site = mkdtempSync(join(tmpdir(), "seam-prefixed-"));
+  cpSync(join(fixtureRoot, "dist"), join(site, "seam"), { recursive: true });
+  const port = await freePort();
+  const prefixed = spawn(process.execPath, ["scripts/serve.ts", String(port), site], {
+    cwd: fixtureRoot,
+    stdio: "ignore",
+  });
+  try {
+    const prefixedTarget = `http://127.0.0.1:${port}/seam`;
+    await waitFor(prefixedTarget);
+    const result = await scan({
+      root: repoRoot,
+      target: prefixedTarget,
+      runner: "local",
+      time: new Date(),
+      commit: "0".repeat(40),
+      fetchJson,
+      render: renderScenarios,
+    });
+    assert.deepEqual(result.ok ? [] : result.errors, []);
+    assert.ok(result.ok);
+    const atRoot = await scanFixture();
+    assert.deepEqual(result.bundle.coverage, atRoot.coverage);
+    assert.deepEqual(result.bundle.observations, atRoot.observations);
+  } finally {
+    prefixed.kill();
+  }
+});
+
 test("the fixture's text is drawn in the bundled font", async () => {
   const { chromium } = await import("playwright");
   const browser = await chromium.launch();

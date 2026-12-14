@@ -1,7 +1,14 @@
 // @seam/cli: the seam command.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readdirSync, statSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
@@ -45,6 +52,10 @@ Commands:
   scan --target <url> --out <dir>
                                 Scan a running build and write one bundle to <dir>.
       [--runner <name>]         Defaults to hosted on GitHub Actions, otherwise local
+      [--latest <dir>]          A checkout of the default branch. Marks the bundle
+                                rollout: pending when it holds a newer contract
+  pull [--remote <name>]        Fetch the seam-bundles branch, copy bundles that are new into
+                                seam-bundles/ and rebuild the index
   gate <bundle.json | dir>      Decide whether a scan blocks. Exits 1 on a failing observation
       [--summary <file>]        no exception covers, or on any scenario not checked. With a
                                 directory, the newest bundle in it. --summary appends Markdown
@@ -169,12 +180,17 @@ function printErrors(command: string, errors: readonly ValidationError[]): CliRe
 }
 
 async function scanCommand(args: readonly string[], cwd: string): Promise<CliResult> {
-  const usage = "Usage: seam scan --target <url> --out <dir> [--runner <name>]";
-  let values: { target?: string; out?: string; runner?: string };
+  const usage = "Usage: seam scan --target <url> --out <dir> [--runner <name>] [--latest <dir>]";
+  let values: { target?: string; out?: string; runner?: string; latest?: string };
   try {
     ({ values } = parseArgs({
       args: [...args],
-      options: { target: { type: "string" }, out: { type: "string" }, runner: { type: "string" } },
+      options: {
+        target: { type: "string" },
+        out: { type: "string" },
+        runner: { type: "string" },
+        latest: { type: "string" },
+      },
       allowPositionals: false,
     }));
   } catch (error) {
@@ -195,6 +211,17 @@ async function scanCommand(args: readonly string[], cwd: string): Promise<CliRes
   const commit = headCommit(cwd);
   if (commit === undefined) return fail(1, "seam scan: not inside a git commit");
 
+  // For a deployed build: the contracts on the default branch, to tell a rollout from drift.
+  let latest: { id: string; revision: number }[] | undefined;
+  if (values.latest !== undefined) {
+    latest = [];
+    for (const file of contractPaths(resolve(cwd, values.latest))) {
+      const loaded = loadContract(file);
+      if (!loaded.ok) return printErrors(`seam scan: ${relative(cwd, file)}`, loaded.errors);
+      latest.push({ id: loaded.contract.id, revision: loaded.contract.revision });
+    }
+  }
+
   const result = await scan({
     root: cwd,
     target,
@@ -203,6 +230,7 @@ async function scanCommand(args: readonly string[], cwd: string): Promise<CliRes
     commit,
     fetchJson,
     render: renderScenarios,
+    ...(latest === undefined ? {} : { latest }),
   });
   if (!result.ok) return printErrors("seam scan", result.errors);
 
@@ -216,6 +244,9 @@ async function scanCommand(args: readonly string[], cwd: string): Promise<CliRes
   const shots = new Set(result.artifacts.map((artifact) => artifact.name));
   const lines = [
     `wrote ${relative(cwd, written.path)}`,
+    ...(bundle.rollout === undefined
+      ? []
+      : ["rollout pending: the default branch holds a newer contract than this build"]),
     `build ${bundle.inputs.build.slice(0, 7)}  scenarios checked ${bundle.coverage.checked.length}, not checked ${bundle.coverage.notChecked.length}  observations failed ${count("fail")}, passed ${count("pass")}, need a person ${count("needs-person")}`,
     ...bundle.coverage.notChecked.map(
       (entry) => `  not checked  ${entry.scenario}  ${entry.reason}`,
@@ -398,6 +429,58 @@ async function signaturesCommand(
   return { exitCode, stdout: lines.length === 0 ? "" : `${lines.join("\n")}\n`, stderr: "" };
 }
 
+/** The branch deployed scans are pushed to, and the folder on it that holds them. */
+const BUNDLES_BRANCH = "seam-bundles";
+const BUNDLES_PREFIX = "bundles/";
+
+function pullCommand(args: readonly string[], cwd: string): CliResult {
+  const usage = "Usage: seam pull [--remote <name>]";
+  let remote: string | undefined;
+  try {
+    ({
+      values: { remote },
+    } = parseArgs({ args: [...args], options: { remote: { type: "string" } } }));
+  } catch (error) {
+    return fail(
+      2,
+      `seam pull: ${error instanceof Error ? error.message : "bad arguments"}\n${usage}`,
+    );
+  }
+  const from = remote ?? "origin";
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(from)) return fail(2, usage);
+  const ref = `refs/remotes/${from}/${BUNDLES_BRANCH}`;
+  const gitBytes = (gitArgs: string[]) =>
+    execFileSync("git", gitArgs, { cwd, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 2 ** 28 });
+
+  let added = 0;
+  let total = 0;
+  try {
+    gitBytes(["fetch", "--quiet", from, `+refs/heads/${BUNDLES_BRANCH}:${ref}`]);
+    const listing = gitBytes(["ls-tree", "-r", "-z", "--name-only", ref, "--", BUNDLES_PREFIX]);
+    for (const path of listing.toString("utf8").split("\0")) {
+      if (!path.startsWith(BUNDLES_PREFIX)) continue;
+      const destination = resolve(cwd, BUNDLES_DIR, path.slice(BUNDLES_PREFIX.length));
+      if (path.endsWith(".json")) total += 1;
+      // A bundle is immutable, so a file that is already here is never fetched again.
+      if (existsSync(destination)) continue;
+      mkdirSync(resolve(destination, ".."), { recursive: true });
+      writeFileSync(destination, gitBytes(["show", `${ref}:${path}`]));
+      if (path.endsWith(".json")) added += 1;
+    }
+  } catch (error) {
+    const reason = error instanceof Error ? (error.message.split("\n")[1] ?? error.message) : "";
+    return fail(1, `seam pull: cannot read ${BUNDLES_BRANCH} from ${from}: ${reason.trim()}`);
+  }
+
+  const result = rebuildIndex(resolve(cwd, DB_FILE), resolve(cwd, BUNDLES_DIR));
+  if (!result.ok) return printErrors("seam pull", result.errors);
+  return {
+    exitCode: 0,
+    stdout: `pulled ${added} new of ${total} bundles from ${from}/${BUNDLES_BRANCH}\nrebuilt ${DB_FILE}: ${result.bundles} bundles, ${result.observations} observations, ${result.findings} findings\n`,
+    stderr: "",
+  };
+}
+
 function indexRebuild(args: readonly string[], cwd: string): CliResult {
   const usage = "Usage: seam index rebuild [--bundles <dir>]";
   let bundles: string | undefined;
@@ -533,6 +616,9 @@ export async function run(
   }
   if (first === "scan") {
     return scanCommand(rest, cwd);
+  }
+  if (first === "pull") {
+    return pullCommand(rest, cwd);
   }
   if (first === "signatures") {
     return signaturesCommand(rest, cwd, deps);

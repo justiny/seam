@@ -45,6 +45,8 @@ export interface Bundle {
     build: string;
     contracts: BundleContract[];
   };
+  /** Set when the default branch held a newer contract than the scanned build. */
+  rollout?: "pending";
   coverage: {
     checked: string[];
     notChecked: NotChecked[];
