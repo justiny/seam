@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Contract } from "./contract.ts";
 import type { Owners } from "./owners.ts";
-import { evaluate, type Person, type Review, type SignaturesInput } from "./signatures.ts";
+import {
+  evaluate,
+  groupStatus,
+  type Person,
+  type Review,
+  type SignaturesInput,
+  signingRight,
+} from "./signatures.ts";
 
 const HEAD = "b".repeat(40);
 const OLD = "a".repeat(40);
@@ -287,4 +294,67 @@ test("the reasons say who is needed, and why an approval did not count", () => {
     "behavior (owners from contract plan-card) needs an approval from ben.",
     "accessibility (owners from contract plan-card) needs an approval from cy.",
   ]);
+});
+
+const input = (overrides: Partial<SignaturesInput> = {}): SignaturesInput => ({
+  baseContracts: [{ path: CONTRACT, contract: contract(team) }],
+  baseOwners: teamOwners,
+  changedFiles: [CONTRACT],
+  reviews: [],
+  author: person("dev"),
+  headSha: HEAD,
+  ...overrides,
+});
+
+test("each group's status names its owners and who has signed, and agrees with evaluate", () => {
+  const some = input({ reviews: [approve("ana"), approve("ben", OLD), approve("zed")] });
+  assert.deepEqual(groupStatus(some), [
+    { group: "appearance", owners: ["ana"], signedBy: ["ana"], missing: false },
+    // A signature on an older commit does not count, and neither does a stranger's.
+    { group: "behavior", owners: ["ben"], signedBy: [], missing: true },
+    { group: "accessibility", owners: ["cy"], signedBy: [], missing: true },
+  ]);
+  // Every case in the table: the groups marked missing are exactly evaluate's.
+  for (const [name, , overrides] of table) {
+    const each = input(overrides);
+    assert.deepEqual(
+      groupStatus(each)
+        .filter((group) => group.missing)
+        .map((group) => group.group),
+      evaluate(each).missingGroups,
+      name,
+    );
+  }
+  // An author who owns a group counts as signed for it.
+  assert.deepEqual(groupStatus(input({ author: person("ana") }))[0], {
+    group: "appearance",
+    owners: ["ana"],
+    signedBy: ["ana"],
+    missing: false,
+  });
+});
+
+test("only an owner who is a person and not the author may sign", () => {
+  assert.deepEqual(signingRight(input(), person("ben")), { allowed: true, groups: ["behavior"] });
+  assert.deepEqual(
+    signingRight(
+      input({ baseContracts: [{ path: CONTRACT, contract: contract(solo) }] }),
+      person("sam"),
+    ),
+    {
+      allowed: true,
+      groups: ["appearance", "behavior", "accessibility"],
+    },
+  );
+  const reason = (overrides: Partial<SignaturesInput>, who: Person) => {
+    const right = signingRight(input(overrides), who);
+    return right.allowed ? "allowed" : right.reason;
+  };
+  assert.equal(
+    reason({}, person("mallory")),
+    "mallory is not an owner here. The owners come from contract plan-card (appearance: ana; behavior: ben; accessibility: cy).",
+  );
+  assert.match(reason({}, person("ana", true)), /bot/i);
+  assert.match(reason({ author: person("ana") }, person("ana")), /^ana opened this pull request\./);
+  assert.match(reason({ changedFiles: ["README.md"] }, person("ana")), /\.seam/);
 });

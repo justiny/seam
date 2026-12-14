@@ -226,6 +226,9 @@ export const STATES = {
   pass: "Pass",
   fail: "Fail",
   "not-checked": "Not checked",
+  signed: "Signed",
+  pending: "Pending",
+  skipped: "Skipped",
 };
 
 /** `<seam-status state="change-pending">`. A mark and a word. The word is the meaning. */

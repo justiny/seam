@@ -372,6 +372,8 @@ seam-status[state="verified"],
 seam-status[state="pass"],
 seam-status[state="excepted"],
 seam-status[state="dismissed"],
+seam-status[state="signed"],
+seam-status[state="skipped"],
 seam-status[state="not-checked"] {
   color: var(--seam-color-text-muted);
 }
@@ -862,4 +864,57 @@ seam-drift {
 
 .seam-errors li + li {
   margin-top: var(--seam-space-1);
+}
+
+/* Contract: a pull request under review. */
+
+.seam-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--seam-space-3);
+  font-weight: var(--seam-weight-medium);
+}
+
+.seam-pre {
+  white-space: pre-wrap;
+}
+
+.seam-group {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr) auto;
+  gap: var(--seam-space-4);
+  align-items: baseline;
+  padding: 14px var(--seam-space-3);
+  border-bottom: 1px solid var(--seam-color-border-soft);
+}
+
+.seam-reasons {
+  margin: 0;
+  padding-left: var(--seam-space-5);
+  color: var(--seam-color-text-muted);
+  font-size: var(--seam-text-detail);
+}
+
+.seam-proposal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--seam-space-2) var(--seam-space-4);
+  border-bottom: 1px solid var(--seam-color-border-soft);
+}
+
+.seam-proposal seam-row {
+  flex: 1 1 320px;
+  border-bottom: 0;
+}
+
+.seam-proposal seam-button {
+  margin: var(--seam-space-2) var(--seam-space-3);
+}
+
+.seam-input[readonly] {
+  border-style: dashed;
+  background: var(--seam-color-surface-sunken);
 }
