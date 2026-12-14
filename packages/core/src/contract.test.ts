@@ -12,7 +12,10 @@ const fixture = (name: string) =>
 function pilot(): Record<string, unknown> {
   const value: unknown = JSON.parse(readFileSync(pilotPath, "utf8"));
   assert.ok(typeof value === "object" && value !== null && !Array.isArray(value));
-  return { ...value };
+  // These tests swap requirements in and out, so they start without the pilot's exception.
+  const copy: Record<string, unknown> = { ...value };
+  delete copy.exceptions;
+  return copy;
 }
 
 function codesAt(path: string): string[] {

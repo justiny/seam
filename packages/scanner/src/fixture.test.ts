@@ -7,7 +7,14 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { type Bundle, deriveFindings, summariseFindings, validateBundle } from "@seam/core";
+import {
+  type Bundle,
+  deriveFindings,
+  gateBundle,
+  loadContract,
+  summariseFindings,
+  validateBundle,
+} from "@seam/core";
 import { renderScenarios } from "./rendered.ts";
 import { scan } from "./scan.ts";
 
@@ -83,8 +90,8 @@ function find(bundle: Bundle, requirement: string, scenario: string) {
   return found;
 }
 
-test("the fixture's planted faults are measured and everything else passes", async () => {
-  const bundle = await scanFixture();
+test("a planted padding fault is measured and everything else passes", async () => {
+  const bundle = await scanVariantBundle({ padding: "20px" });
   assert.deepEqual(bundle.coverage, {
     checked: ["checkout-default", "checkout-long-list"],
     notChecked: [],
@@ -132,7 +139,7 @@ test("the fixture's planted faults are measured and everything else passes", asy
   const manual = find(bundle, "keyboard-and-screen-reader", "checkout-default");
   assert.deepEqual(
     [manual.check, manual.expected, manual.observed, manual.outcome],
-    ["manual", "attested for revision 3", "missing: no attestation", "needs-person"],
+    ["manual", "attested for revision 4", "missing: no attestation", "needs-person"],
   );
 
   // Eight requirements in each of two scenarios.
@@ -155,9 +162,9 @@ test("the fixture's planted faults are measured and everything else passes", asy
   );
 });
 
-// P8 exit check: the fixture yields the expected open findings.
-test("a scan of the fixture yields five open findings", async () => {
-  const bundle = await scanFixture();
+// P8 exit check: the faulty fixture yields the expected open findings.
+test("a scan of the faulty fixture yields five open findings", async () => {
+  const bundle = await scanVariantBundle({ padding: "20px" });
   const findings = deriveFindings(summariseFindings([bundle]), {
     pullRequests: [],
     contracts: [],
@@ -172,6 +179,37 @@ test("a scan of the fixture yields five open findings", async () => {
       "open plan-card/padding-rendered/checkout-default/style-equals-token | 24px | 20px",
       "open plan-card/padding-rendered/checkout-long-list/style-equals-token | 24px | 20px",
     ],
+  );
+});
+
+// P9: the fixture as it stands. Its padding is bound to the token, and the long list is excepted.
+test("the fixture passes the gate: one failure, covered by a signed exception", async () => {
+  const bundle = await scanFixture();
+  assert.deepEqual(
+    bundle.observations
+      .filter((o) => o.outcome === "fail")
+      .map((o) => `${o.requirement} ${o.scenario}`),
+    ["features-max checkout-long-list"],
+  );
+  for (const requirement of ["padding-binding", "padding-rendered"]) {
+    assert.equal(find(bundle, requirement, "checkout-default").outcome, "pass");
+  }
+  const contract = loadContract(join(repoRoot, ".seam", "contracts", "plan-card.json"));
+  assert.ok(contract.ok);
+  const gate = gateBundle(bundle, [contract.contract]);
+  assert.equal(gate.clear, true);
+  assert.deepEqual(
+    gate.excepted.map((e) => e.observation.requirement),
+    ["features-max"],
+  );
+  const findings = deriveFindings(summariseFindings([bundle]), {
+    pullRequests: [],
+    contracts: [contract.contract],
+    dismissed: [],
+  });
+  assert.deepEqual(
+    findings.map((f) => `${f.state} ${f.key}`),
+    ["excepted plan-card/features-max/checkout-long-list/max-count"],
   );
 });
 
@@ -236,7 +274,7 @@ test("the fixture's text is drawn in the bundled font", async () => {
 // P6's exit checks: the same component with four ways of writing its padding. Each variant is a
 // copy of the built fixture and of the repo's signed files, with one declaration changed.
 interface Variant {
-  /** Replaces the planted `padding: 20px` in the stylesheet. */
+  /** Replaces the root's padding in the stylesheet. The default plants the pilot's fault. */
   padding?: string;
   /** Edits the built component script. */
   script?: (js: string) => string;
@@ -246,8 +284,9 @@ interface Variant {
 
 async function scanVariantBundle({ padding = "20px", script, prepare }: Variant): Promise<Bundle> {
   const css = readFileSync(join(repoRoot, cssPath), "utf8");
-  assert.ok(css.includes("padding: 20px;"), "the planted fault has moved");
-  const variant = css.replace("padding: 20px;", `padding: ${padding};`);
+  const rootPadding = /(\[data-seam="plan-card"\] \{[^}]*?\n {2}padding: )[^;]+;/;
+  assert.match(css, rootPadding, "the root's padding declaration has moved");
+  const variant = css.replace(rootPadding, `$1${padding};`);
 
   const root = mkdtempSync(join(tmpdir(), "seam-variant-"));
   cpSync(join(repoRoot, ".seam"), join(root, ".seam"), { recursive: true });
@@ -381,7 +420,7 @@ function attest(root: string, contractRevision: number): void {
 }
 
 test("an attestation for the current contract revision passes the manual requirement", async () => {
-  const bundle = await scanVariantBundle({ prepare: (root) => attest(root, 3) });
+  const bundle = await scanVariantBundle({ prepare: (root) => attest(root, 4) });
   assert.equal(
     show(bundle, "keyboard-and-screen-reader"),
     "pass: attested by example-tester on 2026-12-01: VoiceOver in Safari, keyboard only",
@@ -390,14 +429,14 @@ test("an attestation for the current contract revision passes the manual require
 
 // Exit check: an attestation for an older contract revision is reported as stale.
 test("an attestation for an older contract revision is reported as stale", async () => {
-  const bundle = await scanVariantBundle({ prepare: (root) => attest(root, 2) });
+  const bundle = await scanVariantBundle({ prepare: (root) => attest(root, 3) });
   const o = find(bundle, "keyboard-and-screen-reader", "checkout-default");
   assert.deepEqual(
     [o.outcome, o.expected, o.observed, o.evidence],
     [
       "needs-person",
-      "attested for revision 3",
-      "stale: attested for revision 2 by example-tester on 2026-12-01",
+      "attested for revision 4",
+      "stale: attested for revision 3 by example-tester on 2026-12-01",
       ".seam/attestations/plan-card/keyboard-and-screen-reader.json",
     ],
   );
