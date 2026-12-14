@@ -12,6 +12,7 @@ import {
   DB_FILE,
   DISMISSED_PATH,
   deriveFindings,
+  evaluate,
   type Finding,
   type GitHubPort,
   gateBundle,
@@ -19,7 +20,9 @@ import {
   loadBundle,
   loadContract,
   loadDismissed,
+  loadOwners,
   loadTokens,
+  OWNERS_PATH,
   type PullRequest,
   parseGitHubRemote,
   readIndex,
@@ -45,6 +48,10 @@ Commands:
   gate <bundle.json | dir>      Decide whether a scan blocks. Exits 1 on a failing observation
       [--summary <file>]        no exception covers, or on any scenario not checked. With a
                                 directory, the newest bundle in it. --summary appends Markdown
+  signatures [--pr <number>]    Decide whether a pull request's changes under .seam/ have one
+      [--post]                  named person from each owner group. Owners are read from this
+                                checkout, which must be the base branch. With no --pr, every
+                                open pull request. --post sets the seam/signatures status
   index rebuild                 Rebuild seam.db from the bundle files
       [--bundles <dir>]         Defaults to seam-bundles
   findings [--json]             List findings and their state, from seam.db, open pull
@@ -326,6 +333,71 @@ function githubFor(cwd: string): GitHubPort | undefined {
   return createGitHubClient({ ...repo, ...(token ? { token } : {}) });
 }
 
+async function signaturesCommand(
+  args: readonly string[],
+  cwd: string,
+  deps: CliDeps,
+): Promise<CliResult> {
+  const usage = "Usage: seam signatures [--pr <number>] [--post]";
+  let values: { pr?: string; post?: boolean };
+  try {
+    ({ values } = parseArgs({
+      args: [...args],
+      options: { pr: { type: "string" }, post: { type: "boolean" } },
+    }));
+  } catch (error) {
+    return fail(
+      2,
+      `seam signatures: ${error instanceof Error ? error.message : "bad arguments"}\n${usage}`,
+    );
+  }
+  if (values.pr !== undefined && !/^[1-9][0-9]*$/.test(values.pr)) return fail(2, usage);
+
+  // The policy's inputs come from this checkout. In CI that is the base branch (INV-9).
+  const baseContracts: { path: string; contract: Contract }[] = [];
+  for (const file of contractPaths(cwd)) {
+    const loaded = loadContract(file);
+    const path = relative(cwd, file);
+    if (!loaded.ok) return printErrors(`seam signatures: ${path}`, loaded.errors);
+    baseContracts.push({ path, contract: loaded.contract });
+  }
+  const owners = loadOwners(resolve(cwd, OWNERS_PATH));
+  if (!owners.ok) return printErrors(`seam signatures: ${OWNERS_PATH}`, owners.errors);
+
+  const github = deps.github ?? githubFor(cwd);
+  if (github === undefined) return fail(1, "seam signatures: no GitHub origin remote");
+
+  const lines: string[] = [];
+  let unsigned = 0;
+  try {
+    const numbers =
+      values.pr === undefined
+        ? (await github.openPullRequests()).map((pull) => pull.number)
+        : [Number(values.pr)];
+    for (const number of numbers) {
+      const pull = await github.pullRequest(number);
+      const result = evaluate({ baseContracts, baseOwners: owners.owners, ...pull });
+      if (!result.satisfied) unsigned += 1;
+      const verdict = result.satisfied ? "satisfied" : `missing ${result.missingGroups.join(", ")}`;
+      lines.push(`#${number}  ${verdict}`, ...result.reasons.map((reason) => `  ${reason}`));
+      if (values.post === true) {
+        await github.setStatus(pull.headSha, {
+          state: result.satisfied ? "success" : "failure",
+          context: "seam/signatures",
+          description: result.satisfied
+            ? (result.reasons.at(-1) ?? "Signed.")
+            : `Waiting for ${result.missingGroups.join(", ")}.`,
+        });
+      }
+    }
+  } catch (error) {
+    return fail(1, `seam signatures: ${error instanceof Error ? error.message : "GitHub failed"}`);
+  }
+  // With --post the status carries the answer, so the command itself succeeds.
+  const exitCode = values.post === true || unsigned === 0 ? 0 : 1;
+  return { exitCode, stdout: lines.length === 0 ? "" : `${lines.join("\n")}\n`, stderr: "" };
+}
+
 function indexRebuild(args: readonly string[], cwd: string): CliResult {
   const usage = "Usage: seam index rebuild [--bundles <dir>]";
   let bundles: string | undefined;
@@ -461,6 +533,9 @@ export async function run(
   }
   if (first === "scan") {
     return scanCommand(rest, cwd);
+  }
+  if (first === "signatures") {
+    return signaturesCommand(rest, cwd, deps);
   }
   if (first === "gate") {
     return gateCommand(rest, cwd);

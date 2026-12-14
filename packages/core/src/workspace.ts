@@ -6,6 +6,7 @@ import { join, relative, resolve } from "node:path";
 import { attestationFiles, loadAttestation } from "./attestation.ts";
 import { type Contract, loadContract } from "./contract.ts";
 import { loadDismissed } from "./dismissed.ts";
+import { loadOwners, OWNERS_PATH } from "./owners.ts";
 import { loadScenarios } from "./scenarios.ts";
 import { loadTokens, resolveToken, type TokensResult } from "./tokens.ts";
 import type { ValidationError } from "./validation.ts";
@@ -100,6 +101,20 @@ export function validateWorkspace(root: string, files: readonly string[] = []): 
       : { path: SCENARIOS_PATH, errors: scenarios.errors },
   );
   const scenarioIds = scenarios.ok ? new Set(scenarios.scenarios.map((s) => s.id)) : undefined;
+
+  // The owners file is optional. When it exists it must be valid.
+  if (files.length === 0 && existsSync(join(root, OWNERS_PATH))) {
+    const owners = loadOwners(join(root, OWNERS_PATH));
+    reports.push(
+      owners.ok
+        ? {
+            path: OWNERS_PATH,
+            summary: `allowOverlap ${owners.owners?.allowOverlap ?? false}`,
+            errors: [],
+          }
+        : { path: OWNERS_PATH, errors: owners.errors },
+    );
+  }
 
   // The dismissed list is optional. When it exists it must be valid.
   if (existsSync(join(root, DISMISSED_PATH))) {

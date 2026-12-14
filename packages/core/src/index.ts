@@ -48,12 +48,14 @@ export {
 } from "./findings.ts";
 export { coveringException, type GateResult, gateBundle, gateMarkdown } from "./gate.ts";
 export {
+  type CommitStatus,
   createGitHubClient,
   FakeGitHub,
   findingTrailers,
   type GitHubClientOptions,
   type GitHubPort,
   type PullRequest,
+  type PullRequestDetail,
   parseGitHubRemote,
 } from "./github.ts";
 export {
@@ -67,11 +69,25 @@ export {
   rebuildIndex,
 } from "./index-db.ts";
 export {
+  loadOwners,
+  OWNERS_PATH,
+  type Owners,
+  type OwnersResult,
+  validateOwners,
+} from "./owners.ts";
+export {
   loadScenarios,
   type Scenario,
   type ScenariosResult,
   validateScenarios,
 } from "./scenarios.ts";
+export {
+  evaluate,
+  type Person,
+  type Review,
+  type SignaturesInput,
+  type SignaturesResult,
+} from "./signatures.ts";
 export {
   loadTokens,
   type ResolvedToken,

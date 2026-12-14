@@ -44,3 +44,84 @@ test("the fake answers from its list", async () => {
   assert.deepEqual(await new FakeGitHub([pull]).openPullRequests(), [pull]);
   assert.deepEqual(await new FakeGitHub().openPullRequests(), []);
 });
+
+// P10: what the signatures policy needs.
+
+function routedFetch(routes: Record<string, unknown>) {
+  const seen: { url: string; method: string; body: string }[] = [];
+  const impl: typeof fetch = async (input, init) => {
+    const url = String(input).replace("https://api.github.com/repos/o/r", "");
+    seen.push({ url, method: init?.method ?? "GET", body: String(init?.body ?? "") });
+    const body = routes[url];
+    return new Response(JSON.stringify(body ?? {}), { status: body === undefined ? 404 : 200 });
+  };
+  return { impl, seen };
+}
+
+test("the client reads a pull request's author, head, files and reviews", async () => {
+  const { impl } = routedFetch({
+    "/pulls/7": { user: { login: "dev", type: "User" }, head: { sha: "abc" } },
+    "/pulls/7/files?per_page=100&page=1": [
+      { filename: ".seam/contracts/card.json" },
+      { filename: "new.css", previous_filename: ".seam/old.json" },
+    ],
+    "/pulls/7/reviews?per_page=100&page=1": [
+      { user: { login: "ana", type: "User" }, state: "APPROVED", commit_id: "abc" },
+      { user: { login: "helper[bot]", type: "Bot" }, state: "APPROVED", commit_id: "abc" },
+      { user: null, state: "COMMENTED", commit_id: null },
+    ],
+  });
+  const client = createGitHubClient({ owner: "o", repo: "r", fetch: impl });
+  assert.deepEqual(await client.pullRequest(7), {
+    number: 7,
+    author: { login: "dev", bot: false },
+    headSha: "abc",
+    // A rename lists both names, so moving a file out of .seam/ still counts as a change there.
+    changedFiles: [".seam/contracts/card.json", "new.css", ".seam/old.json"],
+    reviews: [
+      { login: "ana", bot: false, state: "APPROVED", commitId: "abc" },
+      { login: "helper[bot]", bot: true, state: "APPROVED", commitId: "abc" },
+      { login: "ghost", bot: true, state: "COMMENTED", commitId: null },
+    ],
+  });
+});
+
+test("the client reads every page of files", async () => {
+  const page = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ filename: `f${from + i}` }));
+  const { impl } = routedFetch({
+    "/pulls/7": { user: { login: "dev", type: "User" }, head: { sha: "abc" } },
+    "/pulls/7/files?per_page=100&page=1": page(0, 100),
+    "/pulls/7/files?per_page=100&page=2": page(100, 3),
+    "/pulls/7/reviews?per_page=100&page=1": [],
+  });
+  const detail = await createGitHubClient({ owner: "o", repo: "r", fetch: impl }).pullRequest(7);
+  assert.equal(detail.changedFiles.length, 103);
+});
+
+test("the client sets a commit status, with a description GitHub will accept", async () => {
+  const { impl, seen } = routedFetch({ "/statuses/abc": {} });
+  const client = createGitHubClient({ owner: "o", repo: "r", token: "t", fetch: impl });
+  await client.setStatus("abc", {
+    state: "failure",
+    context: "seam/signatures",
+    description: "x".repeat(200),
+  });
+  assert.deepEqual([seen[0]?.url, seen[0]?.method], ["/statuses/abc", "POST"]);
+  const sent = JSON.parse(seen[0]?.body ?? "{}");
+  assert.deepEqual(
+    [sent.state, sent.context, sent.description.length],
+    ["failure", "seam/signatures", 140],
+  );
+  await assert.rejects(
+    client.setStatus("nope", { state: "success", context: "c", description: "d" }),
+    /HTTP 404/,
+  );
+});
+
+test("the fake records statuses and answers pull requests from its map", async () => {
+  const fake = new FakeGitHub();
+  await assert.rejects(fake.pullRequest(1), /no pull request #1/);
+  await fake.setStatus("abc", { state: "success", context: "c", description: "d" });
+  assert.equal(fake.statuses.length, 1);
+});

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/justiny/seam/schemas/owners.schema.json",
+  "title": "Seam owners",
+  "description": "The signatures policy for signed files that no contract owns: a new contract, the scenario list, the dismissed list and this file. Read from the base branch, never from the pull request under review.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["allowOverlap", "owners"],
+  "properties": {
+    "allowOverlap": {
+      "description": "Whether one person can count for several owner groups. True for a solo pilot. A team sets it to false.",
+      "type": "boolean"
+    },
+    "owners": {
+      "description": "GitHub logins by concern. Each group needs at least one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["appearance", "behavior", "accessibility"],
+      "properties": {
+        "appearance": {
+          "$ref": "#/$defs/ownerGroup"
+        },
+        "behavior": {
+          "$ref": "#/$defs/ownerGroup"
+        },
+        "accessibility": {
+          "$ref": "#/$defs/ownerGroup"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ownerGroup": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9](-?[A-Za-z0-9])*$"
+      }
+    }
+  }
+}
