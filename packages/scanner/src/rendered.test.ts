@@ -21,6 +21,14 @@ const cards: Record<string, string> = {
   twice: `<article data-seam="card" data-seam-part="root"></article>
     <article data-seam="card" data-seam-part="root"></article>`,
   none: `<p>No card here.</p>`,
+  unnamed: `<article data-seam="card" data-seam-part="root">
+    <button data-seam-part="action"></button>
+    <img data-seam-part="title" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+  </article>`,
+  named: `<article data-seam="card" data-seam-part="root" aria-label="Pro plan">
+    <button data-seam-part="action" aria-label="Choose Pro">Choose</button>
+    <span data-seam-part="title" aria-hidden="true">Hidden</span>
+  </article>`,
   bare: `<article data-seam="card" data-seam-part="root" style="padding: 24px"></article>`,
 };
 
@@ -246,4 +254,54 @@ test("three runs in a row give identical observations", async () => {
     assert.deepEqual(again.checked, first.checked);
     assert.deepEqual(again.notChecked, first.notChecked);
   }
+});
+
+// P7: the accessibility tree and axe.
+
+const a11y: Requirement[] = [
+  { id: "action-name", kind: "accessible-name", part: "action", pattern: "^Choose \\w+$" },
+  { id: "axe-clean", kind: "axe" },
+];
+
+test("an accessible name comes from the accessibility tree, so aria-label wins over text", async () => {
+  const result = await render([scenario("named")], a11y);
+  assert.deepEqual(rows(result), [
+    'action-name: pass | name matches /^Choose \\w+$/ | "Choose Pro"',
+    "axe-clean: pass | no axe violations | no axe violations",
+  ]);
+  assert.deepEqual(
+    result.observations.map((o) => o.check),
+    ["accessible-name", "axe"],
+  );
+});
+
+test("a button with no name fails both checks, and axe lists the rules by id", async () => {
+  const result = await render([scenario("unnamed")], a11y);
+  assert.deepEqual(rows(result), [
+    "action-name: fail | name matches /^Choose \\w+$/ | no accessible name",
+    "axe-clean: fail | no axe violations | button-name, image-alt",
+  ]);
+  assert.deepEqual(
+    result.artifacts.map((artifact) => artifact.name),
+    ["card--action-name--card-unnamed.png", "card--axe-clean--card-unnamed.png"],
+  );
+});
+
+test("the root's own name can be required, and a hidden or missing part has none", async () => {
+  const names: Requirement[] = [
+    { id: "root-name", kind: "accessible-name", part: "root", pattern: "^Pro plan$" },
+    { id: "hidden", kind: "accessible-name", part: "title", pattern: "." },
+    { id: "absent", kind: "accessible-name", part: "price", pattern: "." },
+  ];
+  assert.deepEqual(rows(await render([scenario("named")], names)), [
+    'root-name: pass | name matches /^Pro plan$/ | "Pro plan"',
+    "hidden: fail | name matches /./ | no accessible name",
+    'absent: fail | part "price" | part "price" not found',
+  ]);
+});
+
+test("axe is scoped to the component, not the page around it", async () => {
+  // The test page has no <main> and no <h1>, which axe reports for a whole page.
+  const result = await render([scenario("good")], [{ id: "axe-clean", kind: "axe" }]);
+  assert.deepEqual(rows(result), ["axe-clean: pass | no axe violations | no axe violations"]);
 });

@@ -53,7 +53,7 @@ test("a scan where nothing ran lists every scenario as not checked and observes 
     target: "http://127.0.0.1:4173",
     build: BUILD,
     contracts: [
-      { id: "plan-card", revision: 2, commit: COMMIT, tokens: bundle.inputs.contracts[0]?.tokens },
+      { id: "plan-card", revision: 3, commit: COMMIT, tokens: bundle.inputs.contracts[0]?.tokens },
     ],
   });
   assert.deepEqual(bundle.coverage.checked, []);
@@ -171,12 +171,14 @@ test("what the rendered checks report becomes the bundle's coverage and observat
     checked: ["checkout-default"],
     notChecked: [{ scenario: "checkout-long-list", reason: "fixture missing" }],
   });
-  // The binding check adds its own observation, but only for the scenario that was checked.
+  // The binding and manual checks add their own observations, in contract order, but only
+  // for the scenario that was checked.
   assert.deepEqual(
     result.bundle.observations.map((o) => [o.requirement, o.scenario, o.check, o.outcome]),
     [
       ["padding-binding", "checkout-default", "token-binding", "fail"],
       ["padding-rendered", "checkout-default", "style-equals-token", "fail"],
+      ["keyboard-and-screen-reader", "checkout-default", "manual", "needs-person"],
     ],
   );
   assert.deepEqual(

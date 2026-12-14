@@ -1,5 +1,14 @@
 // @seam/core: Contract loader and validator, scenarios, tokens, findings and the signatures policy.
 export {
+  ATTESTATIONS_DIR,
+  type Attestation,
+  type AttestationResult,
+  attestationFiles,
+  attestationPath,
+  loadAttestation,
+  validateAttestation,
+} from "./attestation.ts";
+export {
   type Bundle,
   type BundleContract,
   type BundleResult,

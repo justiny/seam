@@ -169,7 +169,8 @@
             "max-count",
             "largest-text",
             "accessible-name",
-            "manual"
+            "manual",
+            "axe"
           ]
         }
       },
@@ -347,6 +348,26 @@
                 "type": "string",
                 "minLength": 1
               }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "axe"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "description": "No axe-core violations inside the component root.",
+            "additionalProperties": false,
+            "properties": {
+              "id": true,
+              "kind": true
             }
           }
         }

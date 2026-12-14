@@ -3,6 +3,7 @@
 
 import { existsSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { attestationFiles, loadAttestation } from "./attestation.ts";
 import { type Contract, loadContract } from "./contract.ts";
 import { loadDismissed } from "./dismissed.ts";
 import { loadScenarios } from "./scenarios.ts";
@@ -134,6 +135,48 @@ export function validateWorkspace(root: string, files: readonly string[] = []): 
             errors: [],
           },
     );
+  }
+
+  // An attestation must belong to a manual requirement of a contract in this repo.
+  if (files.length === 0) {
+    const known = new Map<string, Contract>();
+    for (const path of contractPaths(root)) {
+      const loaded = loadContract(path);
+      if (loaded.ok) known.set(loaded.contract.id, loaded.contract);
+    }
+    for (const file of attestationFiles(root)) {
+      const loaded = loadAttestation(join(root, file.path));
+      if (!loaded.ok) {
+        reports.push({ path: file.path, errors: loaded.errors });
+        continue;
+      }
+      const contract = known.get(file.contract);
+      const requirement = contract?.requirements.find((r) => r.id === file.requirement);
+      const problem =
+        contract === undefined
+          ? { code: "attestation/unknown-contract", message: `no contract "${file.contract}"` }
+          : requirement === undefined
+            ? {
+                code: "attestation/unknown-requirement",
+                message: `contract "${file.contract}" has no requirement "${file.requirement}"`,
+              }
+            : requirement.kind !== "manual"
+              ? {
+                  code: "attestation/not-manual",
+                  message: `requirement "${file.requirement}" is ${requirement.kind}, not manual`,
+                }
+              : undefined;
+      const { by, date, contractRevision } = loaded.attestation;
+      reports.push(
+        problem === undefined
+          ? {
+              path: file.path,
+              summary: `by ${by} on ${date} for revision ${contractRevision}`,
+              errors: [],
+            }
+          : { path: file.path, errors: [{ ...problem, pointer: "" }] },
+      );
+    }
   }
 
   return reports;

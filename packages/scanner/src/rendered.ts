@@ -10,7 +10,13 @@ import {
   type Scenario,
   type Tokens,
 } from "@seam/core";
-import { type Browser, chromium, type Locator, type Page } from "playwright";
+import axeCore from "axe-core";
+import { type Browser, type CDPSession, chromium, type Locator, type Page } from "playwright";
+
+declare global {
+  // axe-core defines this in the page once its source has been evaluated there.
+  var axe: { run(context: Element): Promise<{ violations: { id: string }[] }> };
+}
 
 /** A contract with the tokens file it names, already loaded. */
 export interface ContractInput {
@@ -43,13 +49,15 @@ export type Render = (request: RenderRequest) => Promise<RenderResult>;
 const LOAD_TIMEOUT_MS = 15_000;
 const LOCATE_TIMEOUT_MS = 5_000;
 
-/** The assertion kinds this file checks. The others belong to P6 and P7. */
-type RenderedRequirement = Extract<
+/** The assertion kinds measured from layout and style. */
+type MeasuredRequirement = Extract<
   Requirement,
   { kind: "style-equals-token" | "min-size" | "max-count" | "largest-text" }
 >;
 
-function isRendered(requirement: Requirement): requirement is RenderedRequirement {
+type NameRequirement = Extract<Requirement, { kind: "accessible-name" }>;
+
+function isMeasured(requirement: Requirement): requirement is MeasuredRequirement {
   return (
     requirement.kind === "style-equals-token" ||
     requirement.kind === "min-size" ||
@@ -92,7 +100,7 @@ type Measurement =
  */
 function measureInPage(
   root: Element,
-  input: { requirement: RenderedRequirement; expectedValue: string | null },
+  input: { requirement: MeasuredRequirement; expectedValue: string | null },
 ): Measurement {
   const find = (name: string): Element | null =>
     root.getAttribute("data-seam-part") === name
@@ -142,7 +150,7 @@ function measureInPage(
 type Verdict = Pick<Observation, "expected" | "observed" | "outcome">;
 
 function judge(
-  requirement: RenderedRequirement,
+  requirement: MeasuredRequirement,
   measurement: Measurement,
   tokenValue: string | null,
 ): Verdict {
@@ -194,6 +202,65 @@ function judge(
   throw new Error(`measurement does not match requirement kind ${requirement.kind}`);
 }
 
+/**
+ * Reads a part's accessible name from Chromium's accessibility tree, the same tree a screen
+ * reader is given. Returns undefined when the part is not on the page.
+ */
+async function accessibleName(
+  cdp: CDPSession,
+  scenario: Scenario,
+  part: string,
+): Promise<string | undefined> {
+  const expression = `(() => {
+    const root = document.querySelector(${JSON.stringify(scenario.locator)});
+    if (root === null) return null;
+    if (root.getAttribute("data-seam-part") === ${JSON.stringify(part)}) return root;
+    return root.querySelector(${JSON.stringify(`[data-seam-part="${part}"]`)});
+  })()`;
+  const { result } = await cdp.send("Runtime.evaluate", { expression });
+  if (result.objectId === undefined) return undefined;
+  const { nodes } = await cdp.send("Accessibility.getPartialAXTree", {
+    objectId: result.objectId,
+    fetchRelatives: false,
+  });
+  const [node] = nodes;
+  if (node === undefined || node.ignored) return "";
+  const name: unknown = node.name?.value;
+  return typeof name === "string" ? name : "";
+}
+
+function judgeName(requirement: NameRequirement, name: string | undefined): Verdict {
+  if (name === undefined) {
+    return {
+      expected: `part "${requirement.part}"`,
+      observed: `part "${requirement.part}" not found`,
+      outcome: "fail",
+    };
+  }
+  return {
+    expected: `name matches /${requirement.pattern}/`,
+    observed: name === "" ? "no accessible name" : `"${name}"`,
+    outcome: new RegExp(requirement.pattern).test(name) ? "pass" : "fail",
+  };
+}
+
+/** Runs axe-core on the component root and returns the ids of the rules it violates, sorted. */
+async function axeViolations(
+  page: Page,
+  root: Locator,
+  loaded: { axe: boolean },
+): Promise<string[]> {
+  if (!loaded.axe) {
+    await page.evaluate(axeCore.source);
+    loaded.axe = true;
+  }
+  const ids = await root.evaluate(async (element) => {
+    const results = await globalThis.axe.run(element);
+    return results.violations.map((violation) => violation.id);
+  });
+  return ids.sort();
+}
+
 /** Opens the scenario and returns its component root, or the reason it could not be checked. */
 async function locate(page: Page, target: string, scenario: Scenario): Promise<Locator | string> {
   const url = scenarioUrl(target, scenario);
@@ -242,20 +309,43 @@ async function checkScenario(
     }
     result.checked.push(scenario.id);
 
+    const cdp = await context.newCDPSession(page);
+    const loaded = { axe: false };
+
     for (const { contract, tokens } of request.contracts) {
       if (!contract.scenarios.includes(scenario.id)) continue;
       for (const requirement of contract.requirements) {
-        if (!isRendered(requirement)) continue;
+        let verdict: Verdict;
+        // What to photograph when the requirement fails: its part, or the whole component.
+        let part = "root";
 
-        const tokenValue =
-          requirement.kind === "style-equals-token"
-            ? (resolveToken(tokens, requirement.token)?.value ?? null)
-            : null;
-        const measurement = await root.evaluate(measureInPage, {
-          requirement,
-          expectedValue: tokenValue,
-        });
-        const verdict = judge(requirement, measurement, tokenValue);
+        if (isMeasured(requirement)) {
+          const tokenValue =
+            requirement.kind === "style-equals-token"
+              ? (resolveToken(tokens, requirement.token)?.value ?? null)
+              : null;
+          const measurement = await root.evaluate(measureInPage, {
+            requirement,
+            expectedValue: tokenValue,
+          });
+          verdict = judge(requirement, measurement, tokenValue);
+          if (!("missing" in measurement)) part = requirement.part;
+        } else if (requirement.kind === "accessible-name") {
+          const name = await accessibleName(cdp, scenario, requirement.part);
+          verdict = judgeName(requirement, name);
+          if (name !== undefined) part = requirement.part;
+        } else if (requirement.kind === "axe") {
+          const violations = await axeViolations(page, root, loaded);
+          verdict = {
+            expected: "no axe violations",
+            observed: violations.length === 0 ? "no axe violations" : violations.join(", "),
+            outcome: violations.length === 0 ? "pass" : "fail",
+          };
+        } else {
+          // token-binding and manual are read from files, not from the page.
+          continue;
+        }
+
         const observation: Observation = {
           contract: contract.id,
           requirement: requirement.id,
@@ -263,16 +353,11 @@ async function checkScenario(
           check: requirement.kind,
           ...verdict,
         };
-
         if (verdict.outcome === "fail") {
-          const part =
-            "missing" in measurement
-              ? root
-              : requirement.part === "root"
-                ? root
-                : root.locator(`[data-seam-part="${requirement.part}"]`).first();
+          const target =
+            part === "root" ? root : root.locator(`[data-seam-part="${part}"]`).first();
           const name = `${contract.id}--${requirement.id}--${scenario.id}.png`;
-          const shot = (await part.count()) > 0 ? part : root;
+          const shot = (await target.count()) > 0 ? target : root;
           result.artifacts.push({ name, data: await shot.screenshot({ animations: "disabled" }) });
           observation.evidence = name;
         }

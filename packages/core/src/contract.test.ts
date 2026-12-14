@@ -26,7 +26,7 @@ test("the hand-written pilot contract validates", () => {
   assert.deepEqual(result.ok ? [] : result.errors, []);
   assert.ok(result.ok);
   assert.equal(result.contract.id, "plan-card");
-  assert.equal(result.contract.requirements.length, 6);
+  assert.equal(result.contract.requirements.length, 8);
 });
 
 test("the pilot contract carries the padding rule the fixture breaks", () => {
@@ -52,6 +52,8 @@ const broken: [name: string, expected: string[]][] = [
   // P6: a token-binding needs to know which stylesheets to read and which selector a part uses.
   ["missing-styles", ["contract/missing-styles /source/styles"]],
   ["unmapped-part", ["contract/unmapped-part /requirements/0/part"]],
+  // P7: an accessible-name pattern has to be a regular expression.
+  ["invalid-pattern", ["contract/invalid-pattern /requirements/6/pattern"]],
 ];
 
 for (const [name, expected] of broken) {
@@ -184,5 +186,19 @@ test("an exception must name a requirement and a scenario the contract has", () 
   ]);
   assert.deepEqual(codes([{ requirement: "features-max", reason: "r", observed: "7" }]), [
     "contract/observed-field /exceptions/0/observed",
+  ]);
+});
+
+test("the axe kind takes no fields beyond id and kind", () => {
+  const codes = (requirement: unknown) => {
+    const contract = pilot();
+    contract.requirements = [requirement];
+    contract.source = { code: "a", tokens: "b" };
+    const result = validateContract(contract);
+    return result.ok ? [] : result.errors.map((error) => `${error.code} ${error.pointer}`);
+  };
+  assert.deepEqual(codes({ id: "axe-clean", kind: "axe" }), []);
+  assert.deepEqual(codes({ id: "axe-clean", kind: "axe", part: "root" }), [
+    "schema/additionalProperties /requirements/0/part",
   ]);
 });
