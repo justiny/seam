@@ -202,13 +202,13 @@ async function scanCommand(args: readonly string[], cwd: string): Promise<CliRes
   const shots = new Set(result.artifacts.map((artifact) => artifact.name));
   const lines = [
     `wrote ${relative(cwd, written.path)}`,
-    `build ${bundle.inputs.build.slice(0, 7)}  scenarios checked ${bundle.coverage.checked.length}, not checked ${bundle.coverage.notChecked.length}  observations failed ${count("fail")}, passed ${count("pass")}`,
+    `build ${bundle.inputs.build.slice(0, 7)}  scenarios checked ${bundle.coverage.checked.length}, not checked ${bundle.coverage.notChecked.length}  observations failed ${count("fail")}, passed ${count("pass")}, need a person ${count("needs-person")}`,
     ...bundle.coverage.notChecked.map(
       (entry) => `  not checked  ${entry.scenario}  ${entry.reason}`,
     ),
     ...bundle.observations.map((o) =>
       [
-        `  ${o.outcome.padEnd(4)}  ${o.scenario}  ${o.requirement}`,
+        `  ${o.outcome.padEnd(12)}  ${o.scenario}  ${o.requirement}`,
         `expected ${o.expected}`,
         `observed ${o.observed}`,
         ...(o.evidence === undefined

@@ -19,6 +19,7 @@ export const ASSERTION_KINDS = [
   "largest-text",
   "accessible-name",
   "manual",
+  "axe",
 ] as const;
 
 export type AssertionKind = (typeof ASSERTION_KINDS)[number];
@@ -41,7 +42,8 @@ export type Requirement =
   | { id: string; kind: "max-count"; part: string; selector: string; max: number }
   | { id: string; kind: "largest-text"; part: string; than: string[] }
   | { id: string; kind: "accessible-name"; part: string; pattern: string }
-  | { id: string; kind: "manual"; statement: string };
+  | { id: string; kind: "manual"; statement: string }
+  | { id: string; kind: "axe" };
 
 /** A signed exception. It covers one requirement, in one scenario or in all of them. */
 export interface ContractException {
@@ -157,6 +159,17 @@ function referenceErrors(value: unknown): ContractError[] {
           pointer: `/requirements/${index}/kind`,
           message: `"${kind}" is not an assertion kind; use one of: ${kinds.join(", ")}`,
         });
+      }
+      if (kind === "accessible-name" && typeof requirement.pattern === "string") {
+        try {
+          new RegExp(requirement.pattern);
+        } catch {
+          errors.push({
+            code: "contract/invalid-pattern",
+            pointer: `/requirements/${index}/pattern`,
+            message: `"${requirement.pattern}" is not a regular expression`,
+          });
+        }
       }
       if (typeof id !== "string") return;
       const first = firstSeen.get(id);

@@ -1,6 +1,6 @@
 {
   "id": "plan-card",
-  "revision": 2,
+  "revision": 3,
   "source": {
     "code": "examples/checkout/src/components/PlanCard.ts#createPlanCard",
     "tokens": "tokens/tokens.json",
@@ -54,6 +54,16 @@
       "id": "keyboard-and-screen-reader",
       "kind": "manual",
       "statement": "A plan can be chosen by keyboard and is announced with its tier and price."
+    },
+    {
+      "id": "action-name",
+      "kind": "accessible-name",
+      "part": "action",
+      "pattern": "^Choose (Starter|Pro|Team)$"
+    },
+    {
+      "id": "axe-clean",
+      "kind": "axe"
     }
   ]
 }

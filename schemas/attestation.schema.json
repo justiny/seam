@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/justiny/seam/schemas/attestation.schema.json",
+  "title": "Seam attestation",
+  "description": "A named person's record that they verified a manual requirement, for one contract revision. Stored at .seam/attestations/<contract>/<requirement>.json and changed only by pull request.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["by", "date", "method", "contractRevision"],
+  "properties": {
+    "by": {
+      "description": "GitHub login of the person who tested.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](-?[A-Za-z0-9])*$"
+    },
+    "date": {
+      "description": "The day of the test, as YYYY-MM-DD.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "method": {
+      "description": "How it was tested, such as the browser and screen reader used.",
+      "type": "string",
+      "minLength": 1
+    },
+    "contractRevision": {
+      "description": "The contract revision that was tested. A later revision makes this attestation stale.",
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

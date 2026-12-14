@@ -66,6 +66,11 @@ Every phase must keep these true. A change that breaks one is wrong even if its 
 
 Each phase card has the same fields: Goal, Depends on, Build, Exit checks and Out of scope. Paths are relative to the repo root.
 
+## Changes to the plan since it was written
+
+- **Eight assertion kinds, not seven.** `axe` was added in P7 (ADR 0013).
+- **One assertion kind per requirement** (ADR 0006).
+
 ## Assumptions and defaults
 
 The phases rely on these. A default can change, and the phase that owns it records the change as an ADR.
@@ -102,6 +107,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `schemas/` | JSON Schemas |
 | `.seam/contracts/` | Signed contracts. Change them only by pull request (INV-2). |
 | `.seam/scenarios.json` | The scenario list. The same rule applies. |
+| `.seam/attestations/` | A person's record of a hand test, per manual requirement. The same rule applies. Never write one on a person's behalf. |
 | `docs/adr/` | Decision records, numbered in order |
 
 | Command | What it does |

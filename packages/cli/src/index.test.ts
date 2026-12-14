@@ -44,7 +44,7 @@ test("validate accepts the scenario list and the pilot contract", async () => {
   assert.equal(result.exitCode, 0);
   assert.deepEqual(result.stdout.split("\n"), [
     "ok    .seam/scenarios.json  2 scenarios",
-    "ok    .seam/contracts/plan-card.json  plan-card revision 2, 6 requirements",
+    "ok    .seam/contracts/plan-card.json  plan-card revision 3, 8 requirements",
     "2 valid, 0 invalid",
     "",
   ]);
@@ -160,7 +160,7 @@ test("scan writes a valid bundle, with scenarios it cannot open reported as not 
   assert.equal(bundle.inputs.build, BUILD);
   assert.deepEqual(
     bundle.inputs.contracts.map((c) => [c.id, c.revision]),
-    [["plan-card", 2]],
+    [["plan-card", 3]],
   );
   assert.match(bundle.inputs.contracts[0]?.commit ?? "", /^[0-9a-f]{40}$/);
   assert.match(bundle.inputs.contracts[0]?.tokens ?? "", /^[0-9a-f]{12}$/);

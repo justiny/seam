@@ -120,8 +120,27 @@ test("the fixture's planted faults are measured and everything else passes", asy
   );
   assert.match(binding.evidence ?? "", /^examples\/checkout\/src\/components\/plan-card\.css:\d+$/);
 
-  // Four rendered requirements and one binding in each of two scenarios. Manual is P7's.
-  assert.equal(bundle.observations.length, 10);
+  // P7: the button's accessible name, an axe run and the manual requirement.
+  const name = find(bundle, "action-name", "checkout-default");
+  assert.deepEqual(
+    [name.check, name.expected, name.observed, name.outcome],
+    ["accessible-name", "name matches /^Choose (Starter|Pro|Team)$/", '"Choose Pro"', "pass"],
+  );
+  assert.equal(find(bundle, "action-name", "checkout-long-list").observed, '"Choose Team"');
+  const axe = find(bundle, "axe-clean", "checkout-default");
+  assert.deepEqual([axe.check, axe.observed, axe.outcome], ["axe", "no axe violations", "pass"]);
+  const manual = find(bundle, "keyboard-and-screen-reader", "checkout-default");
+  assert.deepEqual(
+    [manual.check, manual.expected, manual.observed, manual.outcome],
+    ["manual", "attested for revision 3", "missing: no attestation", "needs-person"],
+  );
+
+  // Eight requirements in each of two scenarios.
+  assert.equal(bundle.observations.length, 16);
+  assert.deepEqual(
+    bundle.observations.filter((o) => o.outcome === "needs-person").map((o) => o.requirement),
+    ["keyboard-and-screen-reader", "keyboard-and-screen-reader"],
+  );
   assert.deepEqual(
     bundle.observations
       .filter((o) => o.outcome === "fail")
@@ -216,7 +235,16 @@ test("the fixture's text is drawn in the bundled font", async () => {
 
 // P6's exit checks: the same component with four ways of writing its padding. Each variant is a
 // copy of the built fixture and of the repo's signed files, with one declaration changed.
-async function scanVariant(padding: string): Promise<{ binding: string; rendered: string }> {
+interface Variant {
+  /** Replaces the planted `padding: 20px` in the stylesheet. */
+  padding?: string;
+  /** Edits the built component script. */
+  script?: (js: string) => string;
+  /** Runs in the variant's repo root before the scan, to add signed files. */
+  prepare?: (root: string) => void;
+}
+
+async function scanVariantBundle({ padding = "20px", script, prepare }: Variant): Promise<Bundle> {
   const css = readFileSync(join(repoRoot, cssPath), "utf8");
   assert.ok(css.includes("padding: 20px;"), "the planted fault has moved");
   const variant = css.replace("padding: 20px;", `padding: ${padding};`);
@@ -231,6 +259,14 @@ async function scanVariant(padding: string): Promise<{ binding: string; rendered
   const dist = join(root, "dist");
   cpSync(join(fixtureRoot, "dist"), dist, { recursive: true });
   writeFileSync(join(dist, "plan-card.css"), variant);
+  if (script !== undefined) {
+    const built = join(dist, "assets", "components", "PlanCard.js");
+    const js = readFileSync(built, "utf8");
+    const edited = script(js);
+    assert.notEqual(edited, js, "the script edit changed nothing");
+    writeFileSync(built, edited);
+  }
+  prepare?.(root);
 
   const port = await freePort();
   const variantServer = spawn(process.execPath, ["scripts/serve.ts", String(port), dist], {
@@ -249,15 +285,22 @@ async function scanVariant(padding: string): Promise<{ binding: string; rendered
       fetchJson,
       render: renderScenarios,
     });
+    assert.deepEqual(result.ok ? [] : result.errors, []);
     assert.ok(result.ok);
-    const show = (requirement: string) => {
-      const o = find(result.bundle, requirement, "checkout-default");
-      return `${o.outcome}: ${o.observed}`;
-    };
-    return { binding: show("padding-binding"), rendered: show("padding-rendered") };
+    return result.bundle;
   } finally {
     variantServer.kill();
   }
+}
+
+const show = (bundle: Bundle, requirement: string) => {
+  const o = find(bundle, requirement, "checkout-default");
+  return `${o.outcome}: ${o.observed}`;
+};
+
+async function scanVariant(padding: string): Promise<{ binding: string; rendered: string }> {
+  const bundle = await scanVariantBundle({ padding });
+  return { binding: show(bundle, "padding-binding"), rendered: show(bundle, "padding-rendered") };
 }
 
 test("padding: 20px fails binding as a literal, and fails rendered", async () => {
@@ -286,4 +329,80 @@ test("padding: var(--space-6) passes both", async () => {
     binding: "pass: space.6",
     rendered: "pass: 24px",
   });
+});
+
+// P7's exit checks.
+
+const LABEL = "action.textContent = `Choose ${plan.name}`;";
+
+// Exit check: removing the button's label fails accessible-name.
+// Exit check: axe findings on the fixture appear in the bundle with rule ids.
+test("removing the button's label fails accessible-name, and axe names the rule", async () => {
+  const bundle = await scanVariantBundle({ script: (js) => js.replace(LABEL, "") });
+  assert.equal(show(bundle, "action-name"), "fail: no accessible name");
+  assert.equal(show(bundle, "axe-clean"), "fail: button-name");
+  for (const requirement of ["action-name", "axe-clean"]) {
+    const o = find(bundle, requirement, "checkout-default");
+    assert.equal(o.evidence, `plan-card--${requirement}--checkout-default.png`);
+  }
+  // A failure is a finding like any other.
+  const keys = summariseFindings([bundle]).map((record) => record.key);
+  assert.ok(keys.includes("plan-card/axe-clean/checkout-default/axe"));
+  assert.ok(keys.includes("plan-card/action-name/checkout-default/accessible-name"));
+});
+
+test("a label that does not match the pattern fails with the name it has", async () => {
+  const bundle = await scanVariantBundle({
+    script: (js) => js.replace(LABEL, 'action.textContent = "Buy";'),
+  });
+  assert.equal(show(bundle, "action-name"), 'fail: "Buy"');
+  assert.equal(show(bundle, "axe-clean"), "pass: no axe violations");
+});
+
+test("an aria-label is what the accessibility tree reports", async () => {
+  const bundle = await scanVariantBundle({
+    script: (js) => js.replace(LABEL, `${LABEL} action.setAttribute("aria-label", "Choose Pro");`),
+  });
+  assert.equal(show(bundle, "action-name"), 'pass: "Choose Pro"');
+});
+
+function attest(root: string, contractRevision: number): void {
+  const directory = join(root, ".seam", "attestations", "plan-card");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(
+    join(directory, "keyboard-and-screen-reader.json"),
+    JSON.stringify({
+      by: "example-tester",
+      date: "2026-12-01",
+      method: "VoiceOver in Safari, keyboard only",
+      contractRevision,
+    }),
+  );
+}
+
+test("an attestation for the current contract revision passes the manual requirement", async () => {
+  const bundle = await scanVariantBundle({ prepare: (root) => attest(root, 3) });
+  assert.equal(
+    show(bundle, "keyboard-and-screen-reader"),
+    "pass: attested by example-tester on 2026-12-01: VoiceOver in Safari, keyboard only",
+  );
+});
+
+// Exit check: an attestation for an older contract revision is reported as stale.
+test("an attestation for an older contract revision is reported as stale", async () => {
+  const bundle = await scanVariantBundle({ prepare: (root) => attest(root, 2) });
+  const o = find(bundle, "keyboard-and-screen-reader", "checkout-default");
+  assert.deepEqual(
+    [o.outcome, o.expected, o.observed, o.evidence],
+    [
+      "needs-person",
+      "attested for revision 3",
+      "stale: attested for revision 2 by example-tester on 2026-12-01",
+      ".seam/attestations/plan-card/keyboard-and-screen-reader.json",
+    ],
+  );
+  // Needing a person is not a failure, so it is not a finding.
+  assert.ok(
+    !summariseFindings([bundle]).some((r) => r.requirement === "keyboard-and-screen-reader"),
+  );
 });
