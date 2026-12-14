@@ -476,3 +476,28 @@ test("the agent's three files are present, allow no tools, and the prompt names 
     "no-kind-fits",
   ]);
 });
+
+test("intent cannot invent a target part or a largest-text comparison part", () => {
+  const invented = "imaginary-button";
+  const requirements: Requirement[] = [
+    { id: "new-button", kind: "min-size", part: invented, width: 44, height: 44 },
+    { id: "title-largest", kind: "largest-text", part: "title", than: ["price", invented] },
+  ];
+  for (const value of requirements) {
+    assert.deepEqual(
+      codes({ ...add, contractPatch: [{ op: "add", path: "/requirements/-", value }, bump] }),
+      ["intent/unknown-part"],
+    );
+  }
+  assert.deepEqual(
+    codes({
+      ...change,
+      contractPatch: [
+        { op: "test", path: `/requirements/${at("features-max")}/id`, value: "features-max" },
+        { op: "replace", path: `/requirements/${at("features-max")}/part`, value: invented },
+        bump,
+      ],
+    }),
+    ["intent/unknown-part"],
+  );
+});

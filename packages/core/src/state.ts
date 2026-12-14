@@ -33,19 +33,6 @@ export async function readFindings(
   root: string,
   github: GitHubPort | "offline" | undefined,
 ): Promise<FindingsResult> {
-  const index = readIndex(resolve(root, DB_FILE));
-  if (!index.ok) return { ok: false, where: "", errors: index.errors };
-
-  // Signed files: exceptions live in contracts, measurement errors in the dismissed list.
-  const contracts: Contract[] = [];
-  for (const path of contractPaths(root)) {
-    const loaded = loadContract(path);
-    if (!loaded.ok) return { ok: false, where: path, errors: loaded.errors };
-    contracts.push(loaded.contract);
-  }
-  const dismissed = loadDismissed(resolve(root, DISMISSED_PATH));
-  if (!dismissed.ok) return { ok: false, where: DISMISSED_PATH, errors: dismissed.errors };
-
   // GitHub is optional.
   let pullRequests: PullRequest[] = [];
   let status: GitHubStatus;
@@ -64,6 +51,28 @@ export async function readFindings(
       };
     }
   }
+
+  return readLocalFindings(root, pullRequests, status);
+}
+
+/** Synchronous validation uses the current index and signed files without querying GitHub. */
+export function readLocalFindings(
+  root: string,
+  pullRequests: readonly PullRequest[] = [],
+  status: GitHubStatus = { status: "offline" },
+): FindingsResult {
+  const index = readIndex(resolve(root, DB_FILE));
+  if (!index.ok) return { ok: false, where: "", errors: index.errors };
+
+  // Signed files: exceptions live in contracts, measurement errors in the dismissed list.
+  const contracts: Contract[] = [];
+  for (const path of contractPaths(root)) {
+    const loaded = loadContract(path);
+    if (!loaded.ok) return { ok: false, where: path, errors: loaded.errors };
+    contracts.push(loaded.contract);
+  }
+  const dismissed = loadDismissed(resolve(root, DISMISSED_PATH));
+  if (!dismissed.ok) return { ok: false, where: DISMISSED_PATH, errors: dismissed.errors };
 
   return {
     ok: true,

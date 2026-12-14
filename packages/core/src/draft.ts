@@ -4,12 +4,13 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { type Bundle, loadBundle, type Observation } from "./bundle.ts";
-import { type Contract, loadContract } from "./contract.ts";
+import type { Contract } from "./contract.ts";
 import { bundlePath, DB_FILE } from "./index-db.ts";
 import { type PatchOperation, validatePatch } from "./patch.ts";
 import { checkProposal, type Proposal } from "./proposal.ts";
-import { readFindings } from "./state.ts";
+import { readLocalFindings } from "./state.ts";
 import { loadTokens, resolveToken, tokenNames } from "./tokens.ts";
 import { ajv, fromSchemaErrors, isRecord, readJson, type ValidationError } from "./validation.ts";
 
@@ -88,6 +89,41 @@ function excerpt(root: string, evidence: string): string | undefined {
     .join("\n");
 }
 
+function openFinding(root: string, findingKey: string) {
+  const read = readLocalFindings(root);
+  if (!read.ok) return { ok: false as const, errors: read.errors };
+  const finding = read.state.findings.find((each) => each.key === findingKey);
+  if (finding === undefined) {
+    return {
+      ok: false as const,
+      errors: [refuse("draft/unknown-finding", `no finding "${findingKey}"`)],
+    };
+  }
+  // Publishing separately checks GitHub for an existing pull request.
+  if (finding.state !== "open") {
+    return {
+      ok: false as const,
+      errors: [refuse("draft/not-open", `finding "${findingKey}" is ${finding.state}, not open`)],
+    };
+  }
+  const contract = read.state.contracts.find((each) => each.id === finding.contract);
+  const requirementIndex =
+    contract?.requirements.findIndex((each) => each.id === finding.requirement) ?? -1;
+  if (contract === undefined || requirementIndex < 0) {
+    return {
+      ok: false as const,
+      errors: [
+        refuse(
+          "draft/unknown-requirement",
+          `the contract in the checkout has no requirement "${finding.requirement}"`,
+        ),
+      ],
+    };
+  }
+
+  return { ok: true, finding, contract, requirementIndex } as const;
+}
+
 /**
  * Collects the model's input for one finding: the finding, its contract, the observations of
  * that requirement from the run that last failed and from the latest run, the evidence the
@@ -99,34 +135,9 @@ export async function buildDraftInput(
   findingKey: string,
   commitMessages?: (sha: string) => string[] | undefined,
 ): Promise<DraftInputResult> {
-  const read = await readFindings(root, "offline");
-  if (!read.ok) return { ok: false, errors: read.errors };
-  const finding = read.state.findings.find((each) => each.key === findingKey);
-  if (finding === undefined) {
-    return { ok: false, errors: [refuse("draft/unknown-finding", `no finding "${findingKey}"`)] };
-  }
-  // Only an open finding needs a draft. The others are already verified, excepted, dismissed
-  // or, with GitHub read, waiting on a pull request.
-  if (finding.state !== "open") {
-    return {
-      ok: false,
-      errors: [refuse("draft/not-open", `finding "${findingKey}" is ${finding.state}, not open`)],
-    };
-  }
-  const contract = read.state.contracts.find((each) => each.id === finding.contract);
-  const requirementIndex =
-    contract?.requirements.findIndex((each) => each.id === finding.requirement) ?? -1;
-  if (contract === undefined || requirementIndex < 0) {
-    return {
-      ok: false,
-      errors: [
-        refuse(
-          "draft/unknown-requirement",
-          `the contract in the checkout has no requirement "${finding.requirement}"`,
-        ),
-      ],
-    };
-  }
+  const current = openFinding(root, findingKey);
+  if (!current.ok) return current;
+  const { finding, contract, requirementIndex } = current;
 
   const observations: CitedObservation[] = [];
   for (const run of new Set([finding.failed.run, finding.latest.run])) {
@@ -216,6 +227,17 @@ function patchErrors(
       );
     }
   }
+  if (draft.kind === "exception") {
+    const writes = patch.filter((op) => op.op !== "test" && op.path !== "/revision");
+    if (writes.length !== 1)
+      return [
+        refuse(
+          "draft/exception-count",
+          "an exception draft must add exactly one exception",
+          "/contractPatch",
+        ),
+      ];
+  }
   for (const [at, operation] of patch.entries()) {
     if (operation.op === "test" || operation.path === "/revision") continue;
     if (draft.kind === "change-contract") {
@@ -229,7 +251,9 @@ function patchErrors(
     }
     // An exception: one entry added, for this requirement and this scenario.
     const value =
-      operation.path === "/exceptions" && Array.isArray(operation.value)
+      contract.exceptions === undefined &&
+      operation.path === "/exceptions" &&
+      Array.isArray(operation.value)
         ? operation.value.length === 1
           ? operation.value[0]
           : undefined
@@ -283,20 +307,10 @@ export function checkDraft(root: string, findingKey: string, value: unknown): Dr
     errors.push(refuse("draft/empty-text", "the summary and the rationale must say something"));
   }
 
-  const [contractId, requirement, scenario] = findingKey.split("/");
-  const loaded = loadContract(resolve(root, ".seam", "contracts", `${contractId}.json`));
-  if (
-    !loaded.ok ||
-    contractId === undefined ||
-    requirement === undefined ||
-    scenario === undefined
-  ) {
-    return {
-      ok: false,
-      errors: [...errors, refuse("draft/unknown-finding", `no contract for "${findingKey}"`)],
-    };
-  }
-  const { contract } = loaded;
+  const current = openFinding(root, findingKey);
+  if (!current.ok) return current;
+  const { contract, finding } = current;
+  const { contract: contractId, requirement, scenario } = finding;
   if (draft.baseRevision !== contract.revision) {
     errors.push(
       refuse(
@@ -311,14 +325,15 @@ export function checkDraft(root: string, findingKey: string, value: unknown): Dr
   if (draft.evidenceRefs.length === 0) {
     errors.push(refuse("draft/no-evidence", "a draft names its evidence", "/evidenceRefs"));
   }
+  let citesFailure = false;
   for (const [at, ref] of draft.evidenceRefs.entries()) {
     const [run, rest] = ref.split("#");
     const bundle = run === undefined || rest === undefined ? undefined : bundleFor(root, run);
-    const found = bundle?.observations.some(
+    const found = bundle?.observations.find(
       (observation) =>
         observation.contract === contractId && refOf(bundle.run, observation) === ref,
     );
-    if (found !== true) {
+    if (found === undefined) {
       errors.push(
         refuse(
           "draft/unknown-evidence",
@@ -326,15 +341,21 @@ export function checkDraft(root: string, findingKey: string, value: unknown): Dr
           `/evidenceRefs/${at}`,
         ),
       );
+    } else if (
+      run === finding.failed.run &&
+      found.outcome === "fail" &&
+      found.requirement === requirement &&
+      found.scenario === scenario &&
+      found.check === finding.check
+    ) {
+      citesFailure = true;
     }
   }
-  if (
-    !draft.evidenceRefs.some((ref) => ref.endsWith(`#${findingKey.slice(contractId.length + 1)}`))
-  ) {
+  if (!citesFailure) {
     errors.push(
       refuse(
         "draft/evidence-misses-finding",
-        "the evidence must include an observation of the finding itself",
+        "the evidence must include the latest failing observation of this finding",
         "/evidenceRefs",
       ),
     );
@@ -370,7 +391,19 @@ export function checkDraft(root: string, findingKey: string, value: unknown): Dr
     reason: draft.summary,
     patch: patch.patch,
   });
-  return proposal.ok ? { ok: true, draft, proposal: proposal.proposal } : proposal;
+  if (!proposal.ok) return proposal;
+  if (
+    draft.kind === "change-contract" &&
+    isDeepStrictEqual(contract.requirements, proposal.contract.requirements)
+  ) {
+    return {
+      ok: false,
+      errors: [
+        refuse("draft/patch-empty", "the patch leaves the requirement unchanged", "/contractPatch"),
+      ],
+    };
+  }
+  return { ok: true, draft, proposal: proposal.proposal };
 }
 
 /**
