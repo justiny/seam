@@ -103,6 +103,13 @@ export function loadBundle(path: string): BundleResult {
  * Builds a run id: `<UTC time>-<runner>-<short build sha>`, such as
  * `20261213T224510123Z-local-4cee979`. The time has no punctuation so the id is a safe file name.
  */
+/** When a run started, as an ISO time, read back from its run id. */
+export function runTime(run: string): string {
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z-/.exec(run);
+  if (m === null) throw new Error(`"${run}" is not a run id`);
+  return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}.${m[7]}Z`;
+}
+
 export function runId(time: Date, runner: string, build: string): string {
   const stamp = time.toISOString().replace(/[-:.]/g, "");
   return `${stamp}-${runner}-${build.slice(0, 7)}`;

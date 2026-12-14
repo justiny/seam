@@ -17,8 +17,6 @@ import {
   contractPaths,
   createGitHubClient,
   DB_FILE,
-  DISMISSED_PATH,
-  deriveFindings,
   evaluate,
   type Finding,
   type GitHubPort,
@@ -26,19 +24,18 @@ import {
   gateMarkdown,
   loadBundle,
   loadContract,
-  loadDismissed,
   loadOwners,
   loadTokens,
   OWNERS_PATH,
-  type PullRequest,
   parseGitHubRemote,
-  readIndex,
+  readFindings,
   rebuildIndex,
   resolveToken,
   type ValidationError,
   validateWorkspace,
 } from "@seam/core";
 import { renderScenarios, scan, writeBundle } from "@seam/scanner";
+import { DEFAULT_PORT, startServer } from "@seam/server";
 import manifest from "../package.json" with { type: "json" };
 
 export const version: string = manifest.version;
@@ -54,6 +51,8 @@ Commands:
       [--runner <name>]         Defaults to hosted on GitHub Actions, otherwise local
       [--latest <dir>]          A checkout of the default branch. Marks the bundle
                                 rollout: pending when it holds a newer contract
+  serve [--port <number>]       Start the local read API and UI on 127.0.0.1. Port 4174 by
+                                default. It answers this machine only
   pull [--remote <name>]        Fetch the seam-bundles branch, copy bundles that are new into
                                 seam-bundles/ and rebuild the index
   gate <bundle.json | dir>      Decide whether a scan blocks. Exits 1 on a failing observation
@@ -331,6 +330,8 @@ function gateCommand(args: readonly string[], cwd: string): CliResult {
 /** Things the CLI reaches outside the repo for. Tests replace them. */
 export interface CliDeps {
   github?: GitHubPort;
+  /** Called once `seam serve` is listening. Resolving it stops the server. Tests use it. */
+  serving?: (url: string) => Promise<void>;
 }
 
 function git(cwd: string, args: string[]): string | undefined {
@@ -481,6 +482,47 @@ function pullCommand(args: readonly string[], cwd: string): CliResult {
   };
 }
 
+async function serveCommand(
+  args: readonly string[],
+  cwd: string,
+  deps: CliDeps,
+): Promise<CliResult> {
+  const usage = "Usage: seam serve [--port <number>]";
+  let port: string | undefined;
+  try {
+    ({
+      values: { port },
+    } = parseArgs({ args: [...args], options: { port: { type: "string" } } }));
+  } catch (error) {
+    return fail(
+      2,
+      `seam serve: ${error instanceof Error ? error.message : "bad arguments"}\n${usage}`,
+    );
+  }
+  if (port !== undefined && !/^[0-9]{1,5}$/.test(port)) return fail(2, usage);
+
+  // The token is read here and held by the GitHub port. It is never sent to a client.
+  const github = deps.github ?? githubFor(cwd);
+  let started: Awaited<ReturnType<typeof startServer>>;
+  try {
+    started = await startServer({
+      root: cwd,
+      port: port === undefined ? DEFAULT_PORT : Number(port),
+      ...(github === undefined ? {} : { github }),
+    });
+  } catch (error) {
+    return fail(1, `seam serve: ${error instanceof Error ? error.message : "could not start"}`);
+  }
+  if (deps.serving === undefined) {
+    process.stdout.write(`seam is serving ${started.url}  (this machine only, Ctrl+C to stop)\n`);
+    // Runs until the process is stopped.
+    await new Promise<never>(() => {});
+  }
+  await deps.serving?.(started.url);
+  await new Promise<void>((done) => started.server.close(() => done()));
+  return { exitCode: 0, stdout: "", stderr: "" };
+}
+
 function indexRebuild(args: readonly string[], cwd: string): CliResult {
   const usage = "Usage: seam index rebuild [--bundles <dir>]";
   let bundles: string | undefined;
@@ -503,9 +545,6 @@ function indexRebuild(args: readonly string[], cwd: string): CliResult {
   };
 }
 
-type GitHubStatus =
-  { status: "ok" } | { status: "offline" } | { status: "unavailable"; reason: string };
-
 async function findingsCommand(
   args: readonly string[],
   cwd: string,
@@ -525,47 +564,13 @@ async function findingsCommand(
     );
   }
 
-  const index = readIndex(resolve(cwd, DB_FILE));
-  if (!index.ok) return printErrors("seam findings", index.errors);
-
-  // Signed files: exceptions live in contracts, measurement errors in the dismissed list.
-  const contracts: Contract[] = [];
-  for (const path of contractPaths(cwd)) {
-    const loaded = loadContract(path);
-    if (!loaded.ok) return printErrors(`seam findings: ${relative(cwd, path)}`, loaded.errors);
-    contracts.push(loaded.contract);
+  const source = values.offline === true ? "offline" : (deps.github ?? githubFor(cwd));
+  const read = await readFindings(cwd, source);
+  if (!read.ok) {
+    const where = read.where === "" ? "" : `: ${relative(cwd, resolve(cwd, read.where))}`;
+    return printErrors(`seam findings${where}`, read.errors);
   }
-  const dismissed = loadDismissed(resolve(cwd, DISMISSED_PATH));
-  if (!dismissed.ok) return printErrors(`seam findings: ${DISMISSED_PATH}`, dismissed.errors);
-
-  // GitHub is optional. Without it no finding can read change-pending, and the output says so.
-  let pullRequests: PullRequest[] = [];
-  let github: GitHubStatus;
-  if (values.offline === true) {
-    github = { status: "offline" };
-  } else {
-    const port = deps.github ?? githubFor(cwd);
-    if (port === undefined) {
-      github = { status: "unavailable", reason: "no GitHub origin remote" };
-    } else {
-      try {
-        pullRequests = await port.openPullRequests();
-        github = { status: "ok" };
-      } catch (error) {
-        github = {
-          status: "unavailable",
-          reason: error instanceof Error ? error.message : "unknown error",
-        };
-      }
-    }
-  }
-
-  const findings = deriveFindings(index.index.records, {
-    pullRequests,
-    contracts,
-    dismissed: dismissed.dismissed,
-  });
-  const { bundles, latestScan } = index.index;
+  const { bundles, latestScan, github, findings } = read.state;
 
   if (values.json === true) {
     const body = { bundles, latestScan: latestScan ?? null, github, findings };
@@ -616,6 +621,9 @@ export async function run(
   }
   if (first === "scan") {
     return scanCommand(rest, cwd);
+  }
+  if (first === "serve") {
+    return serveCommand(rest, cwd, deps);
   }
   if (first === "pull") {
     return pullCommand(rest, cwd);

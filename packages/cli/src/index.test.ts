@@ -378,6 +378,7 @@ test("without GitHub, findings still load and say what they cannot know", async 
   const down: GitHubPort = {
     openPullRequests: unavailable,
     pullRequest: unavailable,
+    pullRequestsForCommit: unavailable,
     setStatus: unavailable,
   };
   const result = await run(["findings"], root, { github: down });
@@ -706,4 +707,22 @@ test("pull says so when the remote has no seam-bundles branch", async () => {
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /^seam pull: cannot read seam-bundles from origin/);
   assert.equal((await run(["pull", "--remote", "bad name"], clone)).exitCode, 2);
+});
+
+// P12: seam serve.
+
+test("serve starts the read API on 127.0.0.1 and stops when asked", async () => {
+  const root = gateRepo([gateObservation("pass")]);
+  let seen = "";
+  const result = await run(["serve", "--port", "0"], root, {
+    github: new FakeGitHub(),
+    serving: async (url) => {
+      seen = url;
+      const response = await fetch(`${url}/api/contracts`);
+      assert.equal(response.status, 200);
+    },
+  });
+  assert.equal(result.exitCode, 0);
+  assert.match(seen, /^http:\/\/127\.0\.0\.1:\d+$/);
+  assert.equal((await run(["serve", "--port", "http"], root)).exitCode, 2);
 });

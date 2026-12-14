@@ -16,6 +16,8 @@ export interface Review extends Person {
   state: string;
   /** The commit the review was made on. */
   commitId: string | null;
+  /** When it was submitted, as an ISO time. The policy does not read it. */
+  submittedAt?: string;
 }
 
 export interface SignaturesInput {

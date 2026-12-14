@@ -34,6 +34,8 @@ export interface GitHubPort {
   /** Pull requests that are open right now. */
   openPullRequests(): Promise<PullRequest[]>;
   pullRequest(number: number): Promise<PullRequestDetail>;
+  /** The pull requests a commit belongs to. */
+  pullRequestsForCommit(sha: string): Promise<PullRequest[]>;
   /** The one write Seam makes to GitHub: a status on a commit. */
   setStatus(sha: string, status: CommitStatus): Promise<void>;
 }
@@ -59,6 +61,13 @@ export class FakeGitHub implements GitHubPort {
     const detail = this.details.get(number);
     if (detail === undefined) throw new Error(`no pull request #${number}`);
     return detail;
+  }
+
+  /** Pull requests by commit, for the ledger. Tests fill it in. */
+  readonly commitPulls = new Map<string, PullRequest[]>();
+
+  async pullRequestsForCommit(sha: string): Promise<PullRequest[]> {
+    return this.commitPulls.get(sha) ?? [];
   }
 
   async setStatus(sha: string, status: CommitStatus): Promise<void> {
@@ -95,6 +104,14 @@ const field = (item: unknown, key: string): unknown =>
   typeof item === "object" && item !== null && key in item
     ? (item as Record<string, unknown>)[key]
     : undefined;
+
+function pull(item: unknown): PullRequest[] {
+  const number = field(item, "number");
+  const htmlUrl = field(item, "html_url");
+  const body = field(item, "body");
+  if (typeof number !== "number" || typeof htmlUrl !== "string") return [];
+  return [{ number, url: htmlUrl, body: typeof body === "string" ? body : "" }];
+}
 
 function person(user: unknown): Person {
   const login = field(user, "login");
@@ -139,14 +156,11 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
 
   return {
     async openPullRequests() {
-      const pulls = await list("/pulls?state=open&per_page=100", "pull requests");
-      return pulls.flatMap((item): PullRequest[] => {
-        const number = field(item, "number");
-        const htmlUrl = field(item, "html_url");
-        const body = field(item, "body");
-        if (typeof number !== "number" || typeof htmlUrl !== "string") return [];
-        return [{ number, url: htmlUrl, body: typeof body === "string" ? body : "" }];
-      });
+      return (await list("/pulls?state=open&per_page=100", "pull requests")).flatMap(pull);
+    },
+
+    async pullRequestsForCommit(sha) {
+      return (await list(`/commits/${sha}/pulls?per_page=100`, "pull requests")).flatMap(pull);
     },
 
     async pullRequest(number) {
@@ -167,10 +181,12 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
         reviews: reviews.map((review): Review => {
           const state = field(review, "state");
           const commitId = field(review, "commit_id");
+          const submittedAt = field(review, "submitted_at");
           return {
             ...person(field(review, "user")),
             state: typeof state === "string" ? state : "",
             commitId: typeof commitId === "string" ? commitId : null,
+            ...(typeof submittedAt === "string" ? { submittedAt } : {}),
           };
         }),
       };

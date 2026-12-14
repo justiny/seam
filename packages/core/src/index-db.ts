@@ -182,6 +182,67 @@ export interface LatestScan {
   notChecked: { scenario: string; reason: string }[];
 }
 
+/** The file the newest indexed bundle was read from, if there is one. */
+export function latestBundlePath(dbPath: string): string | undefined {
+  if (!existsSync(dbPath)) return undefined;
+  let db: DatabaseSync;
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true });
+  } catch {
+    return undefined;
+  }
+  try {
+    const row = db.prepare("SELECT path FROM bundles ORDER BY run DESC LIMIT 1").get();
+    return row === undefined ? undefined : text(row, "path");
+  } catch {
+    return undefined;
+  } finally {
+    db.close();
+  }
+}
+
+/** One indexed scan, for a history view. */
+export interface ScanSummary {
+  run: string;
+  runner: string;
+  build: string;
+  checked: number;
+  notChecked: number;
+  failed: number;
+}
+
+/** Every indexed scan, newest first. An index that is missing or unreadable has none. */
+export function readScans(dbPath: string): ScanSummary[] {
+  if (!existsSync(dbPath)) return [];
+  let db: DatabaseSync;
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true });
+  } catch {
+    return [];
+  }
+  try {
+    const rows = db
+      .prepare(
+        `SELECT b.run, b.runner, b.build, b.checked, b.not_checked,
+           (SELECT COUNT(*) FROM observations o WHERE o.run = b.run AND o.outcome = 'fail') AS failed
+         FROM bundles b ORDER BY b.run DESC`,
+      )
+      .all();
+    return rows.map((row) => ({
+      run: text(row, "run"),
+      runner: text(row, "runner"),
+      build: text(row, "build"),
+      checked: stringList(text(row, "checked")).length,
+      notChecked: notCheckedList(text(row, "not_checked")).length,
+      failed: integer(row, "failed"),
+    }));
+  } catch {
+    return [];
+  } finally {
+    db.close();
+  }
+}
+
 export interface IndexSnapshot {
   bundles: number;
   latestScan: LatestScan | undefined;
