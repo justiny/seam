@@ -15,7 +15,7 @@
     "accessibility": ["justiny"]
   },
   "scenarios": ["checkout-default", "checkout-long-list"],
-  "outOfScope": ["compact density", "dark theme", "print layout"],
+  "outOfScope": ["compact density", "dark theme", "print layouts"],
   "requirements": [
     {
       "id": "padding-binding",
