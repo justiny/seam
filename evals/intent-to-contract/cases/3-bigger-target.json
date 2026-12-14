@@ -1,0 +1,16 @@
+{
+  "name": "3-bigger-target",
+  "why": "A size the contract already checks, raised. The existing min-size requirement changes.",
+  "intent": "The Choose button is at least 48 by 48 pixels.",
+  "expect": {
+    "outcome": ["requirement"],
+    "change": "change",
+    "requirement": "target-size",
+    "kind": ["min-size"],
+    "fields": {
+      "width": 48,
+      "height": 48,
+      "part": "action"
+    }
+  }
+}

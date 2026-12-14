@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A proposed requirement for one intent",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["component", "baseRevision", "outcome", "restatement", "rationale"],
+  "properties": {
+    "component": {
+      "type": "string"
+    },
+    "baseRevision": {
+      "type": "integer"
+    },
+    "outcome": {
+      "type": "string",
+      "enum": ["requirement", "already-covered", "no-kind-fits"]
+    },
+    "restatement": {
+      "type": "string"
+    },
+    "rationale": {
+      "type": "string"
+    },
+    "coveredBy": {
+      "type": "string"
+    },
+    "contractPatch": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["op", "path"],
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": ["test", "replace", "add", "remove"]
+          },
+          "path": {
+            "type": "string"
+          },
+          "value": {}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "2-gap-token",
+  "why": "Something no requirement checks yet, expressible two ways. Either a binding or a rendered check of the gap is a fair reading; both add one requirement.",
+  "intent": "The space between the parts of the card is the space.4 token.",
+  "expect": {
+    "outcome": ["requirement"],
+    "change": "add",
+    "kind": ["token-binding", "style-equals-token"],
+    "fields": {
+      "part": "root",
+      "token": "space.4"
+    }
+  }
+}

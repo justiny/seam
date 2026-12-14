@@ -1,0 +1,8 @@
+{
+  "name": "6-motion",
+  "why": "Inexpressible: there is no kind for motion or timing.",
+  "intent": "The card fades in over 200 milliseconds when the page loads.",
+  "expect": {
+    "outcome": ["no-kind-fits"]
+  }
+}

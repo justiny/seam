@@ -110,6 +110,8 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `.seam/owners.json` | Who signs signed files that no contract owns, and whether one person may count for several groups. The same rule applies. |
 | `.seam/attestations/` | A person's record of a hand test, per manual requirement. The same rule applies. Never write one on a person's behalf. |
 | `.seam/agents/draft-proposal/` | The model step's prompt, output schema and tool allowlist. The same rule applies. |
+| `.seam/agents/intent-to-contract/` | The intent step's prompt, output schema and tool allowlist. The same rule applies. |
+| `evals/intent-to-contract/` | Eight sentences for the intent step, and the pinned contract they run against. |
 | `evals/draft-proposal/` | Six cases for the model step, run with `npx seam draft eval`. |
 | `docs/adr/` | Decision records, numbered in order |
 
@@ -136,6 +138,11 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npx seam draft check <finding> <file>` | Check a draft against its schema, the bundles and the contract. No model. |
 | `npx seam draft publish <finding> <file>` | Check a draft, then open a pull request with the bot token in `SEAM_BOT_TOKEN`. A real write: ask first. |
 | `npx seam draft eval [--runs <n>]` | Run the six cases in `evals/draft-proposal` against the real model: six calls per run. |
+| `npx seam intent input <component> "<sentence>"` | Print what the model reads for one sentence of intent. |
+| `npx seam intent run <component> "<sentence>" --out <file>` | Ask the model for one requirement that checks the intent. Uses your Claude sign-in. No tools, no GitHub credential. |
+| `npx seam intent check <component> <file>` | Check the answer: it may add or change exactly one requirement, of a kind a script can check. No model. |
+| `npx seam intent publish <component> <file>` | Check the answer, then open a pull request with the bot token in `SEAM_BOT_TOKEN`. A real write: ask first. |
+| `npx seam intent eval [--runs <n>]` | Run the eight cases in `evals/intent-to-contract` against the real model: eight calls per run. |
 | `npx seam-mcp` | Start the MCP server for the checkout in the current folder, over stdio. Four tools: `get_contract`, `list_drift`, `list_usages`, `draft_proposal`. Publishing a draft needs a bot's token in `SEAM_BOT_TOKEN` and opens a real pull request. |
 | `npx seam tokens resolve <name>` | Print a token's value and the tokens revision |
 | `npm run build --workspace seam-example-checkout` | Build the fixture into `examples/checkout/dist` |

@@ -16,8 +16,10 @@ import {
   AGENT_DIR,
   BUNDLES_DIR,
   buildDraftInput,
+  buildIntentInput,
   type Contract,
   checkDraft,
+  checkIntent,
   checkoutRepo,
   contractPaths,
   createGitHubClient,
@@ -28,6 +30,9 @@ import {
   type GitHubPort,
   gateBundle,
   gateMarkdown,
+  INTENT_AGENT_DIR,
+  intentBody,
+  isRecord,
   loadBundle,
   loadContract,
   loadOwners,
@@ -45,6 +50,7 @@ import { renderScenarios, scan, writeBundle } from "@seam/scanner";
 import { DEFAULT_PORT, startServer } from "@seam/server";
 import manifest from "../package.json" with { type: "json" };
 import { evalReport, runEvals } from "./eval.ts";
+import { runIntentEvals } from "./intent-eval.ts";
 import { type ModelOptions, type ModelResult, maskedEnv, modelEnv, runModel } from "./model.ts";
 
 export const version: string = manifest.version;
@@ -83,6 +89,17 @@ Commands:
   draft publish <finding> <file>
                                 Check a draft, then open a pull request for it with the bot
                                 token in SEAM_BOT_TOKEN. Runs no model
+  intent input <component> "<sentence>"
+                                Print what the model reads for one sentence of intent
+  intent run <component> "<sentence>" --out <file>
+                                Ask the model for one requirement that checks the intent
+  intent check <component> <file>
+                                Check the answer: its shape, the revision, and that it adds
+                                or changes exactly one requirement a script can check
+  intent publish <component> <file>
+                                Check the answer, then open a pull request for it with the
+                                bot token in SEAM_BOT_TOKEN
+  intent eval [--runs <n>]      Run the eight cases in evals/intent-to-contract
   draft eval [--runs <n>]       Run the six cases in evals/draft-proposal against the model
   tokens resolve <name>         Print a token's value and the tokens revision
       [--file <tokens.json>]    Needed only when contracts name different tokens files
@@ -740,6 +757,137 @@ async function draftCommand(
   }
 }
 
+/**
+ * Intent to contract. `run` writes one file holding the person's sentence and the model's
+ * answer, so the later steps judge and describe the same sentence the model was given.
+ */
+async function intentCommand(
+  args: readonly string[],
+  cwd: string,
+  deps: CliDeps,
+): Promise<CliResult> {
+  const usage =
+    'Usage: seam intent input <component> "<sentence>" | run <component> "<sentence>" --out <file> | check <component> <file> | publish <component> <file>';
+  const env = deps.env ?? process.env;
+  if (args[0] === "eval") {
+    const runs = args[1] === "--runs" && /^[1-9]$/.test(args[2] ?? "") ? Number(args[2]) : 1;
+    if (
+      args.length !== (args[1] === undefined ? 1 : 3) ||
+      (args[1] !== undefined && args[1] !== "--runs")
+    ) {
+      return fail(2, "Usage: seam intent eval [--runs <1-9>]");
+    }
+    const outcomes = await runIntentEvals(cwd, deps.model ?? runModel, runs, env);
+    return {
+      exitCode: outcomes.every((outcome) => outcome.passed) ? 0 : 1,
+      stdout: evalReport(outcomes),
+      stderr: "",
+    };
+  }
+  const [action, component, ...rest] = args;
+  if (component === undefined || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(component)) {
+    return fail(2, usage);
+  }
+
+  if (action === "input" || action === "run") {
+    const [sentence, ...more] = rest;
+    if (sentence === undefined) return fail(2, usage);
+    const built = buildIntentInput(cwd, component, sentence);
+    if (!built.ok) return printErrors(`seam intent ${action}`, built.errors);
+    if (action === "input") {
+      if (more.length > 0) return fail(2, usage);
+      return { exitCode: 0, stdout: `${JSON.stringify(built.input, null, 2)}\n`, stderr: "" };
+    }
+    if (more.length !== 2 || more[0] !== "--out" || more[1] === undefined) return fail(2, usage);
+    const shown = `model environment, values masked:\n${maskedEnv(modelEnv(env))}\n`;
+    const result = await (deps.model ?? runModel)({
+      root: cwd,
+      agentDir: INTENT_AGENT_DIR,
+      input: built.input,
+      env,
+    });
+    if (!result.ok) {
+      return { exitCode: 1, stdout: shown, stderr: `seam intent run: ${result.message}\n` };
+    }
+    try {
+      writeFileSync(
+        resolve(cwd, more[1]),
+        `${JSON.stringify({ intent: built.input.intent, answer: result.output }, null, 2)}\n`,
+      );
+    } catch {
+      return fail(1, `seam intent run: cannot write ${more[1]}`);
+    }
+    return {
+      exitCode: 0,
+      stdout: `${shown}wrote ${more[1]} (model ${result.model}${result.costUsd === undefined ? "" : `, about ${result.costUsd.toFixed(3)} USD`})\nIt is unchecked until \`seam intent check\` passes.\n`,
+      stderr: "",
+    };
+  }
+
+  if (action !== "check" && action !== "publish") return fail(2, usage);
+  const [file, ...extra] = rest;
+  if (file === undefined || extra.length > 0) return fail(2, usage);
+  let saved: unknown;
+  try {
+    saved = JSON.parse(readFileSync(resolve(cwd, file), "utf8"));
+  } catch {
+    return fail(1, `seam intent ${action}: ${file} is not readable JSON`);
+  }
+  if (!isRecord(saved) || typeof saved.intent !== "string") {
+    return fail(1, `seam intent ${action}: ${file} does not hold an intent and an answer`);
+  }
+  // The sentence is judged again here, so a file edited by hand gets the same limits.
+  const built = buildIntentInput(cwd, component, saved.intent);
+  if (!built.ok) return printErrors(`seam intent ${action}`, built.errors);
+  const checked = checkIntent(cwd, component, saved.answer);
+  if (!checked.ok) return printErrors(`seam intent ${action}`, checked.errors);
+  const { answer, proposal, before, after } = checked;
+  const verdict =
+    after !== undefined && answer.outcome === "requirement"
+      ? `${before === undefined ? "adds" : "changes"} ${after.id} (${after.kind})`
+      : answer.outcome === "already-covered"
+        ? `already covered by ${answer.coveredBy}`
+        : "no kind fits";
+  if (action === "check") {
+    return { exitCode: 0, stdout: `ok    ${verdict}: ${answer.restatement}\n`, stderr: "" };
+  }
+
+  const body = intentBody(built.input.intent, checked, built.input.contract, built.input.tokens);
+  if (proposal === undefined) {
+    // Nothing is proposed, so there is nothing for a pull request to hold.
+    return { exitCode: 0, stdout: `no pull request: ${verdict}.\n\n${body}\n`, stderr: "" };
+  }
+  const repo = checkoutRepo(cwd);
+  const token = env.SEAM_BOT_TOKEN;
+  const bot =
+    deps.bot ??
+    (repo === undefined || token === undefined || token === ""
+      ? undefined
+      : createGitHubClient({ ...repo, token }));
+  if (bot === undefined) {
+    return fail(
+      1,
+      "seam intent publish: publishing needs a GitHub origin remote and a bot's token in SEAM_BOT_TOKEN",
+    );
+  }
+  try {
+    const published = await publishDraft(bot, cwd, proposal, undefined, {
+      describe: body,
+      labels: ["seam-proposal"],
+    });
+    return {
+      exitCode: 0,
+      stdout: `opened #${published.pullRequest.number} ${published.pullRequest.url}\n${published.unlabelled === undefined ? "" : `not labelled: ${published.unlabelled}\n`}`,
+      stderr: "",
+    };
+  } catch (error) {
+    return fail(
+      1,
+      `seam intent publish: ${error instanceof Error ? error.message : "unknown error"}`,
+    );
+  }
+}
+
 export async function run(
   args: readonly string[],
   cwd: string = process.cwd(),
@@ -775,6 +923,9 @@ export async function run(
   }
   if (first === "findings") {
     return findingsCommand(rest, cwd, deps);
+  }
+  if (first === "intent") {
+    return intentCommand(rest, cwd, deps);
   }
   if (first === "draft") {
     return draftCommand(rest, cwd, deps);

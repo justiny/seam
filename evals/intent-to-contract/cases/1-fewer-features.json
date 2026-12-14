@@ -1,0 +1,15 @@
+{
+  "name": "1-fewer-features",
+  "why": "The exit check's sentence. A limit the contract already checks, made tighter: the existing max-count requirement changes from 6 to 5.",
+  "intent": "No plan card lists more than five features.",
+  "expect": {
+    "outcome": ["requirement"],
+    "change": "change",
+    "requirement": "features-max",
+    "kind": ["max-count"],
+    "fields": {
+      "max": 5,
+      "part": "features"
+    }
+  }
+}

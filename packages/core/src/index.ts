@@ -94,6 +94,21 @@ export {
   type ScanSummary,
 } from "./index-db.ts";
 export {
+  buildIntentInput,
+  checkIntent,
+  describeRequirement,
+  INTENT_AGENT_DIR,
+  INTENT_KINDS,
+  type IntentAnswer,
+  type IntentInput,
+  type IntentInputResult,
+  type IntentOutcome,
+  type IntentResult,
+  intentBody,
+  type KindShape,
+  kindShapes,
+} from "./intent.ts";
+export {
   loadOwners,
   OWNERS_PATH,
   type Owners,

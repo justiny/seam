@@ -1,0 +1,13 @@
+{
+  "name": "4-title-name",
+  "why": "A new requirement of a kind the contract already uses on another part.",
+  "intent": "The card's title is announced to assistive technology as Starter, Pro or Team.",
+  "expect": {
+    "outcome": ["requirement"],
+    "change": "add",
+    "kind": ["accessible-name"],
+    "fields": {
+      "part": "title"
+    }
+  }
+}
