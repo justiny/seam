@@ -67,3 +67,21 @@ The card says the model job's environment "holds the model API key". It holds th
 ## Out of scope
 
 Models that write code fixes, automatic triggers and delegation rules, as the card says.
+
+## Amended 2026-12-14, after the first live run
+
+The `seam-draft` workflow ran once on the real repo, for a fault planted on purpose and then reverted (pull requests 22 and 23).
+
+**What the run showed.**
+
+- The model's job printed six variable names: the Claude token, `HOME`, `LANG`, `LOGNAME`, `PATH` and `USER`. Nothing for GitHub. The third exit check now holds on the hosted runner.
+- The model answered `fix-code`, so no pull request opened. The bot's token and a real decline are still untested.
+
+**Two gaps in the input, now closed.** Decision 6 is extended.
+
+1. The deployed build is usually a merge commit, and its own message is only the pull request's title. The input's `commit` now also carries `merged`: the messages of the commits that merge brought in, at most twenty.
+2. The model could not name a token for an observed value, because it was given none. The input now carries `tokens`: every name and value in the contract's tokens file.
+
+The prompt names both fields. The evals were run twice after the change: 12 of 12 passed, with the same kinds as before.
+
+**A limit this exposed.** A whole tokens file goes to the model. That is 19 entries here and could be thousands elsewhere.

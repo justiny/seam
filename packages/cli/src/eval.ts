@@ -121,7 +121,7 @@ export async function runEvals(
         const failures: string[] = [];
         const dir = fixture(root, each);
         try {
-          const built = await buildDraftInput(dir, each.finding, () => each.commitMessage);
+          const built = await buildDraftInput(dir, each.finding, () => [each.commitMessage]);
           if (!built.ok) throw new Error(built.errors[0]?.message ?? "no input");
           const result = await model({ root: dir, agentDir: AGENT_DIR, input: built.input, env });
           if (!result.ok) {
