@@ -1,6 +1,6 @@
 {
   "id": "plan-card",
-  "revision": 4,
+  "revision": 5,
   "source": {
     "code": "examples/checkout/src/components/PlanCard.ts#createPlanCard",
     "tokens": "tokens/tokens.json",
@@ -29,7 +29,7 @@
       "kind": "style-equals-token",
       "part": "root",
       "property": "padding",
-      "token": "space.6"
+      "token": "space.5"
     },
     {
       "id": "price-largest",
