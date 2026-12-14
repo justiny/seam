@@ -121,6 +121,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npx playwright install --only-shell chromium` | One-time browser download the scanner and its tests need |
 | `npx seam index rebuild` | Rebuild `seam.db` from the bundle files in `seam-bundles/`. Both are ignored by git. |
 | `npx seam findings [--json]` | List findings and their derived state. `--offline` skips GitHub. |
+| `npx seam gate <bundle or dir> [--summary <file>]` | Decide whether a scan blocks. Exits 1 on a failure no exception covers, or on a scenario not checked. |
 | `npx seam tokens resolve <name>` | Print a token's value and the tokens revision |
 | `npm run build --workspace seam-example-checkout` | Build the fixture into `examples/checkout/dist` |
 
