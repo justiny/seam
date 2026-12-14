@@ -38,3 +38,7 @@ P17's card asks for `packages/mcp`: a stdio server on the official MCP TypeScrip
 ## Out of scope
 
 A remote transport, and tools for rules or ownership, as the card says.
+
+## Amendment 2026-12-14: the live check
+
+`draft_proposal` with `publish` was called twice over stdio against the real repo, with the bot's token in `SEAM_BOT_TOKEN`. The first call opened pull request 29 as `seam-bot`. The second returned the same pull request. Without the token, the same call answered `proposal/no-bot-token`.
