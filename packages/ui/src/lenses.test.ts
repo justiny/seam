@@ -88,7 +88,7 @@ const versions: ContractVersion[] = [
       ...contract,
       revision: contract.revision - 1,
       requirements: contract.requirements.map((r) =>
-        r.kind === "max-count" ? { ...r, max: 5 } : r,
+        r.kind === "max-count" ? { ...r, max: r.max - 1 } : r,
       ),
     }),
   },

@@ -21,6 +21,7 @@ const base: Contract = {
   owners: { appearance: ["ana"], behavior: ["ben"], accessibility: ["cy"] },
 };
 const MAX = base.requirements.findIndex((r) => r.id === "features-max");
+const LIMIT = base.requirements.flatMap((r) => (r.kind === "max-count" ? [r.max] : []))[0] ?? 0;
 
 /** The head contract: the feature limit raised, one revision on. */
 function head(): Contract {
@@ -225,7 +226,7 @@ test("publishing makes a branch, one commit to the contract file, and a pull req
   assert.equal(put?.text, formatSigned(JSON.parse(put?.text ?? "")));
   assert.equal(
     put?.text
-      .replace('"max": 8', '"max": 6')
+      .replace(`"max": 8`, `"max": ${LIMIT}`)
       .replace(`"revision": ${base.revision + 1}`, `"revision": ${base.revision}`),
     signed,
   );

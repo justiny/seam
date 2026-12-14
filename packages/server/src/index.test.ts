@@ -28,6 +28,11 @@ const repoRoot = join(import.meta.dirname, "..", "..", "..");
 const REVISION: number = JSON.parse(
   readFileSync(join(repoRoot, ".seam", "contracts", "plan-card.json"), "utf8"),
 ).revision;
+
+/** The signed feature limit, read so that a contract change does not break these tests. */
+const LIMIT: number = JSON.parse(
+  readFileSync(join(repoRoot, ".seam", "contracts", "plan-card.json"), "utf8"),
+).requirements.find((each: { id: string }) => each.id === "features-max").max;
 const RUN_1 = "20261213T224510121Z-hosted-4f2c1a0";
 const RUN_2 = "20261214T224510122Z-hosted-5a5a5a5";
 const KEY = "plan-card/padding-rendered/checkout-default/style-equals-token";
@@ -626,7 +631,7 @@ function reviewGitHub(viewer = "justiny"): FakeGitHub {
   fake.files.set(
     `${HEAD}:${PLAN}`,
     signed
-      .replace('"max": 6', '"max": 8')
+      .replace(`"max": ${LIMIT}`, `"max": 8`)
       .replace(`"revision": ${REVISION}`, `"revision": ${REVISION + 1}`),
   );
   fake.details.set(7, {

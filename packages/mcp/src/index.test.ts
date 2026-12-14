@@ -18,6 +18,9 @@ const BUILD = "5a5a5a5".padEnd(40, "0");
 const KEY = "plan-card/padding-rendered/checkout-default/style-equals-token";
 const signed = readFileSync(join(repoRoot, PATH), "utf8");
 const REVISION: number = JSON.parse(signed).revision;
+const LIMIT: number = JSON.parse(signed).requirements.find(
+  (each: { id: string }) => each.id === "features-max",
+).max;
 const MAX: number = JSON.parse(signed).requirements.findIndex(
   (r: { id: string }) => r.id === "features-max",
 );
@@ -269,7 +272,7 @@ test("publishing opens a pull request as the bot, and a second publish for the f
   assert.equal(
     bot.puts[0]?.text,
     signed
-      .replace('"max": 6', '"max": 8')
+      .replace(`"max": ${LIMIT}`, `"max": 8`)
       .replace(`"revision": ${REVISION}`, `"revision": ${REVISION + 1}`),
   );
 

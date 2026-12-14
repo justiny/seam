@@ -24,6 +24,7 @@ const base: Contract = {
   owners: { appearance: ["ana"], behavior: ["ben"], accessibility: ["cy"] },
 };
 const MAX = base.requirements.findIndex((r) => r.id === "features-max");
+const LIMIT = base.requirements.flatMap((r) => (r.kind === "max-count" ? [r.max] : []))[0] ?? 0;
 const raised: Contract = {
   ...base,
   revision: base.revision + 1,
@@ -146,7 +147,7 @@ test("a review shows the diff by requirement, the base revision, the checks and 
       .evaluateAll((rows) =>
         rows.map((row) => [...row.children].map((cell) => cell.textContent).join(" | ")),
       ),
-    ["features-max | Changed | max: 6 | max: 8"],
+    [`features-max | Changed | max: ${LIMIT} | max: 8`],
   );
   assert.equal(
     await file.locator("p.seam-muted").last().textContent(),
@@ -353,7 +354,7 @@ test("a proposal is published, reviewed and signed without leaving Seam", async 
       .evaluateAll((rows) =>
         rows.map((row) => [...row.children].map((cell) => cell.textContent).join(" | ")),
       ),
-    ["features-max | Changed | max: 6 | max: 8"],
+    [`features-max | Changed | max: ${LIMIT} | max: 8`],
   );
   // The author sees why they cannot sign their own.
   assert.match(

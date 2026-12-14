@@ -24,6 +24,11 @@ const repoRoot = join(import.meta.dirname, "..", "..", "..");
 const REVISION: number = JSON.parse(
   readFileSync(join(repoRoot, ".seam", "contracts", "plan-card.json"), "utf8"),
 ).revision;
+
+/** The signed feature limit, read so that a contract change does not break these tests. */
+const LIMIT: number = JSON.parse(
+  readFileSync(join(repoRoot, ".seam", "contracts", "plan-card.json"), "utf8"),
+).requirements.find((each: { id: string }) => each.id === "features-max").max;
 const fixtureRoot = join(repoRoot, "examples", "checkout");
 
 const cssPath = join("examples", "checkout", "src", "components", "plan-card.css");
@@ -112,7 +117,10 @@ test("a planted padding fault is measured and everything else passes", async () 
 
   // Exit check: max-count fails in checkout-long-list, seven items against a maximum of six.
   const features = find(bundle, "features-max", "checkout-long-list");
-  assert.deepEqual([features.expected, features.observed, features.outcome], ["<= 6", "7", "fail"]);
+  assert.deepEqual(
+    [features.expected, features.observed, features.outcome],
+    [`<= ${LIMIT}`, "7", "fail"],
+  );
   assert.equal(find(bundle, "features-max", "checkout-default").outcome, "pass");
 
   // Exit check: min-size passes on the action button.
@@ -178,7 +186,7 @@ test("a scan of the faulty fixture yields five open findings", async () => {
   assert.deepEqual(
     findings.map((f) => `${f.state} ${f.key} | ${f.failed.expected} | ${f.failed.observed}`),
     [
-      "open plan-card/features-max/checkout-long-list/max-count | <= 6 | 7",
+      `open plan-card/features-max/checkout-long-list/max-count | <= ${LIMIT} | 7`,
       "open plan-card/padding-binding/checkout-default/token-binding | space.6 | literal 20px",
       "open plan-card/padding-binding/checkout-long-list/token-binding | space.6 | literal 20px",
       "open plan-card/padding-rendered/checkout-default/style-equals-token | 24px | 20px",
