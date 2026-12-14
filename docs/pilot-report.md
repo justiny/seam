@@ -257,6 +257,22 @@ A test proposal, adding "print layout" to the contract's out-of-scope list, was 
 
 **The empty commit is the surprise.** Seam counts an approval only for the commit it was given on, and it reads that commit from GitHub. After an empty commit was pushed, GitHub reported the approval as being on the new commit. After a commit that changed the file, GitHub left the approval on the old one. So the rule held for a push that changed what was signed, and GitHub itself carried the approval across a push that changed nothing. This is one observation, not a documented GitHub rule.
 
+### Fourth run: which pushes make an approval stale
+
+The empty-commit surprise raised a question that matters for P22: can an approved proposal gain changes and still read as signed? A second test proposal, [pull request 31](https://github.com/justiny/seam/pull/31), was published by the bot and signed twice by Justin in Seam's screen. It was closed without merging.
+
+| Push after approval | Where GitHub put the approval | `seam/signatures` |
+| --- | --- | --- |
+| A commit that changes the signed contract (third run) | Left on the old commit | Red: stale |
+| A commit that changes only another file | Left on the old commit | Red: stale |
+| A merge commit that brings in another file | Left on the old commit | Red: stale |
+| An empty commit (third run) | Moved to the new commit | Green |
+| An empty commit (this run) | Moved to the new commit | Green |
+
+So an approval follows a push only when that push changes nothing. Any change to any file, signed or not, needs a fresh signature. Seam's rule, an approval counts only for the current head, held in every case that matters.
+
+Two limits. The merge was from a side branch, not from `main`, because `main` had not moved; GitHub may treat a merge of the base branch differently. And each row is one observation, two for the empty commit.
+
 ### What the live runs still did not cover
 
 Each of these needs an account the repo does not have.
@@ -334,7 +350,7 @@ Found in the live runs:
 11. **The Pages deploy failed after three of the day's merges** with the same missing-artifact error. A fresh run fixed it each time. A failed deploy silently skips the deployed scan.
 12. **A model reads its surroundings.** Wording such as "live check" in a title changed its answer. A commit message is evidence the model weighs, and anyone who can write one can lean on the draft.
 13. **A contract change can never pass the general `check`.** Two tests assert the contract is at revision 4. Any proposal raises the revision and breaks them. It does not block merging, because `check` is not a required check, but no contract proposal is ever fully green.
-14. **An approval can follow a push that changes nothing.** See the third live run. Whether that also holds for a push that changes other files, such as merging `main` into the branch, was not tested and matters.
+14. **An approval can follow a push that changes nothing.** See the third and fourth live runs. It did not follow a push that changed another file, or a merge commit that brought one in. A merge of `main` itself was not tested.
 15. **"Bot" means two things.** The machine account is a `User` to GitHub, so Seam's bot rule (S5) never fires for it. P22 lets "the bot" merge under a rule and needs to say which meaning it uses.
 
 ## What to change next
