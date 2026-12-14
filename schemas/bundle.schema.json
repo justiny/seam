@@ -43,8 +43,13 @@
             "additionalProperties": false,
             "required": ["id", "revision", "commit", "tokens"],
             "properties": {
-              "id": { "$ref": "#/$defs/slug" },
-              "revision": { "type": "integer", "minimum": 1 },
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
               "commit": {
                 "description": "Commit of the checkout the contract was read from.",
                 "$ref": "#/$defs/sha"
@@ -59,6 +64,10 @@
         }
       }
     },
+    "rollout": {
+      "description": "Present when the default branch held a newer contract than the build that was scanned. The build is judged by its own contract, so this is not a finding.",
+      "const": "pending"
+    },
     "coverage": {
       "description": "Every scenario the contracts name is in exactly one of these lists (INV-6).",
       "type": "object",
@@ -68,7 +77,9 @@
         "checked": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/slug" }
+          "items": {
+            "$ref": "#/$defs/slug"
+          }
         },
         "notChecked": {
           "type": "array",
@@ -77,8 +88,13 @@
             "additionalProperties": false,
             "required": ["scenario", "reason"],
             "properties": {
-              "scenario": { "$ref": "#/$defs/slug" },
-              "reason": { "type": "string", "minLength": 1 }
+              "scenario": {
+                "$ref": "#/$defs/slug"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         }
@@ -100,14 +116,31 @@
           "outcome"
         ],
         "properties": {
-          "contract": { "$ref": "#/$defs/slug" },
-          "requirement": { "$ref": "#/$defs/slug" },
-          "scenario": { "$ref": "#/$defs/slug" },
-          "check": { "$ref": "#/$defs/slug" },
-          "expected": { "type": "string" },
-          "observed": { "type": "string" },
-          "outcome": { "enum": ["pass", "fail", "needs-person"] },
-          "evidence": { "type": "string", "minLength": 1 }
+          "contract": {
+            "$ref": "#/$defs/slug"
+          },
+          "requirement": {
+            "$ref": "#/$defs/slug"
+          },
+          "scenario": {
+            "$ref": "#/$defs/slug"
+          },
+          "check": {
+            "$ref": "#/$defs/slug"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "observed": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": ["pass", "fail", "needs-person"]
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     }

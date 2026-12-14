@@ -202,3 +202,36 @@ test("a crash in the rendered checks fails the scan instead of passing quietly",
     ["scan/render-failed"],
   );
 });
+
+// P11: a deployed build is judged by its own contract. A newer one on main is a rollout.
+
+test("a scan with no newer contract on the default branch records no rollout", async () => {
+  const same = await scan(options({ latest: [{ id: "plan-card", revision: 1 }] }));
+  assert.ok(same.ok);
+  assert.equal("rollout" in same.bundle, false);
+  const local = await scan(options());
+  assert.ok(local.ok);
+  assert.equal("rollout" in local.bundle, false);
+});
+
+test("a newer contract on the default branch marks the bundle rollout: pending", async () => {
+  const newer = await scan(options({ latest: [{ id: "plan-card", revision: 99 }] }));
+  assert.ok(newer.ok);
+  assert.equal(newer.bundle.rollout, "pending");
+  assert.deepEqual(validateBundle(newer.bundle), { ok: true, bundle: newer.bundle });
+  // The build is still judged by the contract it was built with.
+  assert.ok((newer.bundle.inputs.contracts[0]?.revision ?? 99) < 99);
+});
+
+test("a contract the deployed build does not have yet is also a rollout", async () => {
+  const added = await scan(options({ latest: [{ id: "new-card", revision: 1 }] }));
+  assert.ok(added.ok);
+  assert.equal(added.bundle.rollout, "pending");
+});
+
+test("a bundle's rollout can only be pending", async () => {
+  const result = await scan(options());
+  assert.ok(result.ok);
+  const odd = validateBundle({ ...result.bundle, rollout: "done" });
+  assert.equal(odd.ok, false);
+});

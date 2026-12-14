@@ -22,7 +22,8 @@ const contentTypes: Record<string, string> = {
 async function resolveFile(urlPath: string): Promise<string | undefined> {
   const candidate = normalize(join(dist, decodeURIComponent(urlPath)));
   if (candidate !== dist && !candidate.startsWith(dist + sep)) return undefined;
-  for (const path of [candidate, join(candidate, "index.html")]) {
+  // As static hosts do: /checkout is served from checkout.html.
+  for (const path of [candidate, `${candidate}.html`, join(candidate, "index.html")]) {
     const info = await stat(path).catch(() => undefined);
     if (info?.isFile()) return path;
   }

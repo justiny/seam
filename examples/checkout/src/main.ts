@@ -13,7 +13,7 @@ function fixtureFromUrl(): FixtureName | undefined {
 }
 
 async function loadPlans(fixture: FixtureName): Promise<Plan[]> {
-  const response = await fetch(`/fixtures/${fixture}.json`);
+  const response = await fetch(`fixtures/${fixture}.json`);
   if (!response.ok) {
     throw new Error(`Fixture "${fixture}" returned ${response.status}.`);
   }

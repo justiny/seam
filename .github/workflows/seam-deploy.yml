@@ -1,0 +1,90 @@
+name: seam-deploy
+
+# Scans what is actually deployed, after each deploy and every night, and keeps the bundle on
+# the seam-bundles branch. The build is judged by the contract at the commit it reports, not by
+# whatever main holds now. See ADR 0016.
+
+on:
+  workflow_run:
+    workflows: [deploy]
+    types: [completed]
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seam-deploy
+  cancel-in-progress: false
+
+env:
+  TARGET: https://justiny.github.io/seam
+
+jobs:
+  scan:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # The scanner, and the newest contracts, come from the default branch.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Read the deployed build's commit
+        id: build
+        env:
+          EXPECTED: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          # After a deploy, wait for the new build to be the one that is served.
+          for attempt in $(seq 1 30); do
+            sha=$(curl --silent --fail "$TARGET/seam-build.json" | node -e 'process.stdin.on("data", (d) => console.log(JSON.parse(d).sha))' || true)
+            if [ -n "$sha" ] && { [ -z "$EXPECTED" ] || [ "$sha" = "$EXPECTED" ]; }; then break; fi
+            sleep 5
+          done
+          if ! echo "$sha" | grep --quiet --extended-regexp '^[0-9a-f]{40}$'; then
+            echo "The deployed build did not report a commit."
+            exit 1
+          fi
+          echo "Deployed build: $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      # The signed files and the stylesheet as they stood at the deployed commit.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.build.outputs.sha }}
+          path: deployed
+          persist-credentials: false
+      - name: Scan the deployed build against its own contract
+        working-directory: deployed
+        run: |
+          node "$GITHUB_WORKSPACE/packages/cli/src/bin.ts" scan --target "$TARGET" --out "$GITHUB_WORKSPACE/out" --latest "$GITHUB_WORKSPACE"
+          node "$GITHUB_WORKSPACE/packages/cli/src/bin.ts" gate "$GITHUB_WORKSPACE/out" --summary "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/checkout@v7
+        with:
+          ref: seam-bundles
+          path: published
+      - name: Keep the bundle on the seam-bundles branch
+        run: |
+          file=$(ls out/*.json)
+          run=$(basename "$file" .json)
+          day="published/bundles/${run:0:4}/${run:4:2}/${run:6:2}"
+          if [ -e "$day/$run.json" ]; then
+            echo "$day/$run.json already exists. A bundle is never overwritten."
+            exit 1
+          fi
+          mkdir -p "$day"
+          cp -R out/. "$day/"
+          cd published
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bundles
+          git commit --quiet --message "Add bundle $run"
+          git push --quiet

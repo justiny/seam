@@ -55,10 +55,12 @@ function buildSha(): string {
 }
 
 rmSync(dist, { recursive: true, force: true });
-mkdirSync(join(dist, "checkout"), { recursive: true });
+mkdirSync(dist, { recursive: true });
 
 writeFileSync(join(dist, "tokens.css"), buildTokensCss());
-cpSync(join(appRoot, "src", "checkout.html"), join(dist, "checkout", "index.html"));
+// One flat file, served at /checkout. A static host serves checkout.html for that path with no
+// redirect, so the page's relative URLs resolve the same way under any path prefix.
+cpSync(join(appRoot, "src", "checkout.html"), join(dist, "checkout.html"));
 cpSync(join(appRoot, "src", "checkout.css"), join(dist, "checkout.css"));
 cpSync(join(appRoot, "src", "components", "plan-card.css"), join(dist, "plan-card.css"));
 const fonts = join(repoRoot, "node_modules", "@fontsource", "inter", "files");
