@@ -2,7 +2,7 @@
 
 Date: 2026-12-14
 Phase: P19, the acceptance run
-Status: written by Claude from the run below. **Justin has not reviewed it yet.**
+Status: written by Claude from the run below. **Justin has not reviewed it yet.** Updated later the same day with two live runs of the model step; see "Live runs after the report".
 
 ## The question
 
@@ -14,9 +14,9 @@ On the fixture, yes for *understand* and *verify*, and only partly for *decide*.
 
 - **Understand.** Every disagreement arrived as one line: the requirement, the scenario, what the contract expects, what a script observed, and a pointer to the evidence. Two different checks told two different stories about the same padding, and that difference was the useful part.
 - **Verify.** A finding closed only when a later scan of the deployed build passed. Merging the fix did not close it. The history rebuilt itself from files on a fresh clone.
-- **Decide.** The deciding steps work against a stand-in GitHub. They have not been exercised for real, because the pilot has one person and one account. One person cannot disagree with themselves, so the pilot says little about review friction.
+- **Decide.** At the time of the acceptance run, the deciding steps worked only against a stand-in GitHub. A bot account was added afterwards, and a model's draft was then published and declined on the real repo. Approving through Seam and merging after a signature are still not exercised. The pilot has one person, so it still says little about review friction between people.
 
-Seven of the eight cases pass. One passes in part and carries a written reason.
+Seven of the eight cases passed in the acceptance run and one passed in part. The live runs afterwards turned that one into a pass.
 
 ## The eight cases
 
@@ -36,7 +36,7 @@ npx seam gate seam-bundles
 | 3 | A token swapped for an equal literal is caught by the binding check only | Pass |
 | 4 | An allowed variant passes and is not reported as drift | Pass, under the reading given below |
 | 5 | A scenario that cannot run is reported as not checked | Pass |
-| 6 | The model drafts one proposal with linked evidence, and declining it works | Part. Drafting passes. Declining passes only against a stand-in GitHub |
+| 6 | The model drafts one proposal with linked evidence, and declining it works | Part in the acceptance run. Pass in the live run afterwards |
 | 7 | A fix is approved, merged, deployed and rescanned, and the finding closes only after the rescan | Pass |
 | 8 | The app is reopened and the decision and its evidence are still there | Pass |
 
@@ -122,7 +122,7 @@ Nothing failed, and the gate still blocked. The scenario's eight checks appear n
 
 ### Case 6. The model drafts one proposal with linked evidence, and declining it works
 
-**Part.** Drafting passes on a real model run. Declining passes only in a test against a stand-in GitHub.
+**Part in the acceptance run, pass afterwards.** In the acceptance run, drafting passed on a real model run and declining passed only in a test against a stand-in GitHub. The second live run, described under "Live runs after the report", then did both on the real repo. What follows is the acceptance run as it happened.
 
 Drafting, in the case 2 copy:
 
@@ -196,6 +196,55 @@ The four API answers were byte for byte the same before and after. So were the s
 
 The decision survives because it was never in the app. The exception lives in the signed contract. The evidence lives in the kept scans. The index is a cache.
 
+## Live runs after the report
+
+After this report was first written, Justin created a bot account, `seam-bot`, and two repository secrets. The `seam-draft` workflow then ran twice on the real repo. Each run planted the page-level padding fault on `main` with an approved override of the failing checks, and reverted it afterwards.
+
+### First run: the model said "fix the code"
+
+| Step | Evidence |
+| --- | --- |
+| Fault merged over failing `seam/scan` and `check` | [pull request 22](https://github.com/justiny/seam/pull/22) |
+| Deployed scan reopens two verified findings | `20261214T190130737Z-hosted-9cdffcd` |
+| Model job prints its environment: the Claude token, `HOME`, `LANG`, `LOGNAME`, `PATH`, `USER` | [workflow run](https://github.com/justiny/seam/actions/runs/49367457173) |
+| Model answers `fix-code`, so no pull request opens | same run |
+| Fault reverted, findings verified again | [pull request 23](https://github.com/justiny/seam/pull/23), `20261214T190747120Z-hosted-b3f9c13` |
+
+The model's reasoning was sound and showed three things about its input.
+
+- It never saw the reason for the change. The deployed build is a merge commit, and its message is only the pull request's title.
+- The title said "Live check" and the branch was named for one. The model read those and concluded this was a test.
+- It was given no token values, so it could not name a token equal to 20px.
+
+The first and third were defects. [Pull request 24](https://github.com/justiny/seam/pull/24) fixed them.
+
+### Second run: drafted, published, declined
+
+The fault's commit and title were worded as a real design change this time. No design review took place, and the pull request's description and the revert both say so.
+
+| Step | Evidence |
+| --- | --- |
+| Fault merged | [pull request 25](https://github.com/justiny/seam/pull/25) |
+| Deployed scan opens two findings | `20261214T192148522Z-hosted-272026a` |
+| Model answers `change-contract`: the requirement's token from `space.6` to `space.5` | [workflow run](https://github.com/justiny/seam/actions/runs/49371872779) |
+| Publishing refused: the bot's fine-grained token cannot write to a repo owned by another personal account | same run, first attempt |
+| With a classic token, the bot opens a pull request labelled `seam-proposal` | [pull request 26](https://github.com/justiny/seam/pull/26) |
+| `seam/signatures` fails, asking for justiny in all three groups | pull request 26's checks |
+| The finding reads `change-pending`, linked to pull request 26 | `npx seam findings` |
+| Declined: closed without merging | pull request 26 |
+| The finding reads `open`; the contract is still revision 4 | `npx seam findings` |
+| Fault reverted, findings verified after the rescan | [pull request 27](https://github.com/justiny/seam/pull/27), `20261214T193650105Z-hosted-3f4b5cb` |
+
+Two notes on that table. The decline was carried out by Claude through Justin's GitHub sign-in, on Justin's instruction. And it was a plain close, not Seam's own Decline button.
+
+This was the first time `seam/signatures` blocked anything. Until then the author had always been the owner.
+
+### What the live runs did not cover
+
+- Approving or declining through Seam's own screen.
+- A bot pull request going from blocked to merged after a signature.
+- The MCP server's publish.
+
 ## False alarms
 
 **None in the hosted scans.** Ten scans of the deployed build are kept, each with 16 observations.
@@ -238,7 +287,9 @@ What was observed:
 
 - Every pull request waits on five checks. They finished in a few minutes each time.
 - A pull request that touches `.seam/` is signed by its author if the author owns every group. On this repo that is always true, so the signatures check has never asked anyone for anything.
-- The deferred live checks are all the same gap. Signing as a second person (P10, P16), publishing as a bot (P17) and declining a model's draft (P18) each need an account the repo does not have.
+- At the time of the acceptance run, the deferred live checks were all the same gap: an account the repo did not have. The bot account has since closed that gap for P18. Signing through Seam (P16) and the MCP server's publish (P17) are still to run.
+- A bot-authored pull request is the first thing the signatures check has blocked. It asked for the owner in all three groups.
+- The bot's first token was refused. A fine-grained token cannot write to a repo owned by another personal account. A classic token with one scope worked.
 - One operational snag: a Pages deploy failed once after a merge. Re-running the failed job failed again in a different way. Starting a fresh run worked.
 
 ## Found during the run
@@ -253,11 +304,19 @@ The card says new features found during the run go here, and are not built.
 6. **The standing "needs a person" line** has no owner and no due date.
 7. **Closing a pull request is the only record of a decline.** No reason is kept, and the next draft for the same finding starts from nothing.
 
+Found in the live runs:
+
+8. **One finding, one requirement can leave the contract inconsistent.** The right change in the second run touched two requirements: the rendered padding and its binding. The draft could change only one, and the model said so. Merging it would have left the binding at `space.6`.
+9. **A draft names one finding.** The same requirement failed in two scenarios. One finding became `change-pending` and the other stayed `open`, though one merge would settle both.
+10. **A planted fault cannot merge without an override.** The checks block it, as they should. A demo that needs a fault on the live site needs another way to get one there.
+11. **The Pages deploy failed after three of the day's merges** with the same missing-artifact error. A fresh run fixed it each time. A failed deploy silently skips the deployed scan.
+12. **A model reads its surroundings.** Wording such as "live check" in a title changed its answer. A commit message is evidence the model weighs, and anyone who can write one can lean on the draft.
+
 ## What to change next
 
 In order of how much each would change the answer to the v0 question.
 
-1. **Get a second account and a bot account.** Until then the decide half of the question is untested, and four phases carry deferred live checks. This is setup, not building.
+1. **Finish the live checks the bot account makes possible.** The bot exists now and the model step is proven. Signing through Seam and a merge after a signature each need one more bot pull request.
 2. **Run the pilot on a component Seam did not grow up with.** The addendum still lists the pilot repo as open. The fixture cannot produce a false alarm it was not designed to produce.
 3. **Have a person do the hand test and attest once,** so the "needs a person" line is seen to clear.
 4. **Then refine the P20 to P23 cards** with the list above. Items 2 and 3 bear directly on P21, where an agent is asked to fix code.

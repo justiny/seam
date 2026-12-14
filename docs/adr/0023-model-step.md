@@ -85,3 +85,21 @@ The `seam-draft` workflow ran once on the real repo, for a fault planted on purp
 The prompt names both fields. The evals were run twice after the change: 12 of 12 passed, with the same kinds as before.
 
 **A limit this exposed.** A whole tokens file goes to the model. That is 19 entries here and could be thousands elsewhere.
+
+## Amended 2026-12-14, after the second live run
+
+The workflow ran again with the extended input (pull requests 25 to 27).
+
+- The model answered `change-contract` and proposed moving the requirement from `space.6` to `space.5`. With the earlier input it could do neither.
+- The bot opened pull request 26 with the `seam-proposal` label. The label was applied.
+- `seam/signatures` failed on it and asked for the owner in all three groups.
+- The finding read `change-pending`. After the pull request was closed without merging it read `open`, and the contract was unchanged.
+
+All four exit checks have now been met on the real repo. The limit "the workflow has not run" no longer holds.
+
+**The bot's token must be a classic one.** A fine-grained token owned by the bot cannot write to a repo owned by another personal account. GitHub answered 403, "Resource not accessible by personal access token", before any branch was created. A classic token with the `public_repo` scope worked.
+
+**Two limits the run exposed.**
+
+- A draft may change one requirement. Here the right change spanned two, and the draft alone would have left the contract inconsistent.
+- The model weighs the commit message as evidence. Whoever writes that message can lean on the draft. The owners' signature is the control, not the model's caution.
