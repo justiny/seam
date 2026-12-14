@@ -239,11 +239,33 @@ Two notes on that table. The decline was carried out by Claude through Justin's 
 
 This was the first time `seam/signatures` blocked anything. Until then the author had always been the owner.
 
-### What the live runs did not cover
+### Third run: published through the MCP server, signed in Seam
 
-- Approving or declining through Seam's own screen.
-- A bot pull request going from blocked to merged after a signature.
-- The MCP server's publish.
+A test proposal, adding "print layout" to the contract's out-of-scope list, was published through the MCP server with the bot's token. Its description said it was a test and would not merge. Justin ran the publish and did the signing. It was closed without merging.
+
+| Step | Evidence |
+| --- | --- |
+| The MCP server's `draft_proposal` publishes as the bot | [pull request 29](https://github.com/justiny/seam/pull/29), by `seam-bot` |
+| A second publish for the same finding returns the same pull request | both calls answered number 29 |
+| `seam/signatures` fails, asking for justiny in all three groups | pull request 29's statuses |
+| Seam's Contract screen lists it, with three groups unsigned | `/api/pulls/29` |
+| Justin presses Sign in Seam; GitHub records an approval | review by `justiny`, 20:12:09 UTC |
+| `seam/signatures` turns green 32 seconds later | "Every group is signed for contract plan-card." |
+| An empty commit is pushed: the check stays green | see below |
+| A commit that changes the proposal is pushed: the check turns red | "The approval from justiny is stale" |
+| Closed without merging; the contract is still revision 4 | pull request 29 |
+
+**The empty commit is the surprise.** Seam counts an approval only for the commit it was given on, and it reads that commit from GitHub. After an empty commit was pushed, GitHub reported the approval as being on the new commit. After a commit that changed the file, GitHub left the approval on the old one. So the rule held for a push that changed what was signed, and GitHub itself carried the approval across a push that changed nothing. This is one observation, not a documented GitHub rule.
+
+### What the live runs still did not cover
+
+Each of these needs an account the repo does not have.
+
+- **"Approvals from one group leave the check red."** Justin owns all three groups and overlap is allowed, so one approval covers all three. It needs a second owner.
+- **"An approval from a bot account changes nothing."** The bot cannot approve its own pull request, and a pull request Justin opens is signed already. It needs a third author.
+- **Seam's bot rule itself.** Seam treats an account as a bot when GitHub's type is not `User`. `seam-bot` is a machine account, and GitHub's type for it is `User`. It counts for no group because it owns none, which is a different rule. The bot rule has only been tested against a stand-in.
+- **"A login outside the owners is refused in the UI."** That needs the app run with a non-owner's sign-in.
+- **A bot pull request merged after a signature.** The test proposal was signed and then closed, so nothing merged.
 
 ## False alarms
 
@@ -311,12 +333,15 @@ Found in the live runs:
 10. **A planted fault cannot merge without an override.** The checks block it, as they should. A demo that needs a fault on the live site needs another way to get one there.
 11. **The Pages deploy failed after three of the day's merges** with the same missing-artifact error. A fresh run fixed it each time. A failed deploy silently skips the deployed scan.
 12. **A model reads its surroundings.** Wording such as "live check" in a title changed its answer. A commit message is evidence the model weighs, and anyone who can write one can lean on the draft.
+13. **A contract change can never pass the general `check`.** Two tests assert the contract is at revision 4. Any proposal raises the revision and breaks them. It does not block merging, because `check` is not a required check, but no contract proposal is ever fully green.
+14. **An approval can follow a push that changes nothing.** See the third live run. Whether that also holds for a push that changes other files, such as merging `main` into the branch, was not tested and matters.
+15. **"Bot" means two things.** The machine account is a `User` to GitHub, so Seam's bot rule (S5) never fires for it. P22 lets "the bot" merge under a rule and needs to say which meaning it uses.
 
 ## What to change next
 
 In order of how much each would change the answer to the v0 question.
 
-1. **Finish the live checks the bot account makes possible.** The bot exists now and the model step is proven. Signing through Seam and a merge after a signature each need one more bot pull request.
+1. **Decide what the remaining live checks are worth.** The bot account made publishing, signing in Seam, declining and the stale-approval rule provable, and all four passed. What is left needs a second owner or a third author.
 2. **Run the pilot on a component Seam did not grow up with.** The addendum still lists the pilot repo as open. The fixture cannot produce a false alarm it was not designed to produce.
 3. **Have a person do the hand test and attest once,** so the "needs a person" line is seen to clear.
 4. **Then refine the P20 to P23 cards** with the list above. Items 2 and 3 bear directly on P21, where an agent is asked to fix code.

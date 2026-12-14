@@ -50,3 +50,16 @@ Seam does not ask for that policy. The relay already carried review events, so i
 
 - A pull request that deletes or breaks the relay gets no status. A required status that is missing blocks the merge, so this fails closed.
 - A push to a pull request leaves its new head with no status until the relay and the evaluation finish, about a minute.
+
+## Amendment 2026-12-14: live checks with a machine account
+
+A machine account, `seam-bot`, was added as a collaborator. Pull request 29, opened by it, gave the check its first author who is not an owner.
+
+| Live exit check | Result |
+| --- | --- |
+| Approvals from all groups turn it green | Passed. One approval from justiny covered all three groups, 32 seconds after it was given |
+| Approvals from one group leave it red | Not shown. It needs a second owner, since overlap is allowed and one person owns every group |
+| A push after approval turns it red again | Passed for a push that changed the signed file. An empty commit left it green, because GitHub reported the approval on the new commit |
+| An approval from a bot account changes nothing | Not shown. It needs a third author |
+
+Decision 12 stands, and has a consequence worth stating. A machine account is a `User` to GitHub, so rule S5 does not apply to it. It counts for no group only because it owns none.

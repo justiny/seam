@@ -19,7 +19,7 @@ Three draft exit checks cannot run as written. They are marked.
 - A second person is not needed. A bot-authored pull request counts for no owner group, so the owner signs it by reviewing it. That exercises the real signing path with one human.
 - The setup is its own short phase. Its exit check: the deferred live checks from P10, P16, P17 and P18 pass.
 - Creating the account, the token and the repository secrets is Justin's to do.
-- Status on 2026-12-14: the account `seam-bot` and both secrets exist, and P18's live checks pass (ADR 0023, second amendment). The live checks for P10, P16 and P17 are still to run.
+- Status on 2026-12-14: the account `seam-bot` and both secrets exist, and P18's live checks pass (ADR 0023, second amendment). The live checks for P16 and P17 then passed, and two of P10's three (ADRs 0015, 0021, 0022). What remains needs a second owner or a third author.
 
 ## P20 · Intent to contract
 

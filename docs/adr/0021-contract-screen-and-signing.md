@@ -41,3 +41,11 @@ Every action here reaches outside this machine. Publishing opens a real pull req
 ## Out of scope
 
 Slack or Figma signing, and delegation, as the card says.
+
+## Amendment 2026-12-14: the live check
+
+Justin signed pull request 29, opened by the machine account `seam-bot`, from the Contract screen.
+
+- Signing in the UI turned `seam/signatures` green once every group had signed: passed.
+- The whole review needed no visit to GitHub: passed. The app was opened, Sign was pressed, and the status changed.
+- A login outside the owners is refused in the UI: still covered by tests only.
