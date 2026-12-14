@@ -1,7 +1,7 @@
 # ADR 0015: The signatures check
 
 Date: 2026-12-13
-Status: Accepted (deferring the two-person live checks was Justin's call)
+Status: Accepted, amended the same day (deferring the two-person live checks was Justin's call)
 Phase: P10
 
 ## Context
@@ -20,10 +20,10 @@ Read on the day from "Events that trigger workflows" and the REST pages for comm
 
 ## Decisions
 
-1. **Two triggers, one workflow, both from the default branch.** `seam-signatures.yml` runs on `pull_request_target` and on `workflow_run`. It checks out the default branch and nothing else.
-2. **Reviews are relayed.** `seam-review.yml` runs on `pull_request_review`, has no permissions and does nothing. Its completion triggers `seam-signatures.yml` through `workflow_run`. A review event cannot be trusted to run the policy itself, because its workflow file comes from the pull request.
+1. **One trigger, from the default branch.** `seam-signatures.yml` runs on `workflow_run` only. It checks out the default branch and nothing else. See the amendment below for why `pull_request_target` is not used.
+2. **Pull request and review events are relayed.** `seam-review.yml` runs on `pull_request` and `pull_request_review`, has no permissions and does nothing. Its completion triggers `seam-signatures.yml`. Those events cannot be trusted to run the policy themselves, because their workflow file comes from the pull request.
 3. **`seam/signatures` is a commit status** set on the pull request's head commit, not a job name. A `workflow_run` job is attached to the default branch, so its job check would never appear on the pull request.
-4. **A relayed review does not say which pull request it was for,** so every open pull request is evaluated again. A pull request event evaluates only its own.
+4. **A relayed event does not say which pull request it was for,** so every open pull request is evaluated again each time.
 5. **"Base branch" means the default branch.** Protection is on `main`, and that is where owners are read from. A pull request stacked on another branch is judged by `main`'s owners.
 6. **`evaluate` lives in core** with the signature the card gives. `baseContracts` carries each contract's path, so a changed file can be matched to the contract that owns it.
 7. **Which owners sign which file (S1, S6).** A contract that exists on the base is signed by its own base owners. An attestation is signed by its contract's owners. Everything else under `.seam/` is signed by `.seam/owners.json` on the base: a new contract, the scenario list, the dismissed list and the owners file itself. With no owners file on the base, such a change cannot be signed.
@@ -41,3 +41,12 @@ Read on the day from "Events that trigger workflows" and the REST pages for comm
 - **With `allowOverlap` true and one owner, every pull request Justin opens is signed at once.** The check proves the machinery, not the teamwork.
 - **The live exit checks that need a second person and a bot account are deferred.** They are covered by the unit table until a second account exists.
 - **Branch protection is applied after this pull request merges,** because the workflow must be on `main` before its status can be required.
+
+## Amendment: `pull_request_target` is blocked
+
+The first version also ran on `pull_request_target`. Its first real run ended as a startup failure with no jobs. GitHub's changelog of 2 November 2026, "pull_request_target blocked by default December 2", says the event is blocked by default in public repositories unless an Actions event policy allows it, and that a blocked attempt is a failed run with an error annotation.
+
+Seam does not ask for that policy. The relay already carried review events, so it now carries pull request events as well, and `seam-signatures.yml` has one trigger.
+
+- A pull request that deletes or breaks the relay gets no status. A required status that is missing blocks the merge, so this fails closed.
+- A push to a pull request leaves its new head with no status until the relay and the evaluation finish, about a minute.
