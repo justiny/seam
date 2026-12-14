@@ -6,5 +6,10 @@
   "description": "Seam's own screens, as custom elements.",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "devDependencies": {
+    "@seam/server": "0.1.0",
+    "axe-core": "^4.14.1",
+    "playwright": "^1.66.0"
   }
 }
