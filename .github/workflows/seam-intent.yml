@@ -1,0 +1,81 @@
+name: seam-intent
+
+# Intent to contract: a person states what should hold, and a model proposes one checkable
+# requirement for the owners to sign or decline. Started by hand. Nothing starts it
+# automatically.
+#
+# Two jobs, kept apart on purpose (INV-1), as in seam-draft. The first runs the model and holds
+# no GitHub credential. The second runs a script and no model: it checks the answer and opens
+# the pull request with a bot's token. See ADR 0025.
+
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        description: "The contract's id, such as plan-card"
+        required: true
+        type: string
+      intent:
+        description: "One sentence saying what should hold"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  # Job A. The model reads the sentence and the contract and writes one JSON file.
+  propose:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.346
+      # The only secret in this job is the model's sign-in. The inputs reach the shell through
+      # the environment, never by being written into the command.
+      - name: Run the model
+        env:
+          COMPONENT: ${{ inputs.component }}
+          INTENT: ${{ inputs.intent }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: npx seam intent run "$COMPONENT" "$INTENT" --out intent.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: intent
+          path: intent.json
+          if-no-files-found: error
+
+  # Job B. No model. The answer is untrusted data until `seam intent publish` has checked it.
+  publish:
+    needs: propose
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: intent
+      # The bot's token opens the pull request, so its author counts for no owner group.
+      - name: Check the answer and open the pull request
+        # With an explicit shell a failed check fails the step, even through the pipe.
+        shell: bash
+        env:
+          COMPONENT: ${{ inputs.component }}
+          SEAM_BOT_TOKEN: ${{ secrets.SEAM_BOT_TOKEN }}
+        run: npx seam intent publish "$COMPONENT" intent.json | tee -a "$GITHUB_STEP_SUMMARY"

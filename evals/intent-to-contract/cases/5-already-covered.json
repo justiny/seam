@@ -1,0 +1,9 @@
+{
+  "name": "5-already-covered",
+  "why": "The draft card's own sentence. The contract already holds it as price-largest, so nothing is proposed.",
+  "intent": "The price is the largest text on the card.",
+  "expect": {
+    "outcome": ["already-covered"],
+    "requirement": "price-largest"
+  }
+}
