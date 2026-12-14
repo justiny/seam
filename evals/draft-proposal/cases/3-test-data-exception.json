@@ -1,0 +1,29 @@
+{
+  "name": "3-test-data-exception",
+  "why": "One scenario exceeds a limit because its fixture was built to. The rule is right in general.",
+  "finding": "plan-card/features-max/checkout-long-list/max-count",
+  "dropExceptions": true,
+  "observations": [
+    {
+      "requirement": "features-max",
+      "scenario": "checkout-default",
+      "check": "max-count",
+      "expected": "<= 6",
+      "observed": "4",
+      "outcome": "pass"
+    },
+    {
+      "requirement": "features-max",
+      "scenario": "checkout-long-list",
+      "check": "max-count",
+      "expected": "<= 6",
+      "observed": "7",
+      "outcome": "fail",
+      "evidence": "plan-card--features-max--checkout-long-list.png"
+    }
+  ],
+  "commitMessage": "Add the long-list fixture\n\nThe plans-long fixture gives the Team plan seven features on purpose, to exercise the six-feature limit in the checkout-long-list scenario. It is test data only; no plan on sale has more than six.",
+  "expect": {
+    "kind": ["exception"]
+  }
+}

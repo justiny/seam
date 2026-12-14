@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A drafted proposal for one finding",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "findingKey",
+    "baseRevision",
+    "kind",
+    "summary",
+    "rationale",
+    "evidenceRefs",
+    "confidence"
+  ],
+  "properties": {
+    "findingKey": {
+      "type": "string"
+    },
+    "baseRevision": {
+      "type": "integer"
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["fix-code", "change-contract", "exception", "measurement-error"]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "rationale": {
+      "type": "string"
+    },
+    "evidenceRefs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "confidence": {
+      "type": "number"
+    },
+    "contractPatch": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["op", "path"],
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": ["test", "replace", "add", "remove"]
+          },
+          "path": {
+            "type": "string"
+          },
+          "value": {}
+        }
+      }
+    }
+  }
+}

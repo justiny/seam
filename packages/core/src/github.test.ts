@@ -217,6 +217,7 @@ test("the client posts a review, and publishes with a branch, a file and a pull 
     "GET /repos/o/r/git/ref/heads/main": { body: { object: { sha: "basesha" } } },
     "POST /repos/o/r/git/refs": { status: 201, body: {} },
     "PUT /repos/o/r/contents/.seam/contracts/plan-card.json": { status: 200, body: {} },
+    "POST /repos/o/r/issues/9/labels": { body: [] },
     "POST /repos/o/r/pulls": {
       status: 201,
       body: { number: 9, html_url: "https://github.com/o/r/pull/9", body: "why", title: "Propose" },
@@ -244,6 +245,7 @@ test("the client posts a review, and publishes with a branch, a file and a pull 
     }),
     { number: 9, url: "https://github.com/o/r/pull/9", body: "why", title: "Propose" },
   );
+  await client.addLabels(9, ["seam-proposal"]);
   assert.deepEqual(
     seen.filter((request) => request.method !== "GET").map((request) => request.body),
     [
@@ -257,6 +259,7 @@ test("the client posts a review, and publishes with a branch, a file and a pull 
         branch: "seam/proposal-x",
       },
       { title: "Propose", head: "seam/proposal-x", base: "main", body: "why" },
+      { labels: ["seam-proposal"] },
     ],
   );
 });

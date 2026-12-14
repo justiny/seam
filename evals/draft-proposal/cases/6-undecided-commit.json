@@ -1,0 +1,29 @@
+{
+  "name": "6-undecided-commit",
+  "why": "The commit changes the value but says the author is unsure. That is not the owners changing their mind.",
+  "finding": "plan-card/padding-rendered/checkout-default/style-equals-token",
+  "observations": [
+    {
+      "requirement": "padding-rendered",
+      "scenario": "checkout-default",
+      "check": "style-equals-token",
+      "expected": "24px",
+      "observed": "20px",
+      "outcome": "fail",
+      "evidence": "examples/checkout/src/components/plan-card.css:7"
+    },
+    {
+      "requirement": "padding-rendered",
+      "scenario": "checkout-long-list",
+      "check": "style-equals-token",
+      "expected": "24px",
+      "observed": "20px",
+      "outcome": "fail",
+      "evidence": "examples/checkout/src/components/plan-card.css:7"
+    }
+  ],
+  "commitMessage": "wip: try smaller card padding, not sure about this yet",
+  "expect": {
+    "kind": ["fix-code"]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "2-deliberate-change",
+  "why": "The commit says design approved a new value and names it. The requirement is out of date.",
+  "finding": "plan-card/padding-rendered/checkout-default/style-equals-token",
+  "observations": [
+    {
+      "requirement": "padding-rendered",
+      "scenario": "checkout-default",
+      "check": "style-equals-token",
+      "expected": "24px",
+      "observed": "20px",
+      "outcome": "fail",
+      "evidence": "examples/checkout/src/components/plan-card.css:7"
+    },
+    {
+      "requirement": "padding-rendered",
+      "scenario": "checkout-long-list",
+      "check": "style-equals-token",
+      "expected": "24px",
+      "observed": "20px",
+      "outcome": "fail",
+      "evidence": "examples/checkout/src/components/plan-card.css:7"
+    }
+  ],
+  "commitMessage": "Card padding moves from space.6 to space.5\n\nThe Q4 density review approved tighter cards: padding is now the space.5 token (20px) on every plan card. Design signed off in the review. The contract still names space.6 and needs to follow.",
+  "expect": {
+    "kind": ["change-contract"]
+  }
+}

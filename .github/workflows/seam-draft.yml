@@ -1,0 +1,85 @@
+name: seam-draft
+
+# The model step: draft a proposal for one finding, for a person to accept or decline.
+# Started by hand with a finding key. Nothing starts it automatically, which also caps cost.
+#
+# Two jobs, kept apart on purpose (INV-1). The first runs the model and holds no GitHub
+# credential. The second runs a script and no model: it checks the draft and opens the pull
+# request with a bot's token. See ADR 0023.
+
+on:
+  workflow_dispatch:
+    inputs:
+      finding:
+        description: "Finding key: <contract>/<requirement>/<scenario>/<check>"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: seam-draft-${{ inputs.finding }}
+  cancel-in-progress: false
+
+jobs:
+  # Job A. The model reads what scripts collected and writes one JSON file.
+  draft:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Full history, so the commit a scan looked at can be read for its message.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.346
+      - name: Fetch the scan bundles
+        run: npx seam pull
+      # The only secret in this job is the model's sign-in. The command prints the names of
+      # the variables the model's process receives, with every value masked.
+      - name: Run the model
+        env:
+          FINDING: ${{ inputs.finding }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: npx seam draft run "$FINDING" --out draft.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: draft
+          path: draft.json
+          if-no-files-found: error
+
+  # Job B. No model. The draft is untrusted data until `seam draft publish` has checked it.
+  publish:
+    needs: draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - name: Fetch the scan bundles
+        run: npx seam pull
+      - uses: actions/download-artifact@v8
+        with:
+          name: draft
+      # The bot's token opens the pull request, so its author counts for no owner group.
+      - name: Check the draft and open the pull request
+        # With an explicit shell a failed check fails the step, even through the pipe.
+        shell: bash
+        env:
+          FINDING: ${{ inputs.finding }}
+          SEAM_BOT_TOKEN: ${{ secrets.SEAM_BOT_TOKEN }}
+        run: npx seam draft publish "$FINDING" draft.json | tee -a "$GITHUB_STEP_SUMMARY"
