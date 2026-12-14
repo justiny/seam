@@ -95,6 +95,36 @@ function unmatched(eligible: Record<OwnerGroup, string[]>): OwnerGroup[] {
   return best;
 }
 
+/** Whose signatures a change needs, and why some of it may be unsignable. */
+interface Required {
+  /** Owners by where they come from, such as "contract plan-card". */
+  sources: Map<string, Record<OwnerGroup, string[]>>;
+  /** Changed signed files that no owners on the base branch cover. */
+  ownerless: string[];
+}
+
+/**
+ * Which owners must sign. A file a base contract owns takes that contract's owners, so a
+ * change to the owners themselves is approved by the owners it replaces (S1, S6).
+ */
+function requiredOwners(
+  input: Pick<SignaturesInput, "baseContracts" | "baseOwners" | "changedFiles">,
+): Required {
+  const sources = new Map<string, Record<OwnerGroup, string[]>>();
+  const ownerless: string[] = [];
+  for (const path of input.changedFiles.map(posix).filter((file) => file.startsWith(SIGNED))) {
+    const attested = /^\.seam\/attestations\/([^/]+)\//.exec(path)?.[1];
+    const base = input.baseContracts.find(
+      (entry) => posix(entry.path) === path || entry.contract.id === attested,
+    );
+    if (base !== undefined) sources.set(`contract ${base.contract.id}`, base.contract.owners);
+    else if (input.baseOwners !== undefined)
+      sources.set(".seam/owners.json", input.baseOwners.owners);
+    else ownerless.push(path);
+  }
+  return { sources, ownerless };
+}
+
 /** Decides whether a pull request's changes to signed files have every signature they need. */
 export function evaluate(input: SignaturesInput): SignaturesResult {
   const changed = input.changedFiles.map(posix).filter((path) => path.startsWith(SIGNED));
@@ -102,26 +132,13 @@ export function evaluate(input: SignaturesInput): SignaturesResult {
     return { satisfied: true, missingGroups: [], reasons: ["Nothing under .seam/ changed."] };
   }
 
-  // Which owners must sign. A file a base contract owns takes that contract's owners, so a
-  // change to the owners themselves is approved by the owners it replaces (S1, S6).
-  const required = new Map<string, Record<OwnerGroup, string[]>>();
+  const { sources: required, ownerless: unowned } = requiredOwners(input);
   const reasons: string[] = [];
-  let ownerless = false;
-  for (const path of changed) {
-    const attested = /^\.seam\/attestations\/([^/]+)\//.exec(path)?.[1];
-    const base = input.baseContracts.find(
-      (entry) => posix(entry.path) === path || entry.contract.id === attested,
+  const ownerless = unowned.length > 0;
+  if (unowned[0] !== undefined) {
+    reasons.push(
+      `${unowned[0]} belongs to no contract on the base branch, and the base branch has no .seam/owners.json to name its owners.`,
     );
-    if (base !== undefined) {
-      required.set(`contract ${base.contract.id}`, base.contract.owners);
-    } else if (input.baseOwners !== undefined) {
-      required.set(".seam/owners.json", input.baseOwners.owners);
-    } else if (!ownerless) {
-      ownerless = true;
-      reasons.push(
-        `${path} belongs to no contract on the base branch, and the base branch has no .seam/owners.json to name its owners.`,
-      );
-    }
   }
 
   const allowOverlap = input.baseOwners?.allowOverlap ?? false;
@@ -151,4 +168,86 @@ export function evaluate(input: SignaturesInput): SignaturesResult {
 
   const missingGroups = OWNER_GROUPS.filter((group) => missing.has(group));
   return { satisfied: missingGroups.length === 0, missingGroups, reasons };
+}
+
+/** One owner group's standing on a pull request, for a person to read. */
+export interface GroupStatus {
+  group: OwnerGroup;
+  /** Everyone who may sign for this group on this change. */
+  owners: string[];
+  /** Owners of this group whose signature counts right now. */
+  signedBy: string[];
+  /** Whether the policy still waits on this group. It is `evaluate`'s answer, not a second one. */
+  missing: boolean;
+}
+
+/** Each group's owners and current signers. Whether a group is missing comes from `evaluate`. */
+export function groupStatus(input: SignaturesInput): GroupStatus[] {
+  const { sources } = requiredOwners(input);
+  const counted = signers(input, []);
+  const { missingGroups } = evaluate(input);
+  return OWNER_GROUPS.map((group) => {
+    const owners: string[] = [];
+    for (const source of sources.values()) {
+      for (const login of source[group]) {
+        if (!owners.some((known) => same(known, login))) owners.push(login);
+      }
+    }
+    return {
+      group,
+      owners,
+      signedBy: counted.filter((login) => owners.some((owner) => same(owner, login))),
+      missing: missingGroups.includes(group),
+    };
+  });
+}
+
+export type SigningRight =
+  { allowed: true; groups: OwnerGroup[] } | { allowed: false; reason: string };
+
+/**
+ * Whether a person may sign this change, and for which groups. The owners come from the
+ * base branch, as they do for `evaluate` (INV-9).
+ */
+export function signingRight(
+  input: Pick<SignaturesInput, "baseContracts" | "baseOwners" | "changedFiles" | "author">,
+  person: Person,
+): SigningRight {
+  const { sources, ownerless } = requiredOwners(input);
+  if (sources.size === 0 && ownerless.length === 0) {
+    return { allowed: false, reason: "This pull request changes nothing under .seam/." };
+  }
+  if (person.bot) {
+    return {
+      allowed: false,
+      reason: `${person.login} is a bot account, and a bot signs for no group.`,
+    };
+  }
+  if (same(person.login, input.author.login)) {
+    return {
+      allowed: false,
+      reason: `${person.login} opened this pull request. GitHub does not let an author approve their own. An author who is an owner already counts as signed.`,
+    };
+  }
+  const groups = OWNER_GROUPS.filter((group) =>
+    [...sources.values()].some((owners) =>
+      owners[group].some((owner) => same(owner, person.login)),
+    ),
+  );
+  if (groups.length === 0) {
+    const named = [...sources]
+      .map(
+        ([source, owners]) =>
+          `${source} (${OWNER_GROUPS.map((group) => `${group}: ${owners[group].join(", ")}`).join("; ")})`,
+      )
+      .join(" and ");
+    return {
+      allowed: false,
+      reason:
+        sources.size === 0
+          ? `No owners on the base branch cover ${ownerless[0]}, so nobody can sign it.`
+          : `${person.login} is not an owner here. The owners come from ${named}.`,
+    };
+  }
+  return { allowed: true, groups };
 }

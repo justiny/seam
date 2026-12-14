@@ -32,6 +32,7 @@ export {
   type Requirement,
   validateContract,
 } from "./contract.ts";
+export { type ContractDiff, diffContracts, type RequirementDiff } from "./contract-diff.ts";
 export {
   type Dismissal,
   type DismissedResult,
@@ -47,17 +48,21 @@ export {
   findingKey,
   summariseFindings,
 } from "./findings.ts";
+export { formatSigned } from "./format.ts";
 export { coveringException, type GateResult, gateBundle, gateMarkdown } from "./gate.ts";
 export {
+  type Check,
   type CommitStatus,
   createGitHubClient,
   FakeGitHub,
   findingTrailers,
   type GitHubClientOptions,
   type GitHubPort,
+  type NewReview,
   type PullRequest,
   type PullRequestDetail,
   parseGitHubRemote,
+  unreachableGitHub,
 } from "./github.ts";
 export { type ContractVersion, type RequirementChange, requirementHistory } from "./history.ts";
 export {
@@ -85,12 +90,23 @@ export { applyPatch, type PatchOperation, type PatchResult, validatePatch } from
 export {
   checkProposal,
   listProposals,
+  loadProposal,
+  markPublished,
   PROPOSALS_DIR,
   type Proposal,
   type ProposalCheck,
   type SavedProposal,
   saveProposal,
 } from "./proposal.ts";
+export {
+  type ContractFileReview,
+  decline,
+  type PullReview,
+  publishProposal,
+  ReviewError,
+  readReview,
+  sign,
+} from "./review.ts";
 export {
   loadScenarios,
   type Scenario,
@@ -100,10 +116,14 @@ export {
 } from "./scenarios.ts";
 export {
   evaluate,
+  type GroupStatus,
+  groupStatus,
   type Person,
   type Review,
   type SignaturesInput,
   type SignaturesResult,
+  type SigningRight,
+  signingRight,
 } from "./signatures.ts";
 export {
   type FindingsResult,
@@ -120,7 +140,7 @@ export {
   tokenCustomProperty,
   tokenNames,
 } from "./tokens.ts";
-export type { ValidationError } from "./validation.ts";
+export { isRecord, type ValidationError } from "./validation.ts";
 export {
   CONTRACTS_DIR,
   contractPaths,

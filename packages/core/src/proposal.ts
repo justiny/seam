@@ -25,6 +25,8 @@ export interface SavedProposal extends Proposal {
   id: string;
   /** ISO time it was saved. */
   created: string;
+  /** The pull request it became, once published. */
+  pullRequest?: { number: number; url: string };
 }
 
 export type ProposalCheck =
@@ -125,36 +127,63 @@ export function saveProposal(root: string, proposal: Proposal, now = new Date())
   return saved;
 }
 
+/** One saved proposal by id, or undefined when there is none that can be read. */
+export function loadProposal(root: string, id: string): SavedProposal | undefined {
+  // An id is a plain file name. Anything else could name a file outside the folder.
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) || id.includes("..")) return undefined;
+  const file = join(resolve(root, PROPOSALS_DIR), `${id}.json`);
+  if (!existsSync(file)) return undefined;
+  try {
+    const value: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const patch = isRecord(value) ? validatePatch(value.patch) : undefined;
+    if (
+      !isRecord(value) ||
+      patch?.ok !== true ||
+      typeof value.contract !== "string" ||
+      typeof value.baseRevision !== "number" ||
+      typeof value.reason !== "string" ||
+      typeof value.created !== "string"
+    ) {
+      return undefined;
+    }
+    const pull = value.pullRequest;
+    return {
+      id,
+      created: value.created,
+      contract: value.contract,
+      baseRevision: value.baseRevision,
+      reason: value.reason,
+      patch: patch.patch,
+      ...(isRecord(pull) && typeof pull.number === "number" && typeof pull.url === "string"
+        ? { pullRequest: { number: pull.number, url: pull.url } }
+        : {}),
+    };
+  } catch {
+    // A file that is not a proposal is left alone.
+    return undefined;
+  }
+}
+
 /** Every saved proposal that can be read, newest first. */
 export function listProposals(root: string): SavedProposal[] {
   const dir = resolve(root, PROPOSALS_DIR);
   if (!existsSync(dir)) return [];
-  const proposals: SavedProposal[] = [];
-  for (const name of readdirSync(dir)) {
-    if (!name.endsWith(".json")) continue;
-    try {
-      const value: unknown = JSON.parse(readFileSync(join(dir, name), "utf8"));
-      const patch = isRecord(value) ? validatePatch(value.patch) : undefined;
-      if (
-        isRecord(value) &&
-        patch?.ok === true &&
-        typeof value.contract === "string" &&
-        typeof value.baseRevision === "number" &&
-        typeof value.reason === "string" &&
-        typeof value.created === "string"
-      ) {
-        proposals.push({
-          id: name.slice(0, -".json".length),
-          created: value.created,
-          contract: value.contract,
-          baseRevision: value.baseRevision,
-          reason: value.reason,
-          patch: patch.patch,
-        });
-      }
-    } catch {
-      // A file that is not a proposal is left alone and not listed.
-    }
-  }
-  return proposals.sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0));
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".json"))
+    .flatMap((name) => loadProposal(root, name.slice(0, -".json".length)) ?? [])
+    .sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0));
+}
+
+/** Records the pull request a saved proposal became. */
+export function markPublished(
+  root: string,
+  proposal: SavedProposal,
+  pullRequest: { number: number; url: string },
+): SavedProposal {
+  const published: SavedProposal = { ...proposal, pullRequest };
+  writeFileSync(
+    join(resolve(root, PROPOSALS_DIR), `${proposal.id}.json`),
+    `${JSON.stringify(published, null, 2)}\n`,
+  );
+  return published;
 }

@@ -1,6 +1,7 @@
 // The local API: one HTTP server over the loader and the index, for the UI and the MCP
-// server. It binds to 127.0.0.1 and refuses requests from other hosts. Everything is a read
-// but one thing: a proposal can be saved, to a folder outside `.seam/`.
+// server. It binds to 127.0.0.1 and refuses requests from other hosts. Almost everything is
+// a read. The writes are: saving a proposal to a folder outside `.seam/`, and three things
+// done on GitHub as the person the token belongs to: sign, decline and publish.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -14,8 +15,10 @@ import {
   checkProposal,
   contractPaths,
   DB_FILE,
+  decline,
   type GitHubPort,
   type GitHubStatus,
+  isRecord,
   latestBundlePath,
   listProposals,
   loadBundle,
@@ -25,9 +28,12 @@ import {
   type Observation,
   type PullRequest,
   type PullRequestDetail,
+  publishProposal,
   type RequirementChange,
+  ReviewError,
   readFindings,
   readIndex,
+  readReview,
   readScans,
   requirementHistory,
   resolveToken,
@@ -36,6 +42,7 @@ import {
   type Scenario,
   saveProposal,
   scenarioUrl,
+  sign,
 } from "@seam/core";
 
 export const HOST = "127.0.0.1";
@@ -450,6 +457,48 @@ export function createHandler(
       return lenses(contract);
     }
     if (path === "/api/proposals") return listProposals(root);
+    if (path === "/api/pulls") {
+      // Open pull requests that change a signed file: the ones waiting for signatures.
+      if (github === undefined) {
+        return { github: { status: "unavailable", reason: "no GitHub origin remote" }, pulls: [] };
+      }
+      try {
+        const pulls: {
+          number: number;
+          title: string;
+          url: string;
+          author: string;
+          signedFiles: string[];
+        }[] = [];
+        for (const pull of await github.openPullRequests()) {
+          const detail = await github.pullRequest(pull.number);
+          const signedFiles = [...new Set(detail.changedFiles)].filter((file) =>
+            file.startsWith(".seam/"),
+          );
+          if (signedFiles.length === 0) continue;
+          pulls.push({
+            number: pull.number,
+            title: pull.title ?? detail.title ?? `Pull request #${pull.number}`,
+            url: pull.url,
+            author: detail.author.login,
+            signedFiles,
+          });
+        }
+        return { github: { status: "ok" }, pulls };
+      } catch (error) {
+        return {
+          github: {
+            status: "unavailable",
+            reason: error instanceof Error ? error.message : "unknown error",
+          },
+          pulls: [],
+        };
+      }
+    }
+    if (/^\/api\/pulls\/[1-9]\d*$/.test(path)) {
+      if (github === undefined) throw new NotFound("this repo has no GitHub origin remote");
+      return readReview(github, Number(path.slice("/api/pulls/".length)));
+    }
     throw new NotFound(`no endpoint ${path}`);
   }
 
@@ -511,13 +560,31 @@ export function createHandler(
       return refuse(400, "server/bad-request", "the request path is not valid");
     }
 
-    // The one write: saving a proposal. It is checked like any other, and lands in a folder
-    // outside `.seam/`, so nothing signed changes (INV-2).
-    if (request.method === "POST" && path === "/api/proposals") {
-      // A form on another site cannot send JSON without asking first, and the Origin check
-      // above has already refused any that asked.
+    // Writes. Saving a proposal lands in a folder outside `.seam/`, so nothing signed changes
+    // (INV-2). Signing, declining and publishing go to GitHub as the person the token belongs
+    // to. Nothing else is written, here or there.
+    const write =
+      request.method !== "POST"
+        ? undefined
+        : path === "/api/proposals"
+          ? { kind: "save" as const }
+          : (/^\/api\/proposals\/([^/]+)\/publish$/.exec(path)?.[1] ?? "") !== ""
+            ? { kind: "publish" as const, id: decodeURIComponent(path.split("/")[3] ?? "") }
+            : /^\/api\/pulls\/[1-9]\d*\/(sign|decline)$/.test(path)
+              ? {
+                  kind: path.endsWith("/sign") ? ("sign" as const) : ("decline" as const),
+                  number: Number(path.split("/")[3]),
+                }
+              : undefined;
+    if (write !== undefined) {
+      // A write must come from this server's own page. A browser always names the page that
+      // sends a POST, so a missing Origin is refused too, not only a foreign one.
+      if (origin === undefined) {
+        return refuse(403, "server/no-origin", "a write must come from the Seam UI");
+      }
+      // A form on another site cannot send JSON without asking first.
       if (!(request.headers["content-type"] ?? "").startsWith("application/json")) {
-        return refuse(415, "server/not-json", "a proposal is sent as application/json");
+        return refuse(415, "server/not-json", "a write is sent as application/json");
       }
       const chunks: Buffer[] = [];
       let size = 0;
@@ -525,7 +592,7 @@ export function createHandler(
         const bytes: Buffer = Buffer.from(chunk);
         size += bytes.length;
         if (size > MAX_BODY_BYTES) {
-          return refuse(413, "server/too-large", "a proposal is at most 64 KiB");
+          return refuse(413, "server/too-large", "a request body is at most 64 KiB");
         }
         chunks.push(bytes);
       }
@@ -535,19 +602,47 @@ export function createHandler(
       } catch {
         return refuse(400, "server/bad-json", "the request body is not JSON");
       }
-      const checked = checkProposal(root, value);
-      if (!checked.ok) {
-        const stale = checked.errors.some((e) => e.code === "proposal/stale-base");
-        return json(stale ? 409 : 422, {
-          ...envelope(root),
-          error: {
-            code: "proposal/refused",
-            message: checked.errors[0]?.message ?? "the proposal was refused",
-            errors: checked.errors,
-          },
-        });
+
+      if (write.kind === "save") {
+        const checked = checkProposal(root, value);
+        if (!checked.ok) {
+          const stale = checked.errors.some((e) => e.code === "proposal/stale-base");
+          return json(stale ? 409 : 422, {
+            ...envelope(root),
+            error: {
+              code: "proposal/refused",
+              message: checked.errors[0]?.message ?? "the proposal was refused",
+              errors: checked.errors,
+            },
+          });
+        }
+        return json(201, { ...envelope(root), data: saveProposal(root, checked.proposal) });
       }
-      return json(201, { ...envelope(root), data: saveProposal(root, checked.proposal) });
+
+      if (github === undefined) {
+        return refuse(503, "server/no-github", "this repo has no GitHub origin remote");
+      }
+      const text = (key: string) =>
+        isRecord(value) && typeof value[key] === "string" ? value[key] : "";
+      try {
+        const data =
+          write.kind === "publish"
+            ? await publishProposal(github, root, write.id)
+            : write.kind === "sign"
+              ? await sign(github, write.number, text("headSha"))
+              : await decline(github, write.number, text("headSha"), text("reason"));
+        return json(200, { ...envelope(root), data });
+      } catch (error) {
+        if (error instanceof ReviewError) {
+          return json(error.status, {
+            ...envelope(root),
+            error: { code: error.code, message: error.message, errors: error.errors },
+          });
+        }
+        // GitHub refused or could not be reached. Its own words say why.
+        const message = error instanceof Error ? error.message : "unknown error";
+        return json(502, { ...envelope(root), error: { code: "server/github-failed", message } });
+      }
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
       response.setHeader("allow", "GET, HEAD");

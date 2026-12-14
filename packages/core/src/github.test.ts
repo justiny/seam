@@ -60,7 +60,14 @@ function routedFetch(routes: Record<string, unknown>) {
 
 test("the client reads a pull request's author, head, files and reviews", async () => {
   const { impl } = routedFetch({
-    "/pulls/7": { user: { login: "dev", type: "User" }, head: { sha: "abc" } },
+    "/pulls/7": {
+      user: { login: "dev", type: "User" },
+      head: { sha: "abc" },
+      base: { ref: "main" },
+      state: "open",
+      title: "Raise the limit",
+      html_url: "https://github.com/o/r/pull/7",
+    },
     "/pulls/7/files?per_page=100&page=1": [
       { filename: ".seam/contracts/card.json" },
       { filename: "new.css", previous_filename: ".seam/old.json" },
@@ -76,6 +83,10 @@ test("the client reads a pull request's author, head, files and reviews", async 
     number: 7,
     author: { login: "dev", bot: false },
     headSha: "abc",
+    title: "Raise the limit",
+    url: "https://github.com/o/r/pull/7",
+    baseRef: "main",
+    open: true,
     // A rename lists both names, so moving a file out of .seam/ still counts as a change there.
     changedFiles: [".seam/contracts/card.json", "new.css", ".seam/old.json"],
     reviews: [
@@ -124,4 +135,142 @@ test("the fake records statuses and answers pull requests from its map", async (
   await assert.rejects(fake.pullRequest(1), /no pull request #1/);
   await fake.setStatus("abc", { state: "success", context: "c", description: "d" });
   assert.equal(fake.statuses.length, 1);
+});
+
+/** A fetch that answers by method and path, and records each request. */
+function routed(routes: Record<string, { status?: number; body: unknown }>) {
+  const seen: { method: string; url: string; body: unknown }[] = [];
+  const impl: typeof fetch = async (input, init) => {
+    const method = init?.method ?? "GET";
+    const url = String(input).replace("https://api.github.com", "");
+    seen.push({
+      method,
+      url,
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+    });
+    const route = routes[`${method} ${url}`];
+    if (route === undefined)
+      return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+    return new Response(JSON.stringify(route.body), { status: route.status ?? 200 });
+  };
+  return { impl, seen };
+}
+
+test("the client reads who the token belongs to, a file, a folder and the checks on a commit", async () => {
+  const { impl } = routed({
+    "GET /user": { body: { login: "ana", type: "User" } },
+    "GET /repos/o/r/contents/.seam/contracts/plan-card.json?ref=main": {
+      body: {
+        type: "file",
+        encoding: "base64",
+        sha: "blob1",
+        content: Buffer.from('{"id":"é"}').toString("base64"),
+      },
+    },
+    "GET /repos/o/r/contents/.seam/contracts?ref=main": {
+      body: [
+        { type: "file", path: ".seam/contracts/plan-card.json" },
+        { type: "dir", path: ".seam/contracts/old" },
+      ],
+    },
+    "GET /repos/o/r/commits/abc/check-runs?per_page=100": {
+      body: {
+        check_runs: [
+          {
+            name: "seam/scan",
+            status: "completed",
+            conclusion: "failure",
+            html_url: "https://x.test/1",
+          },
+          { name: "check", status: "in_progress", conclusion: null, html_url: null },
+          { name: "relay", status: "completed", conclusion: "skipped" },
+        ],
+      },
+    },
+    "GET /repos/o/r/commits/abc/status?per_page=100": {
+      body: { statuses: [{ context: "seam/signatures", state: "success", target_url: null }] },
+    },
+  });
+  const client = createGitHubClient({ owner: "o", repo: "r", token: "t0ken", fetch: impl });
+  assert.deepEqual(await client.viewer(), { login: "ana", bot: false });
+  assert.deepEqual(await client.fileAt(".seam/contracts/plan-card.json", "main"), {
+    text: '{"id":"é"}',
+    sha: "blob1",
+  });
+  assert.equal(await client.fileAt(".seam/contracts/none.json", "main"), undefined);
+  assert.deepEqual(await client.filesAt(".seam/contracts", "main"), [
+    ".seam/contracts/plan-card.json",
+  ]);
+  assert.deepEqual(await client.filesAt(".seam/none", "main"), []);
+  assert.deepEqual(await client.checks("abc"), [
+    { name: "check", state: "pending" },
+    { name: "relay", state: "neutral" },
+    { name: "seam/scan", state: "failure", url: "https://x.test/1" },
+    { name: "seam/signatures", state: "success" },
+  ]);
+});
+
+test("the client posts a review, and publishes with a branch, a file and a pull request", async () => {
+  const { impl, seen } = routed({
+    "POST /repos/o/r/pulls/7/reviews": { body: { id: 1 } },
+    "GET /repos/o/r": { body: { default_branch: "main" } },
+    "GET /repos/o/r/git/ref/heads/main": { body: { object: { sha: "basesha" } } },
+    "POST /repos/o/r/git/refs": { status: 201, body: {} },
+    "PUT /repos/o/r/contents/.seam/contracts/plan-card.json": { status: 200, body: {} },
+    "POST /repos/o/r/pulls": {
+      status: 201,
+      body: { number: 9, html_url: "https://github.com/o/r/pull/9", body: "why", title: "Propose" },
+    },
+  });
+  const client = createGitHubClient({ owner: "o", repo: "r", token: "t0ken", fetch: impl });
+  await client.review(7, { commitId: "abc", event: "APPROVE" });
+  await client.review(7, { commitId: "abc", event: "REQUEST_CHANGES", body: "no" });
+  assert.equal(await client.defaultBranch(), "main");
+  assert.equal(await client.branchHead("main"), "basesha");
+  await client.createBranch("seam/proposal-x", "basesha");
+  await client.putFile({
+    path: ".seam/contracts/plan-card.json",
+    branch: "seam/proposal-x",
+    text: "{}\n",
+    sha: "blob1",
+    message: "Propose",
+  });
+  assert.deepEqual(
+    await client.openPullRequest({
+      title: "Propose",
+      head: "seam/proposal-x",
+      base: "main",
+      body: "why",
+    }),
+    { number: 9, url: "https://github.com/o/r/pull/9", body: "why", title: "Propose" },
+  );
+  assert.deepEqual(
+    seen.filter((request) => request.method !== "GET").map((request) => request.body),
+    [
+      { commit_id: "abc", event: "APPROVE" },
+      { commit_id: "abc", event: "REQUEST_CHANGES", body: "no" },
+      { ref: "refs/heads/seam/proposal-x", sha: "basesha" },
+      {
+        message: "Propose",
+        content: Buffer.from("{}\n").toString("base64"),
+        sha: "blob1",
+        branch: "seam/proposal-x",
+      },
+      { title: "Propose", head: "seam/proposal-x", base: "main", body: "why" },
+    ],
+  );
+});
+
+test("a refused write carries GitHub's own reason", async () => {
+  const { impl } = routed({
+    "POST /repos/o/r/pulls/7/reviews": {
+      status: 422,
+      body: { message: "Can not approve your own pull request" },
+    },
+  });
+  const client = createGitHubClient({ owner: "o", repo: "r", fetch: impl });
+  await assert.rejects(
+    client.review(7, { commitId: "abc", event: "APPROVE" }),
+    /HTTP 422: Can not approve your own pull request/,
+  );
 });

@@ -1,0 +1,301 @@
+// Reviewing a pull request that changes signed files, and acting on it: sign, decline, and
+// publish a saved proposal. Everything goes through GitHubPort. The policy's inputs are read
+// from the default branch, never from the pull request under review (INV-9), and the verdict
+// is `evaluate`'s, the same function CI runs (INV-8).
+
+import { type Contract, validateContract } from "./contract.ts";
+import { type ContractDiff, diffContracts } from "./contract-diff.ts";
+import { formatSigned } from "./format.ts";
+import type { Check, GitHubPort, PullRequestDetail } from "./github.ts";
+import { type Owners, validateOwners } from "./owners.ts";
+import { applyPatch } from "./patch.ts";
+import { loadProposal, markPublished, type SavedProposal } from "./proposal.ts";
+import {
+  evaluate,
+  type GroupStatus,
+  groupStatus,
+  type Person,
+  type SignaturesInput,
+  type SignaturesResult,
+  type SigningRight,
+  signingRight,
+} from "./signatures.ts";
+import type { ValidationError } from "./validation.ts";
+import { contractReferenceErrors } from "./workspace.ts";
+
+const CONTRACTS = ".seam/contracts";
+const OWNERS = ".seam/owners.json";
+
+/** A refusal a person should read. `status` is the HTTP status the server answers with. */
+export class ReviewError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly errors: ValidationError[];
+  constructor(code: string, status: number, message: string, errors: ValidationError[] = []) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    this.errors = errors;
+  }
+}
+
+export interface ContractFileReview {
+  path: string;
+  diff: ContractDiff;
+  /** Why the head version is not a valid contract. Empty when it is valid, or deleted. */
+  errors: ValidationError[];
+}
+
+/** Everything the Contract screen shows for one pull request. */
+export interface PullReview {
+  number: number;
+  url: string | null;
+  title: string;
+  author: Person;
+  headSha: string;
+  /** The branch the policy's inputs were read from. */
+  base: string;
+  open: boolean;
+  /** Who the token belongs to, or null when GitHub would not say. */
+  viewer: Person | null;
+  /** Every changed file under `.seam/`. */
+  signedFiles: string[];
+  contracts: ContractFileReview[];
+  signatures: SignaturesResult;
+  groups: GroupStatus[];
+  /** Whether the viewer may sign, and why not when they may not. */
+  canSign: SigningRight;
+  /** Null when the checks could not be read. */
+  checks: Check[] | null;
+}
+
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The contracts and owners on a branch. A file that is not valid there is left out. */
+async function baseState(
+  github: GitHubPort,
+  ref: string,
+): Promise<Pick<SignaturesInput, "baseContracts" | "baseOwners">> {
+  const baseContracts: { path: string; contract: Contract }[] = [];
+  for (const path of await github.filesAt(CONTRACTS, ref)) {
+    if (!path.endsWith(".json")) continue;
+    const file = await github.fileAt(path, ref);
+    const loaded = file === undefined ? undefined : validateContract(parse(file.text));
+    if (loaded?.ok === true) baseContracts.push({ path, contract: loaded.contract });
+  }
+  const ownersFile = await github.fileAt(OWNERS, ref);
+  let baseOwners: Owners | undefined;
+  if (ownersFile !== undefined) {
+    const owners = validateOwners(parse(ownersFile.text));
+    if (owners.ok) baseOwners = owners.owners;
+  }
+  return { baseContracts, baseOwners };
+}
+
+async function read(
+  github: GitHubPort,
+  number: number,
+): Promise<{ review: PullReview; detail: PullRequestDetail }> {
+  const detail = await github.pullRequest(number);
+  const base = await github.defaultBranch();
+  const input: SignaturesInput = { ...(await baseState(github, base)), ...detail };
+
+  let viewer: Person | null = null;
+  try {
+    viewer = await github.viewer();
+  } catch {
+    // Without a token GitHub names nobody. The screen can still be read.
+  }
+  let checks: Check[] | null = null;
+  try {
+    checks = await github.checks(detail.headSha);
+  } catch {
+    // Left null, and the screen says the checks could not be read.
+  }
+
+  const signedFiles = [...new Set(detail.changedFiles)].filter((path) => path.startsWith(".seam/"));
+  const contracts: ContractFileReview[] = [];
+  for (const path of signedFiles) {
+    if (!/^\.seam\/contracts\/[^/]+\.json$/.test(path)) continue;
+    const [before, after] = await Promise.all([
+      github.fileAt(path, base),
+      github.fileAt(path, detail.headSha),
+    ]);
+    const validated = after === undefined ? undefined : validateContract(parse(after.text));
+    contracts.push({
+      path,
+      diff: diffContracts(before?.text, after?.text),
+      errors: validated === undefined || validated.ok ? [] : validated.errors,
+    });
+  }
+
+  return {
+    detail,
+    review: {
+      number,
+      url: detail.url ?? null,
+      title: detail.title ?? `Pull request #${number}`,
+      author: detail.author,
+      headSha: detail.headSha,
+      base,
+      open: detail.open ?? true,
+      viewer,
+      signedFiles,
+      contracts,
+      signatures: evaluate(input),
+      groups: groupStatus(input),
+      canSign:
+        viewer === null
+          ? {
+              allowed: false,
+              reason:
+                "GitHub did not say who you are. Signing needs a token: set GITHUB_TOKEN or sign in with gh.",
+            }
+          : signingRight(input, viewer),
+      checks,
+    },
+  };
+}
+
+/** Reads one pull request as the Contract screen shows it. */
+export async function readReview(github: GitHubPort, number: number): Promise<PullReview> {
+  return (await read(github, number)).review;
+}
+
+/** Refuses unless this person may act on exactly the commit they looked at. */
+async function mayAct(github: GitHubPort, number: number, headSha: string): Promise<PullReview> {
+  const { review } = await read(github, number);
+  if (!review.open) {
+    throw new ReviewError("review/closed", 409, "This pull request is no longer open.");
+  }
+  if (review.headSha !== headSha) {
+    throw new ReviewError(
+      "review/moved",
+      409,
+      "The pull request has a new commit since you looked. Reload and review it again.",
+    );
+  }
+  if (!review.canSign.allowed) {
+    throw new ReviewError("review/not-allowed", 403, review.canSign.reason);
+  }
+  return review;
+}
+
+/** Signs: an approving review on the head commit, posted as the token's owner. */
+export async function sign(
+  github: GitHubPort,
+  number: number,
+  headSha: string,
+): Promise<PullReview> {
+  await mayAct(github, number, headSha);
+  await github.review(number, { commitId: headSha, event: "APPROVE" });
+  return readReview(github, number);
+}
+
+/** Declines: a review requesting changes, with the reason. */
+export async function decline(
+  github: GitHubPort,
+  number: number,
+  headSha: string,
+  reason: string,
+): Promise<PullReview> {
+  if (reason.trim() === "") {
+    throw new ReviewError("review/no-reason", 422, "Declining needs a reason.");
+  }
+  await mayAct(github, number, headSha);
+  await github.review(number, { commitId: headSha, event: "REQUEST_CHANGES", body: reason.trim() });
+  return readReview(github, number);
+}
+
+/**
+ * Publishes a saved proposal: a branch, one commit that changes the contract file, and a pull
+ * request, all authored by the token's owner. The proposal is checked again against the
+ * default branch as it is now.
+ */
+export async function publishProposal(
+  github: GitHubPort,
+  root: string,
+  id: string,
+): Promise<SavedProposal> {
+  const saved = loadProposal(root, id);
+  if (saved === undefined) {
+    throw new ReviewError("proposal/unknown", 404, `no saved proposal "${id}"`);
+  }
+  if (saved.pullRequest !== undefined) return saved;
+
+  const base = await github.defaultBranch();
+  const path = `${CONTRACTS}/${saved.contract}.json`;
+  const file = await github.fileAt(path, base);
+  const current = file === undefined ? undefined : parse(file.text);
+  const before = validateContract(current);
+  if (file === undefined || !before.ok) {
+    throw new ReviewError(
+      "proposal/unknown-contract",
+      409,
+      `${path} is not a valid contract on ${base}.`,
+    );
+  }
+  if (before.contract.revision !== saved.baseRevision) {
+    throw new ReviewError(
+      "proposal/stale-base",
+      409,
+      `This proposal was written against revision ${saved.baseRevision}, but ${base} is at revision ${before.contract.revision}. Draft it again.`,
+    );
+  }
+  const applied = applyPatch(current, saved.patch);
+  if (!applied.ok) {
+    throw new ReviewError("proposal/refused", 422, "The patch no longer applies.", applied.errors);
+  }
+  const after = validateContract(applied.value);
+  if (!after.ok) {
+    throw new ReviewError(
+      "proposal/refused",
+      422,
+      "The patched contract is not valid.",
+      after.errors,
+    );
+  }
+  if (
+    after.contract.id !== before.contract.id ||
+    after.contract.revision !== before.contract.revision + 1
+  ) {
+    throw new ReviewError(
+      "proposal/refused",
+      422,
+      "A proposal keeps the contract's id and moves it on by exactly one revision.",
+    );
+  }
+  const references = contractReferenceErrors(root, after.contract);
+  if (references.length > 0) {
+    throw new ReviewError(
+      "proposal/refused",
+      422,
+      "The patched contract names something that does not exist.",
+      references,
+    );
+  }
+
+  const title = (saved.reason.split("\n")[0] ?? "").slice(0, 72);
+  const branch = `seam/proposal-${saved.id}`;
+  await github.createBranch(branch, await github.branchHead(base));
+  await github.putFile({
+    path,
+    branch,
+    text: formatSigned(applied.value),
+    sha: file.sha,
+    message: `Propose: ${title}`,
+  });
+  const pull = await github.openPullRequest({
+    title: `Propose: ${title}`,
+    head: branch,
+    base,
+    body: `${saved.reason}\n\nChanges contract \`${saved.contract}\` from revision ${saved.baseRevision} to ${saved.baseRevision + 1}.\n\nProposal \`${saved.id}\`, drafted in Seam.`,
+  });
+  return markPublished(root, saved, { number: pull.number, url: pull.url });
+}

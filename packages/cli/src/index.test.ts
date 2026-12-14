@@ -13,7 +13,13 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { type Bundle, FakeGitHub, type GitHubPort, loadBundle, type Observation } from "@seam/core";
+import {
+  type Bundle,
+  FakeGitHub,
+  loadBundle,
+  type Observation,
+  unreachableGitHub,
+} from "@seam/core";
 import manifest from "../package.json" with { type: "json" };
 import { run } from "./index.ts";
 
@@ -372,15 +378,7 @@ test("a pull request carrying the trailer makes the finding read change-pending"
 test("without GitHub, findings still load and say what they cannot know", async () => {
   const root = twoScans();
   await run(["index", "rebuild"], root);
-  const unavailable = async (): Promise<never> => {
-    throw new Error("GitHub answered HTTP 503");
-  };
-  const down: GitHubPort = {
-    openPullRequests: unavailable,
-    pullRequest: unavailable,
-    pullRequestsForCommit: unavailable,
-    setStatus: unavailable,
-  };
+  const down = unreachableGitHub("GitHub answered HTTP 503");
   const result = await run(["findings"], root, { github: down });
   assert.equal(result.exitCode, 0);
   assert.match(

@@ -637,6 +637,13 @@ export class SeamLenses extends HTMLElement {
     }
     section.replaceChildren(
       el("h2", { id: "saved", class: "seam-label" }, ["Saved on this machine"]),
+      ...(proposals.length === 0
+        ? []
+        : [
+            el("div", {}, [
+              el("seam-button", { href: "/contract.html" }, ["Review and publish on Contract"]),
+            ]),
+          ]),
       proposals.length === 0
         ? el("p", { class: "seam-muted" }, ["No proposal saved yet."])
         : el(

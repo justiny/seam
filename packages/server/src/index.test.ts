@@ -18,6 +18,7 @@ import {
   FakeGitHub,
   type GitHubPort,
   rebuildIndex,
+  unreachableGitHub,
 } from "@seam/core";
 import { type SignedChange, startServer } from "./index.ts";
 
@@ -292,15 +293,7 @@ test("with no index yet, the server says so instead of failing", async () => {
 // Exit check: with GitHub unreachable, the ledger still loads and marks reviews as unavailable.
 
 test("with GitHub unreachable the ledger still loads, and marks reviews unavailable", async () => {
-  const down = async (): Promise<never> => {
-    throw new Error("GitHub answered HTTP 503");
-  };
-  const unreachable: GitHubPort = {
-    openPullRequests: down,
-    pullRequest: down,
-    pullRequestsForCommit: down,
-    setStatus: down,
-  };
+  const unreachable = unreachableGitHub("GitHub answered HTTP 503");
   const offline = await serve(fixtureRoot(), unreachable);
   const { status, body } = await get(offline, "/api/ledger");
   assert.equal(status, 200);
@@ -519,9 +512,10 @@ test("with no scan, lenses still loads and knows no address for a scenario", asy
 async function propose(
   url: string,
   body: string,
-  headers: Record<string, string> = { "content-type": "application/json" },
+  headers: Record<string, string> = { "content-type": "application/json", origin: url },
+  path = "/api/proposals",
 ): Promise<{ status: number; body: unknown }> {
-  const response = await fetch(`${url}/api/proposals`, { method: "POST", headers, body });
+  const response = await fetch(`${url}${path}`, { method: "POST", headers, body });
   return { status: response.status, body: await response.json() };
 }
 
@@ -586,7 +580,14 @@ test("a proposal that is stale, invalid or badly sent is refused, and nothing is
 
   assert.equal((await propose(url, "{ not json")).status, 400);
   // A plain form post, the kind another site could send without asking.
-  assert.equal((await propose(url, proposalBody(), { "content-type": "text/plain" })).status, 415);
+  assert.equal(
+    (await propose(url, proposalBody(), { "content-type": "text/plain", origin: url })).status,
+    415,
+  );
+  // A write that names no page is refused, as is one from another site.
+  const unnamed = await propose(url, proposalBody(), { "content-type": "application/json" });
+  assert.equal(unnamed.status, 403);
+  assert.equal(at(unnamed.body, "error", "code"), "server/no-origin");
   assert.equal((await propose(url, proposalBody({ reason: "x".repeat(70_000) }))).status, 413);
   const foreign = await propose(url, proposalBody(), {
     "content-type": "application/json",
@@ -597,6 +598,175 @@ test("a proposal that is stale, invalid or badly sent is refused, and nothing is
 
   // No other path takes a write.
   for (const path of ["/api/contracts", "/api/proposals/x", "/"]) {
+    assert.equal((await raw(url, { method: "POST", path })).status, 405, path);
+  }
+});
+
+const PLAN = ".seam/contracts/plan-card.json";
+const HEAD = "h".repeat(40);
+
+/** A GitHub with pull request 7 raising the feature limit. The viewer owns every group. */
+function reviewGitHub(viewer = "justiny"): FakeGitHub {
+  const fake = new FakeGitHub([
+    { number: 7, url: "https://example.test/pull/7", body: "", title: "Raise the feature limit" },
+    { number: 8, url: "https://example.test/pull/8", body: "", title: "Fix a typo" },
+  ]);
+  const signed = readFileSync(join(repoRoot, PLAN), "utf8");
+  fake.viewerPerson = { login: viewer, bot: false };
+  fake.files.set(`main:${PLAN}`, signed);
+  fake.files.set(
+    `main:.seam/owners.json`,
+    readFileSync(join(repoRoot, ".seam/owners.json"), "utf8"),
+  );
+  fake.files.set(
+    `${HEAD}:${PLAN}`,
+    signed.replace('"max": 6', '"max": 8').replace('"revision": 4', '"revision": 5'),
+  );
+  fake.details.set(7, {
+    number: 7,
+    title: "Raise the feature limit",
+    url: "https://example.test/pull/7",
+    author: { login: "dev", bot: false },
+    headSha: HEAD,
+    changedFiles: [PLAN],
+    reviews: [],
+    open: true,
+  });
+  fake.details.set(8, {
+    number: 8,
+    author: { login: "dev", bot: false },
+    headSha: "e".repeat(40),
+    changedFiles: ["README.md"],
+    reviews: [],
+  });
+  return fake;
+}
+
+const post = (url: string, path: string, body: object) =>
+  propose(url, JSON.stringify(body), { "content-type": "application/json", origin: url }, path);
+
+test("/api/pulls lists only the open pull requests that change a signed file", async () => {
+  const { body } = await get(await serve(fixtureRoot(), reviewGitHub()), "/api/pulls");
+  assert.deepEqual(at(body, "data"), {
+    github: { status: "ok" },
+    pulls: [
+      {
+        number: 7,
+        title: "Raise the feature limit",
+        url: "https://example.test/pull/7",
+        author: "dev",
+        signedFiles: [PLAN],
+      },
+    ],
+  });
+  const none = await get(await serve(fixtureRoot()), "/api/pulls");
+  assert.equal(at(none.body, "data", "github", "status"), "unavailable");
+});
+
+test("/api/pulls/:n shows the review, and signing posts an approval as the viewer", async () => {
+  const fake = reviewGitHub();
+  const url = await serve(fixtureRoot(), fake);
+  const before = await get(url, "/api/pulls/7");
+  assert.equal(before.status, 200);
+  assert.equal(at(before.body, "data", "signatures", "satisfied"), false);
+  assert.deepEqual(at(before.body, "data", "canSign"), {
+    allowed: true,
+    groups: ["appearance", "behavior", "accessibility"],
+  });
+  assert.equal(
+    at(before.body, "data", "contracts", 0, "diff", "requirements", 0, "id"),
+    "features-max",
+  );
+
+  const signed = await post(url, "/api/pulls/7/sign", { headSha: HEAD });
+  assert.equal(signed.status, 200);
+  assert.deepEqual(fake.posted, [{ number: 7, review: { commitId: HEAD, event: "APPROVE" } }]);
+  // The pilot lets one person count for every group, so one signature satisfies the policy.
+  assert.equal(at(signed.body, "data", "signatures", "satisfied"), true);
+  assert.equal((await get(url, "/api/pulls/99")).status, 500);
+});
+
+test("a login outside the owners cannot sign or decline, and is told why", async () => {
+  const fake = reviewGitHub("mallory");
+  const url = await serve(fixtureRoot(), fake);
+  const review = await get(url, "/api/pulls/7");
+  assert.equal(at(review.body, "data", "canSign", "allowed"), false);
+  for (const [path, body] of [
+    ["/api/pulls/7/sign", { headSha: HEAD }],
+    ["/api/pulls/7/decline", { headSha: HEAD, reason: "no" }],
+  ] as const) {
+    const refused = await post(url, path, body);
+    assert.equal(refused.status, 403, path);
+    assert.equal(at(refused.body, "error", "code"), "review/not-allowed");
+    assert.match(String(at(refused.body, "error", "message")), /^mallory is not an owner here\./);
+  }
+  assert.deepEqual(fake.posted, []);
+});
+
+test("declining needs a reason and the commit that was looked at", async () => {
+  const fake = reviewGitHub();
+  const url = await serve(fixtureRoot(), fake);
+  assert.equal((await post(url, "/api/pulls/7/decline", { headSha: HEAD })).status, 422);
+  assert.equal((await post(url, "/api/pulls/7/sign", { headSha: "0".repeat(40) })).status, 409);
+  assert.equal((await post(url, "/api/pulls/7/sign", {})).status, 409);
+  assert.equal(fake.posted.length, 0);
+  const declined = await post(url, "/api/pulls/7/decline", { headSha: HEAD, reason: "Too many." });
+  assert.equal(declined.status, 200);
+  assert.deepEqual(fake.posted[0]?.review, {
+    commitId: HEAD,
+    event: "REQUEST_CHANGES",
+    body: "Too many.",
+  });
+});
+
+test("publishing a saved proposal opens a pull request, once", async () => {
+  const fake = reviewGitHub();
+  const root = fixtureRoot();
+  const url = await serve(root, fake);
+  const saved = await propose(url, proposalBody());
+  const id = String(at(saved.body, "data", "id"));
+  const published = await post(url, `/api/proposals/${id}/publish`, {});
+  assert.equal(published.status, 200);
+  assert.deepEqual(at(published.body, "data", "pullRequest"), {
+    number: 101,
+    url: "https://example.test/pull/101",
+  });
+  assert.equal(fake.puts[0]?.branch, `seam/proposal-${id}`);
+  await post(url, `/api/proposals/${id}/publish`, {});
+  assert.equal(fake.opened.length, 1);
+  assert.equal(
+    at((await get(url, "/api/proposals")).body, "data", 0, "pullRequest", "number"),
+    101,
+  );
+  assert.equal((await post(url, "/api/proposals/nope/publish", {})).status, 404);
+});
+
+test("a GitHub write is refused without GitHub, without an origin, and when GitHub fails", async () => {
+  const none = await serve(fixtureRoot());
+  assert.equal((await post(none, "/api/pulls/7/sign", { headSha: HEAD })).status, 503);
+
+  const fake = reviewGitHub();
+  const url = await serve(fixtureRoot(), fake);
+  const body = JSON.stringify({ headSha: HEAD });
+  const json = { "content-type": "application/json" };
+  assert.equal((await propose(url, body, json, "/api/pulls/7/sign")).status, 403);
+  assert.equal(
+    (await propose(url, body, { ...json, origin: "https://evil.example" }, "/api/pulls/7/sign"))
+      .status,
+    403,
+  );
+  assert.deepEqual(fake.posted, []);
+
+  fake.review = () =>
+    Promise.reject(new Error("GitHub answered HTTP 422: Review cannot be requested"));
+  const failed = await post(url, "/api/pulls/7/sign", { headSha: HEAD });
+  assert.equal(failed.status, 502);
+  assert.equal(
+    at(failed.body, "error", "message"),
+    "GitHub answered HTTP 422: Review cannot be requested",
+  );
+  // No path but these takes a write.
+  for (const path of ["/api/pulls/7", "/api/pulls/7/merge", "/api/pulls/x/sign"]) {
     assert.equal((await raw(url, { method: "POST", path })).status, 405, path);
   }
 });
