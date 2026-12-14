@@ -19,6 +19,11 @@ import { renderScenarios } from "./rendered.ts";
 import { scan } from "./scan.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
+
+/** The signed contract's revision, read so that a contract change does not break these tests. */
+const REVISION: number = JSON.parse(
+  readFileSync(join(repoRoot, ".seam", "contracts", "plan-card.json"), "utf8"),
+).revision;
 const fixtureRoot = join(repoRoot, "examples", "checkout");
 
 const cssPath = join("examples", "checkout", "src", "components", "plan-card.css");
@@ -139,7 +144,7 @@ test("a planted padding fault is measured and everything else passes", async () 
   const manual = find(bundle, "keyboard-and-screen-reader", "checkout-default");
   assert.deepEqual(
     [manual.check, manual.expected, manual.observed, manual.outcome],
-    ["manual", "attested for revision 4", "missing: no attestation", "needs-person"],
+    ["manual", `attested for revision ${REVISION}`, "missing: no attestation", "needs-person"],
   );
 
   // Eight requirements in each of two scenarios.
@@ -467,7 +472,7 @@ function attest(root: string, contractRevision: number): void {
 }
 
 test("an attestation for the current contract revision passes the manual requirement", async () => {
-  const bundle = await scanVariantBundle({ prepare: (root) => attest(root, 4) });
+  const bundle = await scanVariantBundle({ prepare: (root) => attest(root, REVISION) });
   assert.equal(
     show(bundle, "keyboard-and-screen-reader"),
     "pass: attested by example-tester on 2026-12-01: VoiceOver in Safari, keyboard only",
@@ -476,14 +481,14 @@ test("an attestation for the current contract revision passes the manual require
 
 // Exit check: an attestation for an older contract revision is reported as stale.
 test("an attestation for an older contract revision is reported as stale", async () => {
-  const bundle = await scanVariantBundle({ prepare: (root) => attest(root, 3) });
+  const bundle = await scanVariantBundle({ prepare: (root) => attest(root, REVISION - 1) });
   const o = find(bundle, "keyboard-and-screen-reader", "checkout-default");
   assert.deepEqual(
     [o.outcome, o.expected, o.observed, o.evidence],
     [
       "needs-person",
-      "attested for revision 4",
-      "stale: attested for revision 3 by example-tester on 2026-12-01",
+      `attested for revision ${REVISION}`,
+      `stale: attested for revision ${REVISION - 1} by example-tester on 2026-12-01`,
       ".seam/attestations/plan-card/keyboard-and-screen-reader.json",
     ],
   );

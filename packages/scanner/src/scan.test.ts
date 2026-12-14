@@ -8,6 +8,11 @@ import type { Render } from "./rendered.ts";
 import { type ScanOptions, scan, scannerVersion, targetUrl } from "./scan.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
+
+/** The signed contract's revision, read so that a contract change does not break these tests. */
+const REVISION: number = JSON.parse(
+  readFileSync(join(repoRoot, ".seam", "contracts", "plan-card.json"), "utf8"),
+).revision;
 const BUILD = "4f2c1a".padEnd(40, "0");
 const COMMIT = "86d8775".padEnd(40, "0");
 
@@ -53,7 +58,12 @@ test("a scan where nothing ran lists every scenario as not checked and observes 
     target: "http://127.0.0.1:4173",
     build: BUILD,
     contracts: [
-      { id: "plan-card", revision: 4, commit: COMMIT, tokens: bundle.inputs.contracts[0]?.tokens },
+      {
+        id: "plan-card",
+        revision: REVISION,
+        commit: COMMIT,
+        tokens: bundle.inputs.contracts[0]?.tokens,
+      },
     ],
   });
   assert.deepEqual(bundle.coverage.checked, []);

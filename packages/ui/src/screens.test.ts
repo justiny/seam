@@ -1,7 +1,7 @@
 // P14's exit checks: the Drift and Activity screens, in a browser, over a small sample repo.
 
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,11 @@ import { type Browser, chromium, type Page } from "playwright";
 import { smallTargets, targets, violations } from "./browser.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
+
+/** The signed contract's revision, read so that a contract change does not break these tests. */
+const REVISION: number = JSON.parse(
+  readFileSync(join(repoRoot, ".seam", "contracts", "plan-card.json"), "utf8"),
+).revision;
 const RUN_1 = "20261213T224510121Z-hosted-4f2c1a0";
 const RUN_2 = "20261214T224510122Z-hosted-5a5a5a5";
 const BUILD_1 = "4f2c1a0".padEnd(40, "0");
@@ -53,7 +58,7 @@ function bundle(run: string, build: string, observations: Observation[]): Bundle
     inputs: {
       target: "https://example.test",
       build,
-      contracts: [{ id: "plan-card", revision: 4, commit: build, tokens: "7cb1cdf156c3" }],
+      contracts: [{ id: "plan-card", revision: REVISION, commit: build, tokens: "7cb1cdf156c3" }],
     },
     coverage: {
       checked: ["checkout-default"],
@@ -239,7 +244,7 @@ test("the detail shows expected, observed, scenario, build, state and evidence",
   const detail = page.locator(".seam-split-detail");
   assert.equal(await detail.locator("h2").textContent(), "padding-rendered");
   assert.deepEqual(await detail.locator(".seam-pair > div").allTextContents(), [
-    "Expected24pxContract revision 4",
+    `Expected24pxContract revision ${REVISION}`,
     "Observed20pxBuild 5a5a5a5",
   ]);
   assert.deepEqual(await facts(page), [

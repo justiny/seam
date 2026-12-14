@@ -23,6 +23,11 @@ import {
 import { type SignedChange, startServer } from "./index.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
+
+/** The signed contract's revision, read so that a contract change does not break these tests. */
+const REVISION: number = JSON.parse(
+  readFileSync(join(repoRoot, ".seam", "contracts", "plan-card.json"), "utf8"),
+).revision;
 const RUN_1 = "20261213T224510121Z-hosted-4f2c1a0";
 const RUN_2 = "20261214T224510122Z-hosted-5a5a5a5";
 const KEY = "plan-card/padding-rendered/checkout-default/style-equals-token";
@@ -35,7 +40,7 @@ function bundle(run: string, build: string, outcome: "pass" | "fail"): Bundle {
     inputs: {
       target: "https://example.test",
       build,
-      contracts: [{ id: "plan-card", revision: 4, commit: build, tokens: "7cb1cdf156c3" }],
+      contracts: [{ id: "plan-card", revision: REVISION, commit: build, tokens: "7cb1cdf156c3" }],
     },
     coverage: {
       checked: ["checkout-default"],
@@ -166,7 +171,7 @@ before(async () => {
 });
 
 const ENVELOPE = {
-  contractRevision: { "plan-card": 4 },
+  contractRevision: { "plan-card": REVISION },
   latestScan: { run: RUN_2, build: "5a5a5a5".padEnd(40, "0"), time: "2026-12-14T22:45:10.122Z" },
   coverage: {
     checked: ["checkout-default"],
@@ -199,7 +204,7 @@ for (const path of endpoints) {
 test("/api/contracts lists the contracts, and /api/contracts/:id returns one", async () => {
   const list = await get(base, "/api/contracts");
   assert.deepEqual(at(list.body, "data", 0, "id"), "plan-card");
-  assert.equal(at(list.body, "data", 0, "revision"), 4);
+  assert.equal(at(list.body, "data", 0, "revision"), REVISION);
   const one = await get(base, "/api/contracts/plan-card");
   assert.deepEqual(one.body.data, at(list.body, "data", 0));
   assert.equal(Array.isArray(at(one.body, "data", "requirements")), true);
@@ -283,7 +288,7 @@ test("with no index yet, the server says so instead of failing", async () => {
     [findings.body.latestScan, findings.body.coverage, at(findings.body, "data", "findings")],
     [null, null, []],
   );
-  assert.deepEqual(findings.body.contractRevision, { "plan-card": 4 });
+  assert.deepEqual(findings.body.contractRevision, { "plan-card": REVISION });
   assert.equal((await get(empty, "/api/bundles/latest")).status, 404);
   // Nothing has been scanned, so nothing is checked (INV-6).
   const coverage = await get(empty, "/api/coverage");
@@ -519,16 +524,16 @@ async function propose(
   return { status: response.status, body: await response.json() };
 }
 
-/** Raises the feature limit to 8, against revision 4. */
+/** Raises the feature limit to 8, against the current revision. */
 function proposalBody(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
     contract: "plan-card",
-    baseRevision: 4,
+    baseRevision: REVISION,
     reason: "Team plans list eight features.",
     patch: [
       { op: "test", path: "/requirements/3/id", value: "features-max" },
       { op: "replace", path: "/requirements/3/max", value: 8 },
-      { op: "replace", path: "/revision", value: 5 },
+      { op: "replace", path: "/revision", value: REVISION + 1 },
     ],
     ...overrides,
   });
@@ -543,7 +548,7 @@ test("a valid proposal is saved outside .seam, and then listed", async () => {
   const saved = await propose(url, proposalBody());
   assert.equal(saved.status, 201);
   const id = at(saved.body, "data", "id");
-  assert.match(String(id), /^plan-card-r4-\d{8}T\d{9}Z$/);
+  assert.match(String(id), new RegExp(`^plan-card-r${REVISION}-\\d{8}T\\d{9}Z$`));
   assert.deepEqual(readdirSync(join(root, "seam-proposals")), [`${id}.json`]);
   // Nothing signed changed (INV-2).
   assert.equal(readFileSync(join(root, ".seam", "contracts", "plan-card.json"), "utf8"), contract);
@@ -559,7 +564,7 @@ test("a valid proposal is saved outside .seam, and then listed", async () => {
 test("a proposal that is stale, invalid or badly sent is refused, and nothing is saved", async () => {
   const root = fixtureRoot();
   const url = await serve(root);
-  const stale = await propose(url, proposalBody({ baseRevision: 3 }));
+  const stale = await propose(url, proposalBody({ baseRevision: REVISION - 1 }));
   assert.equal(stale.status, 409);
   assert.equal(at(stale.body, "error", "errors", 0, "code"), "proposal/stale-base");
 
@@ -568,7 +573,7 @@ test("a proposal that is stale, invalid or badly sent is refused, and nothing is
     proposalBody({
       patch: [
         { op: "replace", path: "/requirements/3/max", value: "many" },
-        { op: "replace", path: "/revision", value: 5 },
+        { op: "replace", path: "/revision", value: REVISION + 1 },
       ],
     }),
   );
@@ -576,7 +581,7 @@ test("a proposal that is stale, invalid or badly sent is refused, and nothing is
   assert.equal(at(invalid.body, "error", "code"), "proposal/refused");
   assert.equal(at(invalid.body, "error", "errors", 0, "code"), "schema/type");
   // A refusal still says how fresh the data is.
-  assert.equal(at(invalid.body, "contractRevision", "plan-card"), 4);
+  assert.equal(at(invalid.body, "contractRevision", "plan-card"), REVISION);
 
   assert.equal((await propose(url, "{ not json")).status, 400);
   // A plain form post, the kind another site could send without asking.
@@ -620,7 +625,9 @@ function reviewGitHub(viewer = "justiny"): FakeGitHub {
   );
   fake.files.set(
     `${HEAD}:${PLAN}`,
-    signed.replace('"max": 6', '"max": 8').replace('"revision": 4', '"revision": 5'),
+    signed
+      .replace('"max": 6', '"max": 8')
+      .replace(`"revision": ${REVISION}`, `"revision": ${REVISION + 1}`),
   );
   fake.details.set(7, {
     number: 7,
