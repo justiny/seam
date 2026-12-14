@@ -1,5 +1,6 @@
-// The local read API: one HTTP server over the loader and the index, for the UI and the MCP
-// server. It binds to 127.0.0.1, answers GET only, and refuses requests from other hosts.
+// The local API: one HTTP server over the loader and the index, for the UI and the MCP
+// server. It binds to 127.0.0.1 and refuses requests from other hosts. Everything is a read
+// but one thing: a proposal can be saved, to a folder outside `.seam/`.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -7,22 +8,34 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, resolve, sep } from "node:path";
 import {
   bundlePath,
+  CONTRACTS_DIR,
   type Contract,
+  type ContractVersion,
+  checkProposal,
   contractPaths,
   DB_FILE,
   type GitHubPort,
   type GitHubStatus,
   latestBundlePath,
+  listProposals,
   loadBundle,
   loadContract,
   loadScenarios,
+  loadTokens,
+  type Observation,
   type PullRequest,
   type PullRequestDetail,
+  type RequirementChange,
   readFindings,
   readIndex,
   readScans,
+  requirementHistory,
+  resolveToken,
   runTime,
   SCENARIOS_PATH,
+  type Scenario,
+  saveProposal,
+  scenarioUrl,
 } from "@seam/core";
 
 export const HOST = "127.0.0.1";
@@ -47,7 +60,37 @@ export interface ServerOptions {
   uiDir?: string;
   /** Reads the git log of `.seam/`. Injected so tests need no repository. */
   signedChanges?: (root: string) => SignedChange[];
+  /** Reads every version of one file from git. Injected so tests need no repository. */
+  contractVersions?: (root: string, path: string) => ContractVersion[];
 }
+
+/** One file the contract names as source, with the lines a check pointed at. */
+export interface SourceFile {
+  path: string;
+  role: "styles" | "code";
+  /** The name after `#` in `source.code`, when there is one. */
+  symbol?: string;
+  /** Null when the file is missing, outside the repo or too large to show. */
+  lines: string[] | null;
+  marks: { line: number; requirement: string }[];
+}
+
+/** Everything the Lenses screen shows for one component. */
+export interface LensesData {
+  contract: Contract;
+  /** The address the latest scan measured, or null with no scan. */
+  target: string | null;
+  scenarios: (Scenario & { url: string | null; checked: boolean; reason?: string })[];
+  /** The value of each token a requirement names. */
+  tokens: Record<string, string>;
+  /** The latest scan's observations of this contract. */
+  observations: Observation[];
+  history: Record<string, RequirementChange[]>;
+  sources: SourceFile[];
+}
+
+const MAX_SOURCE_BYTES = 256 * 1024;
+const MAX_BODY_BYTES = 64 * 1024;
 
 export type LedgerEntry =
   | ({ kind: "change"; pullRequest?: { number: number; url: string } } & SignedChange)
@@ -123,6 +166,45 @@ export function gitSignedChanges(root: string): SignedChange[] {
     });
 }
 
+/** Every commit that touched one file, with the file as each left it. */
+export function gitContractVersions(root: string, path: string): ContractVersion[] {
+  const git = (args: string[]) =>
+    execFileSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: 2 ** 26,
+    });
+  let log: string;
+  try {
+    log = git(["log", "--format=%H%x1f%aI%x1f%an%x1f%s", "--", path]);
+  } catch {
+    return [];
+  }
+  return log
+    .split("\n")
+    .filter((line) => line !== "")
+    .flatMap((line): ContractVersion[] => {
+      const [commit, time, author, subject] = line.split("\x1f");
+      if (commit === undefined || time === undefined) return [];
+      let text: string | undefined;
+      try {
+        text = git(["show", `${commit}:${path.split(sep).join("/")}`]);
+      } catch {
+        // The commit removed the file.
+      }
+      return [
+        {
+          commit,
+          time: new Date(time).toISOString(),
+          author: author ?? "",
+          subject: subject ?? "",
+          text,
+        },
+      ];
+    });
+}
+
 function loadContracts(root: string): Contract[] {
   return contractPaths(root).flatMap((path) => {
     const loaded = loadContract(path);
@@ -150,6 +232,7 @@ export function createHandler(
   const { root } = options;
   const uiDir = options.uiDir ?? UI_DIR;
   const signedChanges = options.signedChanges ?? gitSignedChanges;
+  const contractVersions = options.contractVersions ?? gitContractVersions;
   const github: GitHubPort | undefined = options.github;
   // Merged history does not change, so what GitHub said about a commit is kept for the
   // life of the process.
@@ -231,6 +314,89 @@ export function createHandler(
     };
   }
 
+  /** A file the contract names, read only when it sits inside the repo. */
+  function sourceFile(
+    path: string,
+    role: SourceFile["role"],
+    observations: readonly Observation[],
+  ): SourceFile {
+    const [file = "", symbol] = path.split("#");
+    const full = resolve(root, file);
+    let lines: string[] | null = null;
+    if (
+      full.startsWith(resolve(root) + sep) &&
+      existsSync(full) &&
+      statSync(full).isFile() &&
+      statSync(full).size <= MAX_SOURCE_BYTES
+    ) {
+      lines = readFileSync(full, "utf8").replace(/\n$/, "").split("\n");
+    }
+    // A mark is a line a check recorded as evidence. Nothing here guesses one.
+    const marks = new Map<string, { line: number; requirement: string }>();
+    for (const observation of observations) {
+      const match = /^(.+):(\d+)$/.exec(observation.evidence ?? "");
+      if (match?.[1] !== file) continue;
+      const line = Number(match[2]);
+      marks.set(`${line} ${observation.requirement}`, {
+        line,
+        requirement: observation.requirement,
+      });
+    }
+    return {
+      path: file,
+      role,
+      ...(symbol === undefined ? {} : { symbol }),
+      lines,
+      marks: [...marks.values()].sort((a, b) => a.line - b.line),
+    };
+  }
+
+  function lenses(contract: Contract): LensesData {
+    const file = latestBundlePath(resolve(root, DB_FILE));
+    const loaded = file === undefined ? undefined : loadBundle(resolve(root, file));
+    const bundle = loaded?.ok === true ? loaded.bundle : undefined;
+    const observations = (bundle?.observations ?? []).filter((o) => o.contract === contract.id);
+    const notChecked = new Map(
+      (bundle?.coverage.notChecked ?? []).map((n) => [n.scenario, n.reason]),
+    );
+    const all = loadScenarios(resolve(root, SCENARIOS_PATH));
+    const scenarios = (all.ok ? all.scenarios : [])
+      .filter((scenario) => contract.scenarios.includes(scenario.id))
+      .map((scenario) => {
+        const checked = bundle?.coverage.checked.includes(scenario.id) ?? false;
+        return {
+          ...scenario,
+          url: bundle === undefined ? null : scenarioUrl(bundle.inputs.target, scenario),
+          checked,
+          // A scenario the latest scan never mentions was not checked either (INV-6).
+          ...(checked ? {} : { reason: notChecked.get(scenario.id) ?? "not in the latest scan" }),
+        };
+      });
+
+    const tokenFile = loadTokens(resolve(root, contract.source.tokens));
+    const tokens: Record<string, string> = {};
+    for (const requirement of contract.requirements) {
+      if (!("token" in requirement) || !tokenFile.ok) continue;
+      const resolved = resolveToken(tokenFile.tokens, requirement.token);
+      if (resolved !== undefined) tokens[requirement.token] = resolved.value;
+    }
+
+    return {
+      contract,
+      target: bundle?.inputs.target ?? null,
+      scenarios,
+      tokens,
+      observations,
+      history: requirementHistory(
+        contractVersions(root, join(CONTRACTS_DIR, `${contract.id}.json`)),
+      ),
+      sources: [
+        ...(contract.source.styles ?? []).map((path) => sourceFile(path, "styles", observations)),
+        sourceFile(contract.source.code, "code", observations),
+      ],
+    };
+  }
+
   async function api(path: string): Promise<unknown> {
     if (path === "/api/contracts") return loadContracts(root);
     if (path.startsWith("/api/contracts/")) {
@@ -277,6 +443,13 @@ export function createHandler(
       };
     }
     if (path === "/api/ledger") return ledger();
+    if (path.startsWith("/api/lenses/")) {
+      const id = decodeURIComponent(path.slice("/api/lenses/".length));
+      const contract = loadContracts(root).find((c) => c.id === id);
+      if (contract === undefined) throw new NotFound(`no contract "${id}"`);
+      return lenses(contract);
+    }
+    if (path === "/api/proposals") return listProposals(root);
     throw new NotFound(`no endpoint ${path}`);
   }
 
@@ -330,17 +503,55 @@ export function createHandler(
     if (origin !== undefined && !allowed.some((name) => origin === `http://${name}`)) {
       return refuse(403, "server/other-origin", `requests from origin "${origin}" are refused`);
     }
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      response.setHeader("allow", "GET, HEAD");
-      return refuse(405, "server/read-only", "this server only answers GET");
-    }
-
     let path: string;
     try {
       path = new URL(request.url ?? "/", `http://${host}`).pathname;
       decodeURIComponent(path);
     } catch {
       return refuse(400, "server/bad-request", "the request path is not valid");
+    }
+
+    // The one write: saving a proposal. It is checked like any other, and lands in a folder
+    // outside `.seam/`, so nothing signed changes (INV-2).
+    if (request.method === "POST" && path === "/api/proposals") {
+      // A form on another site cannot send JSON without asking first, and the Origin check
+      // above has already refused any that asked.
+      if (!(request.headers["content-type"] ?? "").startsWith("application/json")) {
+        return refuse(415, "server/not-json", "a proposal is sent as application/json");
+      }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of request) {
+        const bytes: Buffer = Buffer.from(chunk);
+        size += bytes.length;
+        if (size > MAX_BODY_BYTES) {
+          return refuse(413, "server/too-large", "a proposal is at most 64 KiB");
+        }
+        chunks.push(bytes);
+      }
+      let value: unknown;
+      try {
+        value = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      } catch {
+        return refuse(400, "server/bad-json", "the request body is not JSON");
+      }
+      const checked = checkProposal(root, value);
+      if (!checked.ok) {
+        const stale = checked.errors.some((e) => e.code === "proposal/stale-base");
+        return json(stale ? 409 : 422, {
+          ...envelope(root),
+          error: {
+            code: "proposal/refused",
+            message: checked.errors[0]?.message ?? "the proposal was refused",
+            errors: checked.errors,
+          },
+        });
+      }
+      return json(201, { ...envelope(root), data: saveProposal(root, checked.proposal) });
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      response.setHeader("allow", "GET, HEAD");
+      return refuse(405, "server/read-only", "this path only answers GET");
     }
 
     if (path === "/api" || path.startsWith("/api/")) {

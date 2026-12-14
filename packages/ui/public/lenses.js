@@ -1,0 +1,661 @@
+// The Lenses screen: one component seen three ways. Canvas shows a scenario, Structure maps
+// parts to requirements and tokens, Code shows the source with the lines a check pointed at.
+// Below them, a form drafts a change as a JSON Patch and saves it on this machine.
+
+import { dateTimeLabel, getData, plural, postData, shortBuild } from "./api.js";
+import { el } from "./elements.js";
+
+/** @typedef {import("../../server/src/index.ts").LensesData} LensesData */
+/** @typedef {import("../../core/src/contract.ts").Contract} Contract */
+/** @typedef {import("../../core/src/contract.ts").Requirement} Requirement */
+/** @typedef {import("../../core/src/proposal.ts").SavedProposal} SavedProposal */
+/** @typedef {import("../../core/src/patch.ts").PatchOperation} PatchOperation */
+
+const LENSES = ["canvas", "structure", "code"];
+
+const KINDS = {
+  "token-binding": "Binding in source",
+  "style-equals-token": "Rendered style",
+  "min-size": "Rendered size",
+  "max-count": "Count",
+  "largest-text": "Largest text",
+  "accessible-name": "Accessible name",
+  axe: "axe",
+  manual: "Hand test",
+};
+
+/** What a form field is called, by the requirement field it edits. */
+const FIELDS = {
+  part: "Part",
+  property: "Property",
+  token: "Token",
+  selector: "Selector",
+  max: "Maximum",
+  width: "Minimum width (px)",
+  height: "Minimum height (px)",
+  than: "Larger than (comma separated)",
+  pattern: "Name pattern",
+  statement: "Statement",
+};
+
+/**
+ * What a requirement asks, in a sentence.
+ * @param {Requirement} r
+ */
+function statement(r) {
+  switch (r.kind) {
+    case "token-binding":
+      return `The ${r.part}'s ${r.property} is bound to ${r.token} in the stylesheet.`;
+    case "style-equals-token":
+      return `The ${r.part}'s ${r.property} renders as the value of ${r.token}.`;
+    case "min-size":
+      return `The ${r.part} is at least ${r.width} by ${r.height} px.`;
+    case "max-count":
+      return `The ${r.part} holds at most ${r.max} of "${r.selector}".`;
+    case "largest-text":
+      return `The ${r.part} has larger text than the ${r.than.join(", ")}.`;
+    case "accessible-name":
+      return `The ${r.part}'s accessible name matches ${r.pattern}.`;
+    case "manual":
+      return r.statement;
+    default:
+      return "axe finds no violations in the component.";
+  }
+}
+
+let nextId = 0;
+/** @param {string} prefix */
+const uid = (prefix) => `${prefix}-${++nextId}`;
+
+/**
+ * @param {string} term
+ * @param {string} value
+ */
+const fact = (term, value) => el("div", {}, [el("dt", {}, [term]), el("dd", {}, [value])]);
+
+/**
+ * A table that scrolls sideways on a narrow screen.
+ * @param {string} label What the region is called. It must be unique on the page.
+ * @param {string} caption
+ * @param {string[]} headings
+ * @param {(Node | string)[][]} rows
+ */
+function table(label, caption, headings, rows) {
+  return el("div", { class: "seam-scroll", role: "region", tabindex: "0", "aria-label": label }, [
+    el("table", { class: "seam-table" }, [
+      el("caption", { class: "seam-label" }, [caption]),
+      el("thead", {}, [
+        el(
+          "tr",
+          {},
+          headings.map((heading) => el("th", { scope: "col" }, [heading])),
+        ),
+      ]),
+      el(
+        "tbody",
+        {},
+        rows.map((cells) =>
+          el(
+            "tr",
+            {},
+            cells.map((cell, i) =>
+              i === 0 ? el("th", { scope: "row" }, [cell]) : el("td", {}, [cell]),
+            ),
+          ),
+        ),
+      ),
+    ]),
+  ]);
+}
+
+/** `<seam-lenses>`: the component named by `?component=<id>`, or the first contract. */
+export class SeamLenses extends HTMLElement {
+  /** @type {LensesData | undefined} */
+  #data;
+  /** @type {import("./api.js").Envelope<LensesData>["latestScan"]} */
+  #scan = null;
+
+  connectedCallback() {
+    this.replaceChildren(el("p", { class: "seam-muted" }, ["Loading the component…"]));
+    void this.#load();
+  }
+
+  async #load() {
+    try {
+      const query = new URLSearchParams(location.search);
+      let id = query.get("component");
+      /** @type {import("./api.js").Envelope<Contract[]>} */
+      const contracts = await getData("/api/contracts");
+      id ??= contracts.data[0]?.id ?? null;
+      if (id === null) {
+        this.replaceChildren(
+          el("p", { class: "seam-notice" }, ["No contract found under .seam/contracts."]),
+        );
+        this.setAttribute("ready", "");
+        return;
+      }
+      /** @type {import("./api.js").Envelope<LensesData>} */
+      const envelope = await getData(`/api/lenses/${encodeURIComponent(id)}`);
+      this.#data = envelope.data;
+      this.#scan = envelope.latestScan;
+      this.#render(contracts.data.map((contract) => contract.id));
+    } catch (error) {
+      this.replaceChildren(
+        el("p", { class: "seam-notice" }, [
+          `The component could not be read: ${error instanceof Error ? error.message : error}`,
+        ]),
+      );
+    }
+  }
+
+  /** @param {string[]} components */
+  #render(components) {
+    const data = this.#data;
+    if (data === undefined) return;
+    const { contract } = data;
+
+    const header = el("div", { class: "seam-stack-2" }, [
+      el("span", { class: "seam-label" }, ["Component"]),
+      el("h1", {}, [contract.id]),
+      el("p", { class: "seam-muted" }, [
+        `Contract revision ${contract.revision} · ${plural(contract.requirements.length, "requirement")} · ${contract.source.code}`,
+      ]),
+    ]);
+    if (components.length > 1) {
+      header.append(
+        el(
+          "nav",
+          { class: "seam-filter", "aria-label": "Components" },
+          components.map((id) => {
+            const link = el("seam-button", { variant: "quiet", href: `?component=${id}` }, [id]);
+            return link;
+          }),
+        ),
+      );
+    }
+    if ((contract.outOfScope ?? []).length > 0) {
+      header.append(
+        el("p", { class: "seam-muted" }, [
+          `Out of scope for this contract: ${(contract.outOfScope ?? []).join(", ")}.`,
+        ]),
+      );
+    }
+
+    const tabs = el("seam-tabs", { label: "Lenses" }, [
+      el("section", { "data-label": "Canvas", class: "seam-stack-6" }, this.#canvas(data)),
+      el("section", { "data-label": "Structure", class: "seam-stack-6" }, this.#structure(data)),
+      el("section", { "data-label": "Code", class: "seam-stack-6" }, this.#code(data)),
+    ]);
+    const lens = LENSES.indexOf(new URLSearchParams(location.search).get("lens") ?? "");
+    if (lens > 0) tabs.setAttribute("selected", String(lens));
+
+    const saved = el("section", { class: "seam-stack-2", "aria-labelledby": "saved" });
+    this.replaceChildren(
+      el("div", { class: "seam-stack-6" }, [header, tabs, this.#form(data, saved), saved]),
+    );
+    void this.#saved(saved).then(() => this.setAttribute("ready", ""));
+  }
+
+  /** @param {LensesData} data */
+  #canvas(data) {
+    const stage = el("div", { class: "seam-stack-6" });
+    /** @param {LensesData["scenarios"][number]} scenario */
+    const show = (scenario) => {
+      const facts = el("dl", { class: "seam-facts" }, [
+        fact("Route", scenario.route),
+        fact("Fixture", scenario.fixture),
+        fact("Viewport", scenario.viewport),
+        fact("Theme", scenario.theme),
+        fact("State", scenario.state),
+        fact("Locator", scenario.locator),
+      ]);
+      stage.replaceChildren(facts);
+      if (!scenario.checked && data.target !== null) {
+        stage.append(
+          el("p", { class: "seam-notice" }, [
+            `The latest scan did not check this scenario: ${scenario.reason ?? "no reason given"}.`,
+          ]),
+        );
+      }
+      if (scenario.url === null) {
+        // Nothing scanned means no address is known. It is said, not left blank.
+        stage.append(
+          el("p", { class: "seam-notice" }, [
+            "No scan yet, so there is no address to show this scenario from.",
+          ]),
+        );
+        return;
+      }
+      const [width = "1280", height = "800"] = scenario.viewport.split("x");
+      stage.append(
+        el("p", { class: "seam-muted" }, [
+          `This is the page as ${data.target} serves it now. It is not a picture from the scan.${this.#scan === null ? "" : ` The latest scan checked build ${shortBuild(this.#scan.build)}.`}`,
+        ]),
+        el("div", {}, [el("seam-button", { href: scenario.url }, ["Open this scenario"])]),
+        el(
+          "div",
+          {
+            class: "seam-scroll seam-frame",
+            role: "region",
+            tabindex: "0",
+            "aria-label": `${scenario.id}, rendered`,
+          },
+          [
+            el("iframe", {
+              title: `${scenario.id} at ${scenario.url}`,
+              src: scenario.url,
+              width,
+              height,
+              // The page may run its own scripts and read its own files, and nothing more.
+              sandbox: "allow-scripts allow-same-origin",
+              referrerpolicy: "no-referrer",
+            }),
+          ],
+        ),
+      );
+    };
+
+    const wanted = new URLSearchParams(location.search).get("scenario");
+    const first = data.scenarios.find((s) => s.id === wanted) ?? data.scenarios[0];
+    if (first === undefined) {
+      return [el("p", { class: "seam-notice" }, ["This contract names no scenario."])];
+    }
+    const buttons = data.scenarios.map((scenario) => {
+      const button = el("seam-button", { variant: "quiet" }, [scenario.id]);
+      button.addEventListener("click", () => {
+        for (const other of buttons) other.setAttribute("pressed", String(other === button));
+        show(scenario);
+      });
+      button.setAttribute("pressed", String(scenario === first));
+      return button;
+    });
+    show(first);
+    return [
+      el("div", { class: "seam-filter", role: "group", "aria-label": "Scenario" }, [
+        el("span", { class: "seam-label" }, ["Scenario"]),
+        ...buttons,
+      ]),
+      stage,
+    ];
+  }
+
+  /** @param {LensesData} data */
+  #structure(data) {
+    const { contract } = data;
+    /** @type {Map<string, Requirement[]>} */
+    const parts = new Map();
+    for (const requirement of contract.requirements) {
+      const part = "part" in requirement ? requirement.part : "";
+      parts.set(part, [...(parts.get(part) ?? []), requirement]);
+    }
+    return [...parts].map(([part, requirements]) => {
+      const selector = contract.source.parts?.[part];
+      return el("section", { class: "seam-stack-6", "data-part": part }, [
+        el("div", { class: "seam-part" }, [
+          el("h2", {}, [part === "" ? "Whole component" : part]),
+          ...(selector === undefined ? [] : [el("span", { class: "seam-mono" }, [selector])]),
+        ]),
+        ...requirements.map((requirement) => this.#requirement(data, requirement)),
+      ]);
+    });
+  }
+
+  /**
+   * @param {LensesData} data
+   * @param {Requirement} requirement
+   */
+  #requirement(data, requirement) {
+    const { contract } = data;
+    const article = el(
+      "article",
+      { class: "seam-requirement", "data-requirement": requirement.id },
+      [
+        el("div", { class: "seam-stack-1" }, [
+          el("span", { class: "seam-label" }, [KINDS[requirement.kind]]),
+          el("h3", { class: "seam-requirement-id" }, [requirement.id]),
+          el("p", {}, [statement(requirement)]),
+        ]),
+      ],
+    );
+    if ("token" in requirement) {
+      const value = data.tokens[requirement.token];
+      article.append(
+        el("p", { class: "seam-mono" }, [
+          value === undefined
+            ? `${requirement.token} is not in ${contract.source.tokens}`
+            : `${requirement.token} = ${value}`,
+        ]),
+      );
+    }
+
+    // The latest observation in each scenario. One that was not observed says so.
+    const rows = data.scenarios.map((scenario) => {
+      const observation = data.observations.find(
+        (o) => o.requirement === requirement.id && o.scenario === scenario.id,
+      );
+      if (observation === undefined) {
+        return [
+          scenario.id,
+          "",
+          "",
+          el("seam-status", { state: "not-checked" }),
+          scenario.checked ? "No observation in the latest scan" : (scenario.reason ?? ""),
+        ];
+      }
+      const excepted = (contract.exceptions ?? []).some(
+        (e) =>
+          e.requirement === requirement.id &&
+          (e.scenario === undefined || e.scenario === scenario.id),
+      );
+      return [
+        scenario.id,
+        el("span", { class: "seam-mono" }, [observation.expected]),
+        el("span", { class: "seam-mono" }, [observation.observed]),
+        el("seam-status", { state: observation.outcome }),
+        observation.outcome === "fail" && excepted ? "Covered by a signed exception" : "",
+      ];
+    });
+    article.append(
+      table(
+        `Latest observation of ${requirement.id}`,
+        this.#scan === null
+          ? "Latest observation: no scan yet"
+          : `Latest observation, build ${shortBuild(this.#scan.build)}`,
+        ["Scenario", "Expected", "Observed", "Result", "Note"],
+        rows,
+      ),
+    );
+
+    const history = data.history[requirement.id] ?? [];
+    article.append(
+      el("div", { class: "seam-stack-2" }, [
+        el("span", { class: "seam-label" }, ["History"]),
+        history.length === 0
+          ? el("p", { class: "seam-muted" }, ["No history found in git for this requirement."])
+          : el(
+              "ol",
+              { class: "seam-history" },
+              history.map((change) => {
+                const what =
+                  change.change === "changed"
+                    ? `Changed ${(change.fields ?? []).join(", ")}`
+                    : change.change === "added"
+                      ? "Added"
+                      : "Removed";
+                return el("li", {}, [
+                  el("span", {}, [
+                    `${what}${change.revision === undefined ? "" : ` in revision ${change.revision}`}: ${change.subject}`,
+                  ]),
+                  el("span", { class: "seam-row-detail" }, [
+                    `${change.author}, ${dateTimeLabel(new Date(change.time))}, commit ${shortBuild(change.commit)}`,
+                  ]),
+                ]);
+              }),
+            ),
+      ]),
+    );
+    return article;
+  }
+
+  /** @param {LensesData} data */
+  #code(data) {
+    return [
+      el("p", { class: "seam-muted" }, [
+        "A line is marked only where a check recorded it as evidence. Checks that measure the rendered page record no line.",
+      ]),
+      ...data.sources.map((source) => {
+        const section = el("section", { class: "seam-stack-2", "data-source": source.path }, [
+          el("h2", { class: "seam-mono" }, [source.path]),
+        ]);
+        if (source.symbol !== undefined) {
+          section.append(
+            el("p", { class: "seam-muted" }, [`The contract names ${source.symbol} in this file.`]),
+          );
+        }
+        section.append(
+          el("p", { class: "seam-muted" }, [
+            source.marks.length === 0
+              ? "No check recorded a line in this file."
+              : `${plural(source.marks.length, "line")} marked: ${source.marks.map((mark) => `line ${mark.line} for ${mark.requirement}`).join(", ")}.`,
+          ]),
+        );
+        if (source.lines === null) {
+          section.append(
+            el("p", { class: "seam-notice" }, ["This file could not be read from the repo."]),
+          );
+          return section;
+        }
+        section.append(
+          el(
+            "div",
+            { class: "seam-scroll", role: "region", tabindex: "0", "aria-label": source.path },
+            [
+              el(
+                "ol",
+                { class: "seam-code" },
+                source.lines.map((text, i) => {
+                  const marks = source.marks.filter((mark) => mark.line === i + 1);
+                  const line = el("li", {}, [el("code", {}, [text === "" ? " " : text])]);
+                  if (marks.length > 0) {
+                    line.className = "seam-code-marked";
+                    line.append(
+                      el("span", { class: "seam-code-mark" }, [
+                        marks.map((mark) => mark.requirement).join(", "),
+                      ]),
+                    );
+                  }
+                  return line;
+                }),
+              ),
+            ],
+          ),
+        );
+        return section;
+      }),
+    ];
+  }
+
+  /**
+   * The "Propose a change" form. It writes a JSON Patch against the contract.
+   * @param {LensesData} data
+   * @param {HTMLElement} saved
+   */
+  #form(data, saved) {
+    const { contract } = data;
+    const selectId = uid("requirement");
+    const whyId = uid("why");
+    const select = /** @type {HTMLSelectElement} */ (
+      el(
+        "select",
+        { id: selectId, class: "seam-input" },
+        contract.requirements.map((r) => el("option", { value: r.id }, [r.id])),
+      )
+    );
+    const fields = el("div", { class: "seam-fields" });
+    const why = el("textarea", { id: whyId, class: "seam-input", rows: "3" });
+    const output = el("pre", { class: "seam-patch", tabindex: "0", "aria-label": "The patch" });
+    const status = el("p", { role: "status" });
+    const errors = el("ul", { class: "seam-errors" });
+    /** @type {Map<string, HTMLInputElement>} */
+    let inputs = new Map();
+
+    /** @returns {PatchOperation[]} */
+    const patch = () => {
+      const index = contract.requirements.findIndex((r) => r.id === select.value);
+      const requirement = contract.requirements[index];
+      if (requirement === undefined) return [];
+      /** @type {Record<string, unknown>} */
+      const current = { ...requirement };
+      /** @type {PatchOperation[]} */
+      const changes = [];
+      for (const [field, input] of inputs) {
+        const before = current[field];
+        const value =
+          typeof before === "number"
+            ? input.value.trim() === ""
+              ? null
+              : Number(input.value)
+            : Array.isArray(before)
+              ? input.value
+                  .split(",")
+                  .map((item) => item.trim())
+                  .filter((item) => item !== "")
+              : input.value;
+        if (JSON.stringify(value) !== JSON.stringify(before)) {
+          changes.push({ op: "replace", path: `/requirements/${index}/${field}`, value });
+        }
+      }
+      if (changes.length === 0) return [];
+      return [
+        // The guard: the patch applies only if this is still the requirement it was written for.
+        { op: "test", path: `/requirements/${index}/id`, value: requirement.id },
+        ...changes,
+        { op: "replace", path: "/revision", value: contract.revision + 1 },
+      ];
+    };
+
+    const preview = () => {
+      const operations = patch();
+      output.textContent =
+        operations.length === 0
+          ? "Change a value to see the patch."
+          : JSON.stringify(operations, null, 2);
+    };
+
+    const build = () => {
+      const requirement = contract.requirements.find((r) => r.id === select.value);
+      inputs = new Map();
+      fields.replaceChildren();
+      for (const [field, value] of Object.entries(requirement ?? {})) {
+        if (field === "id" || field === "kind") continue;
+        const id = uid("field");
+        const input = /** @type {HTMLInputElement} */ (
+          el("input", {
+            id,
+            class: "seam-input",
+            type: typeof value === "number" ? "number" : "text",
+            value: Array.isArray(value) ? value.join(", ") : String(value),
+          })
+        );
+        input.addEventListener("input", preview);
+        inputs.set(field, input);
+        fields.append(
+          el("div", { class: "seam-field" }, [
+            el("label", { for: id }, [
+              Object.hasOwn(FIELDS, field)
+                ? FIELDS[/** @type {keyof typeof FIELDS} */ (field)]
+                : field,
+            ]),
+            input,
+          ]),
+        );
+      }
+      if (inputs.size === 0) {
+        fields.append(
+          el("p", { class: "seam-muted" }, ["This requirement has no values to change."]),
+        );
+      }
+      preview();
+    };
+    select.addEventListener("change", build);
+    build();
+
+    const save = el("seam-button", { variant: "primary" }, ["Save proposal"]);
+    save.addEventListener("click", async () => {
+      status.textContent = "";
+      errors.replaceChildren();
+      const operations = patch();
+      const reason = /** @type {HTMLTextAreaElement} */ (why).value.trim();
+      const problems = [
+        ...(operations.length === 0 ? ["Change a value first."] : []),
+        ...(reason === "" ? ["Say why the change is needed."] : []),
+      ];
+      if (problems.length > 0) {
+        errors.replaceChildren(...problems.map((problem) => el("li", {}, [problem])));
+        return;
+      }
+      try {
+        /** @type {Awaited<ReturnType<typeof postData<SavedProposal>>>} */
+        const result = await postData("/api/proposals", {
+          contract: contract.id,
+          baseRevision: contract.revision,
+          reason,
+          patch: operations,
+        });
+        if (!result.ok) {
+          const refused = result.body.error?.errors ?? [
+            { code: "", pointer: "", message: result.body.error?.message ?? "refused" },
+          ];
+          errors.replaceChildren(
+            ...refused.map((e) =>
+              el("li", {}, [`${e.message}${e.code === "" ? "" : ` (${e.code})`}`]),
+            ),
+          );
+          return;
+        }
+        status.textContent = `Saved as seam-proposals/${result.body.data.id}.json. The patched contract is valid at revision ${contract.revision + 1}. Nothing signed has changed.`;
+        await this.#saved(saved);
+      } catch (error) {
+        errors.replaceChildren(
+          el("li", {}, [
+            `The proposal could not be sent: ${error instanceof Error ? error.message : error}`,
+          ]),
+        );
+      }
+    });
+
+    return el("section", { class: "seam-form", "aria-labelledby": "propose" }, [
+      el("div", { class: "seam-stack-2" }, [
+        el("h2", { id: "propose", class: "seam-section" }, ["Propose a change"]),
+        el("p", { class: "seam-muted" }, [
+          `This writes a JSON Patch against revision ${contract.revision} and saves it on this machine. It does not open a pull request, and nothing signed changes.`,
+        ]),
+      ]),
+      el("div", { class: "seam-field" }, [el("label", { for: selectId }, ["Requirement"]), select]),
+      fields,
+      el("div", { class: "seam-field" }, [el("label", { for: whyId }, ["Why"]), why]),
+      el("div", { class: "seam-stack-2" }, [
+        el("span", { class: "seam-label" }, ["Patch"]),
+        output,
+      ]),
+      el("div", {}, [save]),
+      status,
+      el("div", { role: "alert" }, [errors]),
+    ]);
+  }
+
+  /** @param {HTMLElement} section */
+  async #saved(section) {
+    /** @type {SavedProposal[]} */
+    let proposals = [];
+    try {
+      /** @type {import("./api.js").Envelope<SavedProposal[]>} */
+      const envelope = await getData("/api/proposals");
+      proposals = envelope.data.filter((p) => p.contract === this.#data?.contract.id);
+    } catch {
+      // The list is a convenience. The form above still reports each save.
+    }
+    section.replaceChildren(
+      el("h2", { id: "saved", class: "seam-label" }, ["Saved on this machine"]),
+      proposals.length === 0
+        ? el("p", { class: "seam-muted" }, ["No proposal saved yet."])
+        : el(
+            "ul",
+            { class: "seam-list" },
+            proposals.map((proposal) =>
+              el("li", {}, [
+                el("seam-row", {
+                  heading: proposal.reason,
+                  detail: `${proposal.id}.json · against revision ${proposal.baseRevision} · ${proposal.patch
+                    .filter((operation) => operation.op !== "test")
+                    .map((operation) => `${operation.path} = ${JSON.stringify(operation.value)}`)
+                    .join(", ")}`,
+                }),
+              ]),
+            ),
+          ),
+    );
+  }
+}
+
+customElements.define("seam-lenses", SeamLenses);

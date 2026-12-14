@@ -12,6 +12,8 @@
   --seam-color-border: #e6e6e6;
   --seam-color-border-soft: #ececec;
   --seam-color-border-strong: #d4d4d4;
+  /* A form field's edge is at least 3:1 against the page. */
+  --seam-color-border-input: #767676;
   --seam-color-inverse: #111111;
   --seam-color-on-inverse: #ffffff;
 

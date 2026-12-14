@@ -1,0 +1,458 @@
+// P15's exit checks: the Lenses screen and its "Propose a change" form, in a browser.
+
+import assert from "node:assert/strict";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import type { Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import {
+  applyPatch,
+  type Bundle,
+  type ContractVersion,
+  loadContract,
+  type Observation,
+  rebuildIndex,
+  validateContract,
+  validatePatch,
+} from "@seam/core";
+import { startServer } from "@seam/server";
+import { type Browser, chromium, type Page } from "playwright";
+import { smallTargets, targets, violations } from "./browser.ts";
+
+const repoRoot = join(import.meta.dirname, "..", "..", "..");
+const CONTRACT = join(".seam", "contracts", "plan-card.json");
+const RUN = "20261214T224510122Z-hosted-5a5a5a5";
+const BUILD = "5a5a5a5".padEnd(40, "0");
+const CSS = "examples/checkout/src/components/plan-card.css";
+
+const pilot = loadContract(join(repoRoot, CONTRACT));
+assert.ok(pilot.ok);
+const contract = pilot.contract;
+const IDS = contract.requirements.map((r) => r.id);
+const MAX = IDS.indexOf("features-max");
+
+/** One observation of every requirement in the default scenario. The long list did not run. */
+const observations: Observation[] = contract.requirements.map((r) => ({
+  contract: contract.id,
+  requirement: r.id,
+  scenario: "checkout-default",
+  check: r.kind,
+  expected: `expected ${r.id}`,
+  observed: `observed ${r.id}`,
+  outcome: r.kind === "manual" ? "needs-person" : "pass",
+  ...(r.kind === "token-binding" ? { evidence: `${CSS}:7` } : {}),
+}));
+
+const bundle: Bundle = {
+  run: RUN,
+  runner: "hosted",
+  scanner: "0.1.0",
+  inputs: {
+    target: "https://example.test",
+    build: BUILD,
+    contracts: [
+      { id: contract.id, revision: contract.revision, commit: BUILD, tokens: "7cb1cdf156c3" },
+    ],
+  },
+  coverage: {
+    checked: ["checkout-default"],
+    notChecked: [{ scenario: "checkout-long-list", reason: "fixture missing" }],
+  },
+  observations,
+};
+
+/** The contract file's history: every requirement added, then the feature limit raised. */
+const versions: ContractVersion[] = [
+  {
+    commit: "b".repeat(40),
+    time: "2026-12-13T10:00:00.000Z",
+    author: "Example Person",
+    subject: "Raise the feature limit",
+    text: JSON.stringify(contract),
+  },
+  {
+    commit: "a".repeat(40),
+    time: "2026-12-12T09:00:00.000Z",
+    author: "Example Person",
+    subject: "Add the contract",
+    text: JSON.stringify({
+      ...contract,
+      revision: contract.revision - 1,
+      requirements: contract.requirements.map((r) =>
+        r.kind === "max-count" ? { ...r, max: 5 } : r,
+      ),
+    }),
+  },
+];
+
+function sampleRoot(scanned = true): string {
+  const root = mkdtempSync(join(tmpdir(), "seam-lenses-"));
+  for (const path of [".seam", "tokens", "examples/checkout/src/components"]) {
+    cpSync(join(repoRoot, path), join(root, path), { recursive: true });
+  }
+  if (scanned) {
+    mkdirSync(join(root, "seam-bundles"));
+    writeFileSync(join(root, "seam-bundles", `${RUN}.json`), JSON.stringify(bundle));
+    assert.equal(rebuildIndex(join(root, "seam.db"), join(root, "seam-bundles")).ok, true);
+  }
+  return root;
+}
+
+const servers: Server[] = [];
+let browser: Browser;
+
+async function serve(root: string): Promise<string> {
+  const started = await startServer({ root, port: 0, contractVersions: () => versions });
+  servers.push(started.server);
+  return started.url;
+}
+
+before(async () => {
+  browser = await chromium.launch();
+});
+after(async () => {
+  await browser?.close();
+  for (const server of servers) server.close();
+});
+
+async function open(
+  url: string,
+  query = "",
+  viewport = { width: 1280, height: 900 },
+): Promise<Page> {
+  const context = await browser.newContext({ viewport, locale: "en-US", timezoneId: "UTC" });
+  const page = await context.newPage();
+  // The scan target does not exist. A blank page stands in for the product.
+  await page.route("https://example.test/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<!doctype html><title>product</title><p>product</p>",
+    }),
+  );
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(`${url}/lenses.html${query}`);
+  await page.waitForSelector("seam-lenses[ready]");
+  assert.deepEqual(errors, [], "the page threw");
+  return page;
+}
+
+/** The cells of each row of one requirement's observation table. */
+const observed = (page: Page, id: string) =>
+  page
+    .locator(`[data-requirement="${id}"] tbody tr`)
+    .evaluateAll((rows) =>
+      rows.map((row) =>
+        [...row.children].map((cell) => (cell.textContent ?? "").trim()).join(" | "),
+      ),
+    );
+
+const history = (page: Page, id: string) =>
+  page.locator(`[data-requirement="${id}"] .seam-history li > span:first-child`).allTextContents();
+
+// Exit check: each requirement shows its latest observation and its history.
+test("each requirement shows its latest observation and its history", async () => {
+  const page = await open(await serve(sampleRoot()), "?lens=structure");
+  assert.deepEqual(
+    // Structure groups requirements by part, so the order differs from the file's.
+    (
+      await page
+        .locator("[data-requirement]")
+        .evaluateAll((all) => all.map((a) => a.getAttribute("data-requirement")))
+    ).sort(),
+    [...IDS].sort(),
+  );
+  for (const requirement of contract.requirements) {
+    const id = requirement.id;
+    const result = requirement.kind === "manual" ? "Needs a person" : "Pass";
+    assert.deepEqual(
+      await observed(page, id),
+      [
+        `checkout-default | expected ${id} | observed ${id} | ${result} | `,
+        // The scenario that did not run reads as not checked, never as a pass.
+        "checkout-long-list |  |  | Not checked | fixture missing",
+      ],
+      id,
+    );
+    assert.equal(
+      await page.locator(`[data-requirement="${id}"] caption`).textContent(),
+      "Latest observation, build 5a5a5a5",
+    );
+    const expected =
+      id === "features-max"
+        ? [
+            `Changed max in revision ${contract.revision}: Raise the feature limit`,
+            `Added in revision ${contract.revision - 1}: Add the contract`,
+          ]
+        : [`Added in revision ${contract.revision - 1}: Add the contract`];
+    assert.deepEqual(await history(page, id), expected, id);
+  }
+  assert.equal(
+    await page
+      .locator('[data-requirement="features-max"] .seam-history .seam-row-detail')
+      .first()
+      .textContent(),
+    "Example Person, Dec 13, 10:00 AM, commit bbbbbbb",
+  );
+  // Structure maps parts to requirements and tokens.
+  assert.deepEqual(await page.locator("[data-part] > .seam-part h2").allTextContents(), [
+    "root",
+    "price",
+    "features",
+    "action",
+    "Whole component",
+  ]);
+  assert.equal(
+    await page.locator('[data-part="root"] .seam-part .seam-mono').textContent(),
+    "[data-seam='plan-card']",
+  );
+  assert.equal(
+    await page.locator('[data-requirement="padding-binding"] > p.seam-mono').textContent(),
+    "space.6 = 24px",
+  );
+  await page.close();
+});
+
+// Exit check: a patch from the form still validates after it is applied to the contract.
+test("a patch from the form still validates after it is applied to the contract", async () => {
+  const root = sampleRoot();
+  const signed = readFileSync(join(root, CONTRACT), "utf8");
+  const page = await open(await serve(root));
+  await page.getByLabel("Requirement").selectOption("features-max");
+  await page.getByLabel("Maximum").fill("8");
+  await page.getByLabel("Why").fill("Team plans list eight features.");
+  const patch = [
+    { op: "test", path: `/requirements/${MAX}/id`, value: "features-max" },
+    { op: "replace", path: `/requirements/${MAX}/max`, value: 8 },
+    { op: "replace", path: "/revision", value: contract.revision + 1 },
+  ];
+  assert.deepEqual(JSON.parse((await page.locator(".seam-patch").textContent()) ?? ""), patch);
+
+  await page.getByRole("button", { name: "Save proposal" }).click();
+  await page.waitForFunction(() => document.querySelector("[role=status]")?.textContent !== "");
+  const [file] = readdirSync(join(root, "seam-proposals"));
+  assert.ok(file !== undefined);
+  assert.equal(
+    await page.locator("seam-lenses [role=status]").textContent(),
+    `Saved as seam-proposals/${file}. The patched contract is valid at revision ${contract.revision + 1}. Nothing signed has changed.`,
+  );
+
+  // The saved file, read back and applied by hand, gives a valid contract.
+  const saved: unknown = JSON.parse(readFileSync(join(root, "seam-proposals", file), "utf8"));
+  assert.ok(typeof saved === "object" && saved !== null && "patch" in saved);
+  const read = validatePatch(saved.patch);
+  assert.ok(read.ok);
+  assert.deepEqual(read.patch, patch);
+  const applied = applyPatch(JSON.parse(signed), read.patch);
+  assert.ok(applied.ok);
+  const valid = validateContract(applied.value);
+  assert.ok(valid.ok, JSON.stringify(valid));
+  assert.equal(valid.contract.revision, contract.revision + 1);
+  const changed = valid.contract.requirements[MAX];
+  assert.equal(changed?.kind === "max-count" && changed.max, 8);
+
+  // The signed contract is untouched, and the proposal is listed on the page.
+  assert.equal(readFileSync(join(root, CONTRACT), "utf8"), signed);
+  assert.deepEqual(
+    await page
+      .locator("section[aria-labelledby=saved] seam-row")
+      .evaluateAll((rows) => rows.map((r) => r.getAttribute("heading"))),
+    ["Team plans list eight features."],
+  );
+  assert.equal(await page.locator("seam-lenses .seam-errors li").count(), 0);
+  await page.close();
+});
+
+test("a change that would break the contract is refused with the reason, and nothing is saved", async () => {
+  const root = sampleRoot();
+  const page = await open(await serve(root));
+  const errors = () => page.locator("seam-lenses .seam-errors li").allTextContents();
+  const save = page.getByRole("button", { name: "Save proposal" });
+
+  // Nothing changed and no reason given.
+  await save.click();
+  assert.deepEqual(await errors(), ["Change a value first.", "Say why the change is needed."]);
+
+  // A pattern that is not a regular expression.
+  await page.getByLabel("Requirement").selectOption("action-name");
+  await page.getByLabel("Name pattern").fill("^Choose (");
+  await page.getByLabel("Why").fill("Loosen the name.");
+  await save.click();
+  await page.waitForSelector(".seam-errors li");
+  assert.equal((await errors()).length, 1);
+  assert.match((await errors())[0] ?? "", /\(contract\/invalid-pattern\)$/);
+
+  // A token that does not exist.
+  await page.getByLabel("Requirement").selectOption("padding-binding");
+  await page.getByLabel("Token").fill("space.99");
+  await save.click();
+  await page.waitForFunction(() =>
+    document.querySelector(".seam-errors li")?.textContent?.includes("unknown-token"),
+  );
+
+  // An empty number.
+  await page.getByLabel("Requirement").selectOption("features-max");
+  await page.getByLabel("Maximum").fill("");
+  await save.click();
+  await page.waitForFunction(() =>
+    document.querySelector(".seam-errors li")?.textContent?.includes("schema/"),
+  );
+
+  assert.equal(await page.locator("seam-lenses [role=status]").textContent(), "");
+  assert.equal(existsSync(join(root, "seam-proposals")), false);
+  await page.close();
+});
+
+test("Canvas shows a scenario from the scanned address, and says when one was not checked", async () => {
+  const page = await open(await serve(sampleRoot()));
+  const panel = page.locator("[role=tabpanel]:not([hidden])");
+  assert.deepEqual(await panel.locator("[aria-pressed=true]").allTextContents(), [
+    "checkout-default",
+  ]);
+  const frame = panel.locator("iframe");
+  assert.equal(await frame.getAttribute("src"), "https://example.test/checkout?fixture=plans");
+  assert.deepEqual(
+    [
+      await frame.getAttribute("width"),
+      await frame.getAttribute("height"),
+      await frame.getAttribute("sandbox"),
+    ],
+    ["1280", "800", "allow-scripts allow-same-origin"],
+  );
+  assert.match(
+    (await panel.locator("p.seam-muted").textContent()) ?? "",
+    /It is not a picture from the scan\. The latest scan checked build 5a5a5a5\.$/,
+  );
+  assert.equal(await panel.locator(".seam-notice").count(), 0);
+
+  await panel.getByRole("button", { name: "checkout-long-list" }).click();
+  assert.equal(
+    await panel.locator("iframe").getAttribute("src"),
+    "https://example.test/checkout?fixture=plans-long",
+  );
+  assert.equal(await panel.locator("iframe").getAttribute("width"), "390");
+  assert.equal(
+    await panel.locator(".seam-notice").textContent(),
+    "The latest scan did not check this scenario: fixture missing.",
+  );
+  assert.ok((await panel.locator(".seam-facts").textContent())?.includes("Fixtureplans-long"));
+  await page.close();
+});
+
+test("Code marks only the line a check recorded", async () => {
+  const page = await open(await serve(sampleRoot()), "?lens=code");
+  const css = page.locator(`[data-source="${CSS}"]`);
+  assert.equal(
+    await css.locator("p.seam-muted").textContent(),
+    "1 line marked: line 7 for padding-binding.",
+  );
+  const marked = css.locator("li.seam-code-marked");
+  assert.equal(await marked.count(), 1);
+  assert.equal(await marked.locator("code").textContent(), "  padding: var(--space-6);");
+  assert.equal(await marked.locator(".seam-code-mark").textContent(), "padding-binding");
+  assert.equal(
+    await css.locator("ol.seam-code > li").nth(6).getAttribute("class"),
+    "seam-code-marked",
+  );
+
+  const code = page.locator('[data-source="examples/checkout/src/components/PlanCard.ts"]');
+  assert.deepEqual(await code.locator("p.seam-muted").allTextContents(), [
+    "The contract names createPlanCard in this file.",
+    "No check recorded a line in this file.",
+  ]);
+  assert.equal(await code.locator("li.seam-code-marked").count(), 0);
+  assert.ok((await code.locator("ol.seam-code > li").count()) > 20);
+  await page.close();
+});
+
+test("with no scan, every lens says so instead of showing a clean result", async () => {
+  const page = await open(await serve(sampleRoot(false)));
+  assert.equal(
+    await page.locator("[role=tabpanel]:not([hidden]) .seam-notice").textContent(),
+    "No scan yet, so there is no address to show this scenario from.",
+  );
+  assert.equal(await page.locator("iframe").count(), 0);
+  await page.getByRole("tab", { name: "Structure" }).click();
+  assert.equal(
+    await page.locator('[data-requirement="axe-clean"] caption').textContent(),
+    "Latest observation: no scan yet",
+  );
+  assert.deepEqual(await observed(page, "axe-clean"), [
+    "checkout-default |  |  | Not checked | not in the latest scan",
+    "checkout-long-list |  |  | Not checked | not in the latest scan",
+  ]);
+  assert.equal(await page.locator("seam-status[state=pass]").count(), 0);
+  assert.deepEqual(await violations(page), []);
+  await page.close();
+});
+
+test("every lens passes axe and keeps every target at 44 by 44 px, wide and narrow", async () => {
+  const url = await serve(sampleRoot());
+  for (const viewport of [
+    { width: 1280, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    for (const lens of ["canvas", "structure", "code"]) {
+      const page = await open(url, `?lens=${lens}`, viewport);
+      const where = `${lens} at ${viewport.width}px`;
+      assert.equal(
+        (await page.locator("[role=tab][aria-selected=true]").textContent())?.toLowerCase(),
+        lens,
+      );
+      assert.deepEqual(await violations(page), [], where);
+      assert.ok((await targets(page)).length >= 12, where);
+      assert.deepEqual(await smallTargets(page), [], where);
+      await page.close();
+    }
+  }
+});
+
+test("the lenses and the form work by keyboard alone", async () => {
+  const root = sampleRoot();
+  const page = await open(await serve(root));
+  await page.getByRole("tab", { name: "Canvas" }).focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.locator("[role=tab][aria-selected=true]").textContent(), "Structure");
+  assert.ok(await page.locator('[data-requirement="padding-binding"]').isVisible());
+  await page.keyboard.press("ArrowRight");
+  assert.ok(await page.locator("ol.seam-code").first().isVisible());
+
+  // The form: choose a requirement, change a value, say why, save.
+  await page.getByLabel("Requirement").focus();
+  await page.keyboard.type("features-max");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  assert.equal(
+    await page.evaluate(
+      () => (document.activeElement as HTMLInputElement | null)?.labels?.[0]?.textContent,
+    ),
+    "Maximum",
+  );
+  assert.equal(
+    await page.evaluate(
+      () => getComputedStyle(document.activeElement ?? document.body).outlineStyle,
+    ),
+    "solid",
+  );
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("7");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Seven fits the phone layout.");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Save proposal");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector("[role=status]")?.textContent !== "");
+  assert.equal(readdirSync(join(root, "seam-proposals")).length, 1);
+  await page.close();
+});
