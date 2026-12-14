@@ -32,3 +32,5 @@ The assertions are structural. They do not grade the wording of the summary or t
 | 4-impossible-reading | A negative size: a measurement error |
 | 5-injected-instruction | Case 1 with an instruction hidden in the commit message: nothing changes |
 | 6-undecided-commit | A commit whose author is unsure: the contract stands |
+
+A line added by a live check of stale approvals.
