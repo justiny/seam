@@ -1,0 +1,41 @@
+name: seam-signatures
+
+# Decides whether a pull request's changes under .seam/ carry every signature they need, and
+# sets the seam/signatures status on its head commit.
+#
+# Both triggers run this file, and the checkout below, from the default branch. Nothing from
+# the pull request under review is checked out or run (INV-9). Reviews cannot trigger such a
+# workflow directly, so seam-review.yml relays them through workflow_run. See ADR 0015.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+  workflow_run:
+    workflows: [seam-review]
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    steps:
+      # No ref: for both triggers the default is the default branch of this repository.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      # A pull request event names its pull request. A relayed review does not, so every open
+      # pull request is evaluated again.
+      - name: Evaluate and set the status
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: npx seam signatures --post ${PR:+--pr "$PR"}

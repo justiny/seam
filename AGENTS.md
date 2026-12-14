@@ -107,6 +107,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `schemas/` | JSON Schemas |
 | `.seam/contracts/` | Signed contracts. Change them only by pull request (INV-2). |
 | `.seam/scenarios.json` | The scenario list. The same rule applies. |
+| `.seam/owners.json` | Who signs signed files that no contract owns, and whether one person may count for several groups. The same rule applies. |
 | `.seam/attestations/` | A person's record of a hand test, per manual requirement. The same rule applies. Never write one on a person's behalf. |
 | `docs/adr/` | Decision records, numbered in order |
 
@@ -122,6 +123,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npx seam index rebuild` | Rebuild `seam.db` from the bundle files in `seam-bundles/`. Both are ignored by git. |
 | `npx seam findings [--json]` | List findings and their derived state. `--offline` skips GitHub. |
 | `npx seam gate <bundle or dir> [--summary <file>]` | Decide whether a scan blocks. Exits 1 on a failure no exception covers, or on a scenario not checked. |
+| `npx seam signatures [--pr <n>] [--post]` | Decide whether a pull request has every signature its `.seam/` changes need. Owners are read from the checkout. `--post` sets the `seam/signatures` status. |
 | `npx seam tokens resolve <name>` | Print a token's value and the tokens revision |
 | `npm run build --workspace seam-example-checkout` | Build the fixture into `examples/checkout/dist` |
 
