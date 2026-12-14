@@ -302,3 +302,91 @@ test("the pull request text says it is an agent's read, and links each piece of 
   assert.ok(body.includes("expected `24px`, observed `24px` (pass)"));
   assert.ok(draftBody(root, draft()).includes(`in scan \`${RUN}\``));
 });
+
+const revisionBump = { op: "replace", path: "/revision", value: REVISION + 1 } as const;
+const entry = {
+  requirement: "padding-rendered",
+  scenario: "checkout-default",
+  reason: "Temporary",
+};
+
+test("an exception can create a missing list but cannot replace existing exceptions", () => {
+  const root = fixtureRoot();
+  const create = draft({
+    kind: "exception",
+    contractPatch: [{ op: "add", path: "/exceptions", value: [entry] }, revisionBump],
+  });
+  const path = join(root, ".seam/contracts/plan-card.json");
+  const contract = structuredClone(signed);
+  contract.exceptions = [
+    { requirement: "features-max", scenario: "checkout-long-list", reason: "Fixture" },
+  ];
+  writeFileSync(path, JSON.stringify(contract));
+  assert.deepEqual(codes(root, create), ["draft/patch-out-of-bounds"]);
+  delete contract.exceptions;
+  writeFileSync(path, JSON.stringify(contract));
+  assert.deepEqual(codes(root, create), []);
+});
+
+test("a draft must make exactly one substantive change", () => {
+  const root = fixtureRoot();
+  const append = { op: "add", path: "/exceptions/-", value: entry } as const;
+  for (const contractPatch of [[revisionBump], [append, append, revisionBump]]) {
+    assert.deepEqual(codes(root, draft({ kind: "exception", contractPatch })), [
+      "draft/exception-count",
+    ]);
+  }
+  const guard = {
+    op: "test",
+    path: `/requirements/${INDEX}/id`,
+    value: "padding-rendered",
+  } as const;
+  const same = {
+    op: "replace",
+    path: `/requirements/${INDEX}/token`,
+    value: signed.requirements[INDEX].token,
+  } as const;
+  for (const contractPatch of [
+    [guard, revisionBump],
+    [guard, same, revisionBump],
+  ]) {
+    assert.deepEqual(codes(root, draft({ kind: "change-contract", contractPatch })), [
+      "draft/patch-empty",
+    ]);
+  }
+});
+
+test("a passing observation alone cannot justify an exception", () => {
+  const key = KEY.replace("checkout-default", "checkout-long-list");
+  const answer = draft({
+    findingKey: key,
+    kind: "exception",
+    evidenceRefs: [OTHER],
+    contractPatch: [
+      { op: "add", path: "/exceptions/-", value: { ...entry, scenario: "checkout-long-list" } },
+      revisionBump,
+    ],
+  });
+  assert.deepEqual(codes(fixtureRoot(), answer, key), ["draft/unknown-finding"]);
+});
+
+test("rechecking a saved draft requires the latest failure and rejects a later pass", () => {
+  const root = fixtureRoot();
+  const dir = join(root, "seam-bundles");
+  const bundle: Bundle = JSON.parse(readFileSync(join(dir, `${RUN}.json`), "utf8"));
+  const observation = bundle.observations[0];
+  assert.ok(observation);
+  function record(run: string) {
+    writeFileSync(join(dir, `${run}.json`), JSON.stringify({ ...bundle, run }));
+    assert.ok(rebuildIndex(join(root, "seam.db"), dir).ok);
+  }
+  const newer = RUN.replace("2245", "2246");
+  record(newer);
+  assert.deepEqual(codes(root, draft()), ["draft/evidence-misses-finding"]);
+  const current = draft({ evidenceRefs: [REF.replace(RUN, newer), OTHER] });
+  assert.deepEqual(codes(root, current), []);
+  observation.outcome = "pass";
+  observation.observed = observation.expected;
+  record(RUN.replace("2245", "2247"));
+  assert.deepEqual(codes(root, current), ["draft/not-open"]);
+});

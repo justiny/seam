@@ -108,6 +108,11 @@ function contractFor(root: string, component: string): Contract | undefined {
   return loaded.ok ? loaded.contract : undefined;
 }
 
+function requirementParts(requirement: Requirement): string[] {
+  if (requirement.kind === "largest-text") return [requirement.part, ...requirement.than];
+  return "part" in requirement ? [requirement.part] : [];
+}
+
 /**
  * The part names the contract already uses: those its source maps to selectors, and those its
  * requirements name. A part no requirement has named yet is not known here.
@@ -115,8 +120,7 @@ function contractFor(root: string, component: string): Contract | undefined {
 function partNames(contract: Contract): string[] {
   const named = new Set(Object.keys(contract.source.parts ?? {}));
   for (const requirement of contract.requirements) {
-    if ("part" in requirement) named.add(requirement.part);
-    if (requirement.kind === "largest-text") for (const part of requirement.than) named.add(part);
+    for (const part of requirementParts(requirement)) named.add(part);
   }
   return [...named].sort();
 }
@@ -387,6 +391,20 @@ export function checkIntent(root: string, component: string, value: unknown): In
         refuse(
           "intent/patch-out-of-bounds",
           "the patch must leave one requirement added or changed",
+        ),
+      ],
+    };
+  }
+  const known = partNames(contract);
+  const unknown = requirementParts(after).find((part) => !known.includes(part));
+  if (unknown !== undefined) {
+    return {
+      ok: false,
+      errors: [
+        refuse(
+          "intent/unknown-part",
+          `part "${unknown}" was not in the model input`,
+          "/contractPatch",
         ),
       ],
     };
