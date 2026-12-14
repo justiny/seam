@@ -19,6 +19,7 @@ export {
   runTime,
   validateBundle,
 } from "./bundle.ts";
+export { checkoutRepo, personToken } from "./checkout.ts";
 export {
   ASSERTION_KINDS,
   type AssertionKind,
@@ -39,6 +40,7 @@ export {
   loadDismissed,
   validateDismissed,
 } from "./dismissed.ts";
+export { type Envelope, readContracts, readEnvelope } from "./envelope.ts";
 export {
   deriveFindings,
   type Finding,
@@ -101,7 +103,9 @@ export {
 export {
   type ContractFileReview,
   decline,
+  type PublishedDraft,
   type PullReview,
+  publishDraft,
   publishProposal,
   ReviewError,
   readReview,
@@ -140,6 +144,7 @@ export {
   tokenCustomProperty,
   tokenNames,
 } from "./tokens.ts";
+export { listUsages, type Usage } from "./usages.ts";
 export { isRecord, type ValidationError } from "./validation.ts";
 export {
   CONTRACTS_DIR,

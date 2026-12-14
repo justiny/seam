@@ -7,7 +7,7 @@ import { type Contract, loadContract, validateContract } from "./contract.ts";
 import { formatSigned } from "./format.ts";
 import { FakeGitHub, unreachableGitHub } from "./github.ts";
 import { loadProposal, saveProposal } from "./proposal.ts";
-import { decline, publishProposal, ReviewError, readReview, sign } from "./review.ts";
+import { decline, publishDraft, publishProposal, ReviewError, readReview, sign } from "./review.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
 const PATH = ".seam/contracts/plan-card.json";
@@ -274,4 +274,36 @@ test("a proposal is checked again against the default branch before anything is 
     publishProposal(missing, root, "../.seam/owners"),
     refused("proposal/unknown", 404),
   );
+});
+
+test("an agent's draft is published by a bot, once per finding, and never by an owner", async () => {
+  const { root, id } = rootWithProposal();
+  const proposal = loadProposal(root, id);
+  assert.ok(proposal);
+  const key = "plan-card/features-max/checkout-long-list/max-count";
+  const signed = readFileSync(join(repoRoot, PATH), "utf8");
+  const bot = new FakeGitHub([]);
+  bot.viewerPerson = { login: "seam-bot", bot: true };
+  bot.files.set(`main:${PATH}`, signed);
+
+  const now = new Date("2026-12-14T10:00:00.000Z");
+  const first = await publishDraft(bot, root, proposal, key, now);
+  assert.deepEqual(first, {
+    pullRequest: { number: 101, url: "https://example.test/pull/101" },
+    reused: false,
+  });
+  assert.equal(bot.opened[0]?.head, `seam/draft-plan-card-r${base.revision}-20261214T100000000Z`);
+  assert.match(bot.opened[0]?.body ?? "", new RegExp(`\nSeam-Finding: ${key}$`));
+  assert.deepEqual(await publishDraft(bot, root, proposal, key, now), { ...first, reused: true });
+  assert.equal(bot.opened.length, 1);
+
+  // Case does not hide an owner.
+  const owner = new FakeGitHub([]);
+  owner.viewerPerson = { login: "JustinY", bot: false };
+  owner.files.set(`main:${PATH}`, signed);
+  await assert.rejects(
+    publishDraft(owner, root, proposal),
+    refused("proposal/author-is-owner", 403),
+  );
+  assert.deepEqual([owner.opened.length, owner.puts.length], [0, 0]);
 });

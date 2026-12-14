@@ -13,7 +13,6 @@ import {
   type Contract,
   type ContractVersion,
   checkProposal,
-  contractPaths,
   DB_FILE,
   decline,
   type GitHubPort,
@@ -22,7 +21,6 @@ import {
   latestBundlePath,
   listProposals,
   loadBundle,
-  loadContract,
   loadScenarios,
   loadTokens,
   type Observation,
@@ -31,6 +29,8 @@ import {
   publishProposal,
   type RequirementChange,
   ReviewError,
+  readContracts,
+  readEnvelope,
   readFindings,
   readIndex,
   readReview,
@@ -122,14 +122,6 @@ export type LedgerEntry =
       failed: number;
     };
 
-/** What every response carries, so a reader always knows how fresh and how complete it is. */
-interface Envelope {
-  /** Revision of each contract in the checkout, by id. */
-  contractRevision: Record<string, number>;
-  latestScan: { run: string; build: string; time: string } | null;
-  coverage: { checked: string[]; notChecked: { scenario: string; reason: string }[] } | null;
-}
-
 const UI_DIR = resolve(import.meta.dirname, "..", "..", "ui", "public");
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -212,23 +204,8 @@ export function gitContractVersions(root: string, path: string): ContractVersion
     });
 }
 
-function loadContracts(root: string): Contract[] {
-  return contractPaths(root).flatMap((path) => {
-    const loaded = loadContract(path);
-    return loaded.ok ? [loaded.contract] : [];
-  });
-}
-
-function envelope(root: string): Envelope {
-  const index = readIndex(resolve(root, DB_FILE));
-  const scan = index.ok ? index.index.latestScan : undefined;
-  return {
-    contractRevision: Object.fromEntries(loadContracts(root).map((c) => [c.id, c.revision])),
-    latestScan:
-      scan === undefined ? null : { run: scan.run, build: scan.build, time: runTime(scan.run) },
-    coverage: scan === undefined ? null : { checked: scan.checked, notChecked: scan.notChecked },
-  };
-}
+const loadContracts = readContracts;
+const envelope = readEnvelope;
 
 class NotFound extends Error {}
 

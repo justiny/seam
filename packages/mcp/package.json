@@ -4,7 +4,18 @@
   "private": true,
   "type": "module",
   "description": "MCP server that gives coding agents the same facts a person sees.",
+  "bin": {
+    "seam-mcp": "./src/bin.ts"
+  },
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.5.0",
+    "@seam/core": "0.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0"
   }
 }
