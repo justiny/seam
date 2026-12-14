@@ -19,7 +19,10 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "moduleDetection": "force",
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    // The UI is plain JavaScript the browser loads as written. It is typechecked through JSDoc.
+    "allowJs": true,
+    "checkJs": true
   },
-  "include": ["packages/*/src/**/*.ts"]
+  "include": ["packages/*/src/**/*.ts", "packages/ui/public/**/*.js"]
 }

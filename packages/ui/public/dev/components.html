@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Seam components</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../seam.css" />
+    <script type="module" src="../elements.js"></script>
+  </head>
+  <body>
+    <seam-shell active="drift" app="Checkout app" drift-count="2">
+      <header class="seam-bar">
+        <span>Checkout / Components</span>
+        <seam-coverage
+          id="coverage-bar"
+          checked="6"
+          not-checked="2"
+          build="4f2c1a0d98b7612de496b741af8c1d3fb5a75099"
+          time="2026-12-14T04:11:00Z"
+          now="2026-12-14T04:15:00Z"
+        ></seam-coverage>
+      </header>
+      <div class="seam-page">
+        <section>
+          <h1>Components</h1>
+          <p class="seam-muted">
+            Every base element in each of its states. The rail on the left is seam-shell.
+          </p>
+        </section>
+
+        <section aria-labelledby="buttons">
+          <h2 id="buttons">seam-button</h2>
+          <div class="seam-inline">
+            <seam-button id="button-secondary">Keep design</seam-button>
+            <seam-button id="button-primary" variant="primary">Use agent's fix</seam-button>
+            <seam-button id="button-disabled" disabled>Sign (not your group)</seam-button>
+            <seam-button id="button-link" href="#buttons">Open pull request</seam-button>
+            <seam-button id="button-short">OK</seam-button>
+          </div>
+          <p class="seam-muted">Clicked: <output id="clicked">nothing yet</output></p>
+        </section>
+
+        <section aria-labelledby="tabs">
+          <h2 id="tabs">seam-tabs</h2>
+          <seam-tabs id="lenses" label="Lenses">
+            <section data-label="Canvas"><p>The component as a scenario draws it.</p></section>
+            <section data-label="Structure"><p>Parts, mapped to requirements and tokens.</p></section>
+            <section data-label="Code"><p>The source, with requirement lines marked.</p></section>
+          </seam-tabs>
+        </section>
+
+        <section aria-labelledby="statuses">
+          <h2 id="statuses">seam-status</h2>
+          <div class="seam-inline">
+            <seam-status state="open"></seam-status>
+            <seam-status state="change-pending"></seam-status>
+            <seam-status state="verified"></seam-status>
+            <seam-status state="excepted"></seam-status>
+            <seam-status state="dismissed"></seam-status>
+            <seam-status state="needs-person"></seam-status>
+            <seam-status state="pass"></seam-status>
+            <seam-status state="fail"></seam-status>
+            <seam-status state="not-checked"></seam-status>
+          </div>
+          <p class="seam-muted">Orange is used for "needs a person" and nothing else.</p>
+        </section>
+
+        <section aria-labelledby="rows">
+          <h2 id="rows">seam-row</h2>
+          <ul class="seam-list">
+            <li><seam-row
+              heading="Padding is not bound to space.6"
+              detail="plan-card · checkout-default"
+              state="open"
+              href="#rows"
+              current
+            ></seam-row></li>
+            <li><seam-row
+              heading="Padding renders 20px, expected 24px"
+              detail="plan-card · checkout-long-list"
+              state="change-pending"
+              href="#rows"
+            ></seam-row></li>
+            <li><seam-row
+              heading="Keyboard and screen reader"
+              detail="No attestation for revision 4"
+              state="needs-person"
+              href="#rows"
+            ></seam-row></li>
+            <li><seam-row heading="A row with no link" detail="It is text, not a target" state="verified"></seam-row></li>
+            <li><seam-row heading="A row with a heading only"></seam-row></li>
+          </ul>
+        </section>
+
+        <section aria-labelledby="coverage">
+          <h2 id="coverage">seam-coverage</h2>
+          <seam-coverage
+            checked="2"
+            not-checked="0"
+            build="1c42ab3b27b6a7df14a1e0cc5b841ce17e7c60c8"
+            time="2026-12-14T04:03:52Z"
+            now="2026-12-14T06:03:52Z"
+          ></seam-coverage>
+          <seam-coverage
+            checked="1"
+            not-checked="1"
+            build="b583952d98b7612de496b741af8c1d3fb5a75099"
+            time="2026-12-11T04:00:09Z"
+            now="2026-12-14T04:00:09Z"
+          ></seam-coverage>
+          <seam-coverage id="coverage-empty"></seam-coverage>
+        </section>
+
+        <section aria-labelledby="concerns">
+          <h2 id="concerns">Owner groups</h2>
+          <div class="seam-inline">
+            <span class="seam-concern" data-concern="appearance">Appearance</span>
+            <span class="seam-concern" data-concern="behavior">Behavior</span>
+            <span class="seam-concern" data-concern="accessibility">Accessibility</span>
+          </div>
+        </section>
+      </div>
+    </seam-shell>
+    <script type="module">
+      const output = document.getElementById("clicked");
+      for (const button of document.querySelectorAll("seam-button")) {
+        button.addEventListener("click", () => {
+          output.textContent = button.id;
+        });
+      }
+    </script>
+  </body>
+</html>

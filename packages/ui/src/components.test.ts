@@ -1,0 +1,276 @@
+// P13's exit checks, run against the real pages in a browser.
+
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import type { Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { startServer } from "@seam/server";
+import axeCore from "axe-core";
+import { type Browser, chromium, type Page } from "playwright";
+
+let server: Server;
+let browser: Browser;
+let base: string;
+
+before(async () => {
+  // An empty repo root: these pages need the UI files, not any data.
+  const started = await startServer({ root: mkdtempSync(join(tmpdir(), "seam-ui-")), port: 0 });
+  server = started.server;
+  base = started.url;
+  browser = await chromium.launch();
+});
+after(async () => {
+  await browser?.close();
+  server?.close();
+});
+
+async function open(path: string, viewport = { width: 1180, height: 900 }): Promise<Page> {
+  const page = await browser.newPage({ viewport });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(`${base}${path}`);
+  await page.waitForFunction(() => customElements.get("seam-coverage") !== undefined);
+  assert.deepEqual(errors, [], "the page threw");
+  return page;
+}
+
+/** Runs axe on the whole page. Each violation is its rule id and the elements at fault. */
+async function violations(page: Page): Promise<string[]> {
+  await page.evaluate(axeCore.source);
+  // A string, so this file does not need a type for the object axe adds to the page.
+  return page.evaluate<string[]>(
+    'axe.run().then((r) => r.violations.map((v) => v.id + ": " + v.nodes.map((n) => n.html).join(" | ")))',
+  );
+}
+
+/** Everything a person can click, tap or focus, with its size. */
+async function targets(page: Page): Promise<{ what: string; width: number; height: number }[]> {
+  return page.evaluate(() => {
+    const selector = 'a[href], button, input, select, textarea, summary, [role="tab"], [tabindex]';
+    return [...document.querySelectorAll<HTMLElement>(selector)]
+      .filter((element) => {
+        // The page region and tab panels take focus so they can be reached, but they are
+        // not controls. A skip link is measured where it appears, when focused.
+        if (element.tabIndex < 0 && !element.matches("a[href], button")) return false;
+        if (element.matches('main, [role="tabpanel"]')) return false;
+        return element.getClientRects().length > 0;
+      })
+      .map((element) => {
+        if (element.classList.contains("seam-skip")) element.focus();
+        const box = element.getBoundingClientRect();
+        const what = `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40)}"`;
+        return { what, width: box.width, height: box.height };
+      });
+  });
+}
+
+// Exit check: axe reports no violations on the components page.
+test("axe reports no violations on the components page", async () => {
+  const page = await open("/dev/components.html");
+  assert.deepEqual(await violations(page), []);
+  // Each tab's panel is checked too, since only one shows at a time.
+  for (const name of ["Structure", "Code"]) {
+    await page.getByRole("tab", { name }).click();
+    assert.deepEqual(await violations(page), [], name);
+  }
+  await page.close();
+});
+
+test("axe reports no violations on the home page, wide or narrow", async () => {
+  for (const viewport of [
+    { width: 1180, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    const page = await open("/", viewport);
+    assert.deepEqual(await violations(page), [], `${viewport.width}px`);
+    await page.close();
+  }
+});
+
+// Exit check: a script confirms every interactive element is at least 44 by 44 px (INV-10).
+test("every interactive element is at least 44 by 44 px", async () => {
+  for (const path of ["/dev/components.html", "/"]) {
+    const page = await open(path);
+    const found = await targets(page);
+    assert.ok(found.length >= 6, `${path}: only ${found.length} targets found`);
+    const small = found.filter((t) => t.width < 44 || t.height < 44);
+    assert.deepEqual(small, [], `${path}: targets under 44 by 44 px`);
+    await page.close();
+  }
+});
+
+test("the components page shows every element the card names", async () => {
+  const page = await open("/dev/components.html");
+  for (const tag of ["shell", "button", "tabs", "row", "status", "coverage"]) {
+    assert.ok((await page.locator(`seam-${tag}`).count()) > 0, `no seam-${tag}`);
+  }
+  const states = await page
+    .locator("section[aria-labelledby=statuses] seam-status")
+    .evaluateAll((all) => all.map((status) => status.getAttribute("state")));
+  assert.deepEqual(states, [
+    "open",
+    "change-pending",
+    "verified",
+    "excepted",
+    "dismissed",
+    "needs-person",
+    "pass",
+    "fail",
+    "not-checked",
+  ]);
+  await page.close();
+});
+
+/** The outline drawn on whatever has focus. */
+const focusRing = (page: Page) =>
+  page.evaluate(() => {
+    const style = getComputedStyle(document.activeElement ?? document.body);
+    return `${style.outlineStyle} ${style.outlineWidth}`;
+  });
+
+const focused = (page: Page) =>
+  page.evaluate(() => (document.activeElement?.textContent ?? "").trim());
+
+// Exit check: tabs and buttons work by keyboard alone, with a visible focus ring.
+test("buttons work by keyboard alone, with a visible focus ring", async () => {
+  const page = await open("/dev/components.html");
+  await page.locator("#buttons").evaluate((heading) => {
+    (heading as HTMLElement).tabIndex = -1;
+    (heading as HTMLElement).focus();
+  });
+  await page.keyboard.press("Tab");
+  assert.equal(await focused(page), "Keep design");
+  assert.equal(await focusRing(page), "solid 2px");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#clicked").textContent(), "button-secondary");
+
+  await page.keyboard.press("Tab");
+  assert.equal(await focused(page), "Use agent's fix");
+  assert.equal(await focusRing(page), "solid 2px");
+  await page.keyboard.press("Space");
+  assert.equal(await page.locator("#clicked").textContent(), "button-primary");
+
+  // A disabled button can be reached and read, but pressing it does nothing.
+  await page.keyboard.press("Tab");
+  assert.equal(await focused(page), "Sign (not your group)");
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.getAttribute("aria-disabled")),
+    "true",
+  );
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#clicked").textContent(), "button-primary");
+
+  // A button with an href is a real link.
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement?.tagName), "A");
+  assert.equal(await focusRing(page), "solid 2px");
+  await page.close();
+});
+
+test("tabs work by keyboard alone, with a visible focus ring", async () => {
+  const page = await open("/dev/components.html");
+  const selected = () =>
+    page
+      .locator("#lenses [role=tab][aria-selected=true]")
+      .evaluateAll((tabs) => tabs.map((tab) => tab.textContent));
+  const shown = () =>
+    page
+      .locator("#lenses [role=tabpanel]:not([hidden])")
+      .evaluateAll((panels) => panels.map((panel) => (panel.textContent ?? "").trim()));
+  assert.deepEqual(await selected(), ["Canvas"]);
+  assert.deepEqual(await shown(), ["The component as a scenario draws it."]);
+
+  // Tab reaches the selected tab, and only that one.
+  await page.locator("#button-short button").focus();
+  await page.keyboard.press("Tab");
+  assert.equal(await focused(page), "Canvas");
+  assert.equal(await focusRing(page), "solid 2px");
+
+  await page.keyboard.press("ArrowRight");
+  assert.deepEqual(await selected(), ["Structure"]);
+  assert.equal(await focused(page), "Structure");
+  assert.deepEqual(await shown(), ["Parts, mapped to requirements and tokens."]);
+  assert.equal(await focusRing(page), "solid 2px");
+
+  await page.keyboard.press("End");
+  assert.deepEqual(await selected(), ["Code"]);
+  await page.keyboard.press("ArrowRight");
+  assert.deepEqual(await selected(), ["Canvas"], "the arrow keys wrap");
+  await page.keyboard.press("ArrowLeft");
+  assert.deepEqual(await selected(), ["Code"]);
+  await page.keyboard.press("Home");
+  assert.deepEqual(await selected(), ["Canvas"]);
+
+  // Tab leaves the list for the panel, not for the next tab.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("role")), "tabpanel");
+  assert.equal(await focused(page), "Parts, mapped to requirements and tokens.");
+  await page.close();
+});
+
+test("the rail marks the current screen, and the skip link is the first stop", async () => {
+  const page = await open("/dev/components.html");
+  assert.equal(await page.locator('nav a[aria-current="page"]').textContent(), "Drift2");
+  assert.equal(await page.locator("nav a[aria-current]").count(), 1);
+  await page.keyboard.press("Tab");
+  assert.equal(await focused(page), "Skip to content");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "seam-main");
+  await page.close();
+});
+
+test("coverage prints checked, not checked, the build and the scan time", async () => {
+  const page = await open("/dev/components.html");
+  const bar = page.locator("#coverage-bar");
+  assert.equal(
+    await bar.textContent(),
+    "6 scenarios checked · 2 not checked · build 4f2c1a0 · 4 min ago",
+  );
+  assert.equal(await bar.locator("time").getAttribute("datetime"), "2026-12-14T04:11:00.000Z");
+  // With no scan it says so. It never reads as a clean result.
+  assert.equal(
+    await page.locator("#coverage-empty").textContent(),
+    "No scan yet · nothing has been checked",
+  );
+  await page.close();
+});
+
+test("coverage fills itself from an API response's envelope", async () => {
+  const page = await open("/");
+  // The test server's repo has no index, so the envelope carries no scan.
+  await page.waitForFunction(() =>
+    document.querySelector("seam-coverage")?.textContent?.startsWith("No scan yet"),
+  );
+  const text = await page.locator("seam-coverage").evaluate((element) => {
+    (element as HTMLElement & { show(envelope: unknown): void }).show({
+      latestScan: { run: "r", build: "abcdef0123", time: new Date().toISOString() },
+      coverage: { checked: ["a"], notChecked: [{ scenario: "b", reason: "x" }] },
+    });
+    return element.textContent;
+  });
+  assert.equal(text, "1 scenario checked · 1 not checked · build abcdef0 · just now");
+  await page.close();
+});
+
+test("orange is used for needs-a-person and nothing else", async () => {
+  const page = await open("/dev/components.html");
+  const orange = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--seam-color-needs-person)";
+    document.body.append(probe);
+    const needsPerson = getComputedStyle(probe).color;
+    probe.remove();
+    return [...document.querySelectorAll<HTMLElement>("body *")]
+      .filter((element) => {
+        const style = getComputedStyle(element);
+        return [style.color, style.backgroundColor, style.borderTopColor].includes(needsPerson);
+      })
+      .map((element) => element.closest("seam-status")?.getAttribute("state") ?? element.tagName);
+  });
+  assert.ok(orange.length > 0);
+  assert.deepEqual([...new Set(orange)], ["needs-person"]);
+  await page.close();
+});

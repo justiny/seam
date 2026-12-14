@@ -1,0 +1,374 @@
+// Seam's base elements. Plain custom elements: no framework, no bundler, no shadow tree.
+// Each one renders ordinary HTML into the page, so the browser's own semantics do the work.
+
+/**
+ * @param {string} tag
+ * @param {Record<string, string>} [attributes]
+ * @param {(Node | string)[]} [children]
+ */
+function el(tag, attributes = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+}
+
+let nextId = 0;
+/** @param {string} prefix */
+const uid = (prefix) => `${prefix}-${++nextId}`;
+
+/** The screens the rail links to, in order. */
+export const SCREENS = [
+  { id: "home", label: "Home", href: "/" },
+  { id: "drift", label: "Drift", href: "/drift.html" },
+  { id: "ledger", label: "Activity", href: "/ledger.html" },
+  { id: "lenses", label: "Lenses", href: "/lenses.html" },
+  { id: "contract", label: "Contract", href: "/contract.html" },
+];
+
+/**
+ * `<seam-shell active="drift" app="Checkout app" drift-count="2">`: the rail, and the page
+ * beside it. Its children become the page.
+ */
+export class SeamShell extends HTMLElement {
+  static observedAttributes = ["active", "app", "drift-count"];
+  /** @type {HTMLElement | undefined} */
+  #rail;
+
+  connectedCallback() {
+    if (this.#rail !== undefined) return;
+    const main = el("main", { class: "seam-main", id: "seam-main", tabindex: "-1" });
+    main.append(...this.childNodes);
+    this.#rail = el("nav", { class: "seam-rail", "aria-label": "Seam" });
+    this.append(
+      el("a", { class: "seam-skip", href: "#seam-main" }, ["Skip to content"]),
+      this.#rail,
+      main,
+    );
+    this.#render();
+  }
+
+  attributeChangedCallback() {
+    this.#render();
+  }
+
+  #render() {
+    if (this.#rail === undefined) return;
+    const active = this.getAttribute("active");
+    const count = this.getAttribute("drift-count");
+    this.#rail.replaceChildren(
+      el("div", { class: "seam-rail-name" }, [
+        el("strong", {}, ["Seam"]),
+        el("span", {}, [this.getAttribute("app") ?? ""]),
+      ]),
+      el(
+        "ul",
+        {},
+        SCREENS.map((screen) => {
+          const link = el("a", { href: screen.href }, [el("span", {}, [screen.label])]);
+          if (screen.id === active) link.setAttribute("aria-current", "page");
+          if (screen.id === "drift" && count !== null && count !== "0") {
+            link.append(
+              el("span", { class: "seam-rail-count", "aria-label": `${count} open` }, [count]),
+            );
+          }
+          return el("li", {}, [link]);
+        }),
+      ),
+    );
+  }
+}
+
+/**
+ * `<seam-button variant="primary" href="..." disabled>Label</seam-button>`. It renders a real
+ * button, or a real link when it has an href, at least 44 by 44 px.
+ */
+export class SeamButton extends HTMLElement {
+  static observedAttributes = ["disabled", "href"];
+  /** @type {HTMLElement | undefined} */
+  #control;
+
+  connectedCallback() {
+    if (this.#control !== undefined) return;
+    const href = this.getAttribute("href");
+    this.#control =
+      href === null
+        ? el("button", { class: "seam-button", type: "button" })
+        : el("a", { class: "seam-button", href });
+    this.#control.append(...this.childNodes);
+    this.append(this.#control);
+    // A disabled button stays focusable, so a keyboard user can find it and hear why.
+    this.#control.addEventListener(
+      "click",
+      (event) => {
+        if (this.hasAttribute("disabled")) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      },
+      { capture: true },
+    );
+    this.#sync();
+  }
+
+  attributeChangedCallback() {
+    this.#sync();
+  }
+
+  #sync() {
+    if (this.#control === undefined) return;
+    if (this.hasAttribute("disabled")) this.#control.setAttribute("aria-disabled", "true");
+    else this.#control.removeAttribute("aria-disabled");
+  }
+}
+
+/**
+ * `<seam-tabs label="Lenses">` holding `<section data-label="Canvas">` panels. It follows the
+ * ARIA tabs pattern: arrow keys move between tabs, Home and End jump, and Tab leaves the list.
+ */
+export class SeamTabs extends HTMLElement {
+  /** @type {HTMLElement[]} */
+  #tabs = [];
+  /** @type {HTMLElement[]} */
+  #panels = [];
+
+  connectedCallback() {
+    if (this.#tabs.length > 0) return;
+    this.#panels = [...this.children].filter(
+      /** @returns {child is HTMLElement} */
+      (child) => child instanceof HTMLElement && child.dataset.label !== undefined,
+    );
+    const list = el("div", {
+      class: "seam-tablist",
+      role: "tablist",
+      "aria-label": this.getAttribute("label") ?? "Views",
+    });
+    this.#tabs = this.#panels.map((panel) => {
+      const tab = el(
+        "button",
+        { class: "seam-tab", type: "button", role: "tab", id: uid("seam-tab") },
+        [panel.dataset.label ?? ""],
+      );
+      panel.id ||= uid("seam-panel");
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      tab.setAttribute("aria-controls", panel.id);
+      tab.addEventListener("click", () => this.select(this.#tabs.indexOf(tab)));
+      return tab;
+    });
+    list.append(...this.#tabs);
+    list.addEventListener("keydown", (event) => this.#onKey(event));
+    this.prepend(list);
+    this.select(Math.max(0, Number(this.getAttribute("selected") ?? 0)));
+  }
+
+  /** @param {number} index */
+  select(index) {
+    const chosen = Math.min(Math.max(index, 0), this.#tabs.length - 1);
+    this.#tabs.forEach((tab, i) => {
+      tab.setAttribute("aria-selected", String(i === chosen));
+      // Only the selected tab is in the page's tab order.
+      tab.tabIndex = i === chosen ? 0 : -1;
+    });
+    this.#panels.forEach((panel, i) => {
+      panel.hidden = i !== chosen;
+    });
+    this.dispatchEvent(new CustomEvent("seam-select", { detail: { index: chosen } }));
+  }
+
+  /** @param {KeyboardEvent} event */
+  #onKey(event) {
+    const current = this.#tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+    const last = this.#tabs.length - 1;
+    /** @type {Record<string, number>} */
+    const moves = {
+      ArrowRight: current === last ? 0 : current + 1,
+      ArrowLeft: current === 0 ? last : current - 1,
+      Home: 0,
+      End: last,
+    };
+    const next = moves[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    this.select(next);
+    this.#tabs[next]?.focus();
+  }
+}
+
+/** The states a status can show, with the words a person reads. */
+export const STATES = {
+  open: "Open",
+  "change-pending": "Change pending",
+  verified: "Verified",
+  excepted: "Excepted",
+  dismissed: "Dismissed",
+  "needs-person": "Needs a person",
+  pass: "Pass",
+  fail: "Fail",
+  "not-checked": "Not checked",
+};
+
+/** `<seam-status state="change-pending">`. A mark and a word. The word is the meaning. */
+export class SeamStatus extends HTMLElement {
+  static observedAttributes = ["state"];
+
+  connectedCallback() {
+    this.#render();
+  }
+
+  attributeChangedCallback() {
+    this.#render();
+  }
+
+  #render() {
+    const state = this.getAttribute("state") ?? "";
+    const word = Object.hasOwn(STATES, state)
+      ? STATES[/** @type {keyof typeof STATES} */ (state)]
+      : state;
+    this.replaceChildren(
+      el("span", { class: "seam-status-mark", "aria-hidden": "true" }),
+      el("span", {}, [word]),
+    );
+  }
+}
+
+/**
+ * `<seam-row heading="Padding" detail="checkout-default" state="open" href="...">`. One line
+ * of a list, placed inside an `li`. With an href the whole row is a link.
+ */
+export class SeamRow extends HTMLElement {
+  static observedAttributes = ["heading", "detail", "state", "href", "current"];
+
+  connectedCallback() {
+    this.#render();
+  }
+
+  attributeChangedCallback() {
+    if (this.isConnected) this.#render();
+  }
+
+  #render() {
+    const href = this.getAttribute("href");
+    const state = this.getAttribute("state");
+    const detail = this.getAttribute("detail");
+    const top = el("span", { class: "seam-row-top" }, [
+      el("span", { class: "seam-row-heading" }, [this.getAttribute("heading") ?? ""]),
+    ]);
+    if (state !== null) top.append(el("seam-status", { state }));
+    const row =
+      href === null ? el("div", { class: "seam-row" }) : el("a", { class: "seam-row", href });
+    if (href !== null && this.hasAttribute("current")) row.setAttribute("aria-current", "true");
+    row.append(top);
+    if (detail !== null) row.append(el("span", { class: "seam-row-detail" }, [detail]));
+    this.replaceChildren(row);
+  }
+}
+
+/**
+ * How long ago, in plain words.
+ * @param {Date} then
+ * @param {Date} now
+ */
+export function ago(then, now) {
+  const minutes = Math.max(0, Math.round((now.getTime() - then.getTime()) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
+/**
+ * `<seam-coverage checked="6" not-checked="2" build="4f2c1a0…" time="2026-12-14T04:15:40Z">`.
+ * It prints scenarios checked, scenarios not checked, the build and the scan time. With
+ * `src="/api/coverage"` it reads them from any API response instead.
+ */
+export class SeamCoverage extends HTMLElement {
+  static observedAttributes = ["checked", "not-checked", "build", "time", "now"];
+
+  connectedCallback() {
+    this.#render();
+    const src = this.getAttribute("src");
+    if (src !== null) void this.#load(src);
+  }
+
+  attributeChangedCallback() {
+    if (this.isConnected) this.#render();
+  }
+
+  /** @param {string} src */
+  async #load(src) {
+    try {
+      const response = await fetch(src);
+      /** @type {unknown} */
+      const body = await response.json();
+      this.show(body);
+    } catch {
+      this.replaceChildren("Coverage unavailable");
+    }
+  }
+
+  /**
+   * Fills the line from the envelope every API response carries.
+   * @param {unknown} envelope
+   */
+  show(envelope) {
+    /** @param {unknown} value @param {string} key @returns {unknown} */
+    const field = (value, key) =>
+      typeof value === "object" && value !== null && key in value
+        ? /** @type {Record<string, unknown>} */ (value)[key]
+        : undefined;
+    const scan = field(envelope, "latestScan");
+    const coverage = field(envelope, "coverage");
+    const checked = field(coverage, "checked");
+    const notChecked = field(coverage, "notChecked");
+    const build = field(scan, "build");
+    const time = field(scan, "time");
+    if (
+      !Array.isArray(checked) ||
+      !Array.isArray(notChecked) ||
+      typeof build !== "string" ||
+      typeof time !== "string"
+    ) {
+      for (const name of ["checked", "not-checked", "build", "time"]) this.removeAttribute(name);
+      this.#render();
+      return;
+    }
+    this.setAttribute("checked", String(checked.length));
+    this.setAttribute("not-checked", String(notChecked.length));
+    this.setAttribute("build", build);
+    this.setAttribute("time", time);
+  }
+
+  #render() {
+    const checked = this.getAttribute("checked");
+    const notChecked = this.getAttribute("not-checked");
+    const build = this.getAttribute("build");
+    const time = this.getAttribute("time");
+    if (checked === null || notChecked === null || build === null || time === null) {
+      // Nothing scanned is not the same as nothing wrong, so it is said out loud.
+      this.replaceChildren("No scan yet · nothing has been checked");
+      return;
+    }
+    const then = new Date(time);
+    const nowText = this.getAttribute("now");
+    const now = nowText === null ? new Date() : new Date(nowText);
+    const gap = el("span", {}, [`${notChecked} not checked`]);
+    if (notChecked !== "0") gap.className = "seam-coverage-gap";
+    this.replaceChildren(
+      `${checked} ${checked === "1" ? "scenario" : "scenarios"} checked · `,
+      gap,
+      ` · build ${build.slice(0, 7)} · `,
+      el("time", { datetime: then.toISOString(), title: then.toISOString() }, [ago(then, now)]),
+    );
+  }
+}
+
+customElements.define("seam-shell", SeamShell);
+customElements.define("seam-button", SeamButton);
+customElements.define("seam-tabs", SeamTabs);
+customElements.define("seam-status", SeamStatus);
+customElements.define("seam-row", SeamRow);
+customElements.define("seam-coverage", SeamCoverage);

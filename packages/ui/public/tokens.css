@@ -1,0 +1,57 @@
+/* Seam's own design tokens. Values follow the Claude Design canvas "Design ↔ Code: Lenses and
+   Drift". Every text colour here is at least 4.5:1 on the surfaces it is used on (INV-10). */
+
+:root {
+  /* Colour: neutrals */
+  --seam-color-text: #111111;
+  --seam-color-text-soft: #444444;
+  --seam-color-text-muted: #6b6b6b;
+  --seam-color-surface: #ffffff;
+  --seam-color-surface-sunken: #fafafa;
+  --seam-color-surface-selected: #f2f2f2;
+  --seam-color-border: #e6e6e6;
+  --seam-color-border-soft: #ececec;
+  --seam-color-border-strong: #d4d4d4;
+  --seam-color-inverse: #111111;
+  --seam-color-on-inverse: #ffffff;
+
+  /* Colour: roles. Blue is appearance, violet is behavior, teal is accessibility.
+     Orange means "needs a person" and nothing else. */
+  --seam-color-appearance: #2563eb;
+  --seam-color-behavior: #6d28d9;
+  --seam-color-accessibility: #0f766e;
+  --seam-color-needs-person: #c2410c;
+
+  /* Type */
+  --seam-font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --seam-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --seam-text-label: 11px;
+  --seam-text-small: 12px;
+  --seam-text-detail: 13px;
+  --seam-text-body: 14px;
+  --seam-text-heading: 24px;
+  --seam-text-title: 28px;
+  --seam-leading: 1.5;
+  --seam-weight-regular: 400;
+  --seam-weight-medium: 500;
+  --seam-weight-strong: 600;
+
+  /* Space */
+  --seam-space-1: 4px;
+  --seam-space-2: 8px;
+  --seam-space-3: 12px;
+  --seam-space-4: 16px;
+  --seam-space-5: 20px;
+  --seam-space-6: 24px;
+  --seam-space-8: 32px;
+  --seam-space-10: 40px;
+  --seam-space-12: 48px;
+
+  /* Radius */
+  --seam-radius-small: 3px;
+  --seam-radius: 6px;
+
+  /* Size */
+  --seam-target: 44px;
+  --seam-rail: 232px;
+}

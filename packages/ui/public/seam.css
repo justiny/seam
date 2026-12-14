@@ -1,0 +1,439 @@
+/* Styles for Seam's base elements. The elements render into the page itself, not a shadow
+   tree, so this one stylesheet reaches all of them. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* A hidden element stays hidden whatever display a rule below gives it. */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  font-family: var(--seam-font-sans);
+  font-size: var(--seam-text-body);
+  line-height: var(--seam-leading);
+  color: var(--seam-color-text);
+  background: var(--seam-color-surface);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--seam-text-heading);
+  font-weight: var(--seam-weight-strong);
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  font-size: var(--seam-text-body);
+  font-weight: var(--seam-weight-strong);
+}
+
+.seam-label {
+  font-family: var(--seam-font-mono);
+  font-size: var(--seam-text-label);
+  color: var(--seam-color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.seam-muted {
+  color: var(--seam-color-text-muted);
+  font-size: var(--seam-text-detail);
+}
+
+/* One focus ring for everything that takes focus. */
+:focus-visible {
+  outline: 2px solid var(--seam-color-text);
+  outline-offset: 2px;
+}
+
+/* seam-shell: the rail and the page beside it. */
+
+seam-shell {
+  display: flex;
+  align-items: stretch;
+  min-height: 100vh;
+}
+
+.seam-skip {
+  position: absolute;
+  left: var(--seam-space-2);
+  top: var(--seam-space-2);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  min-height: var(--seam-target);
+  padding: 0 var(--seam-space-4);
+  border-radius: var(--seam-radius);
+  background: var(--seam-color-inverse);
+  color: var(--seam-color-on-inverse);
+  transform: translateY(-200%);
+}
+
+.seam-skip:focus {
+  transform: none;
+}
+
+.seam-rail {
+  flex: 0 0 var(--seam-rail);
+  display: flex;
+  flex-direction: column;
+  gap: var(--seam-space-5);
+  padding: var(--seam-space-5) var(--seam-space-4);
+  border-right: 1px solid var(--seam-color-border);
+}
+
+.seam-rail-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 var(--seam-space-2);
+}
+
+.seam-rail-name strong {
+  font-weight: var(--seam-weight-strong);
+  letter-spacing: -0.01em;
+}
+
+.seam-rail-name span {
+  font-size: var(--seam-text-small);
+  color: var(--seam-color-text-muted);
+}
+
+.seam-rail ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seam-rail a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--seam-space-2);
+  min-height: var(--seam-target);
+  padding: 0 10px;
+  border-radius: var(--seam-radius);
+  color: var(--seam-color-text);
+  text-decoration: none;
+}
+
+.seam-rail a:hover {
+  background: var(--seam-color-surface-sunken);
+}
+
+.seam-rail a[aria-current="page"] {
+  background: var(--seam-color-surface-selected);
+  font-weight: var(--seam-weight-strong);
+}
+
+.seam-rail-count {
+  font-size: var(--seam-text-small);
+  color: var(--seam-color-text-muted);
+}
+
+.seam-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.seam-main:focus {
+  outline: none;
+}
+
+/* A page's top bar: where you are on the left, coverage on the right. */
+.seam-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--seam-space-4);
+  min-height: 57px;
+  padding: var(--seam-space-4) var(--seam-space-6);
+  border-bottom: 1px solid var(--seam-color-border);
+  color: var(--seam-color-text-muted);
+}
+
+.seam-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--seam-space-8);
+  max-width: 880px;
+  padding: var(--seam-space-8) var(--seam-space-6) var(--seam-space-12);
+}
+
+.seam-page section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--seam-space-3);
+}
+
+.seam-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--seam-space-2) var(--seam-space-4);
+}
+
+/* seam-button */
+
+seam-button {
+  display: inline-flex;
+}
+
+.seam-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--seam-target);
+  min-height: var(--seam-target);
+  padding: 0 18px;
+  border: 1px solid var(--seam-color-border-strong);
+  border-radius: var(--seam-radius);
+  background: var(--seam-color-surface);
+  color: var(--seam-color-text);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.seam-button:hover {
+  background: var(--seam-color-surface-sunken);
+}
+
+seam-button[variant="primary"] .seam-button {
+  border-color: var(--seam-color-inverse);
+  background: var(--seam-color-inverse);
+  color: var(--seam-color-on-inverse);
+  font-weight: var(--seam-weight-medium);
+}
+
+seam-button[variant="primary"] .seam-button:hover {
+  background: var(--seam-color-text-soft);
+  border-color: var(--seam-color-text-soft);
+}
+
+/* A disabled button keeps full contrast and says it is unavailable with a dashed edge. */
+.seam-button[aria-disabled="true"] {
+  border-style: dashed;
+  background: var(--seam-color-surface-sunken);
+  color: var(--seam-color-text-muted);
+  cursor: not-allowed;
+}
+
+/* seam-tabs */
+
+seam-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--seam-space-4);
+}
+
+.seam-tablist {
+  display: flex;
+  gap: var(--seam-space-2);
+  border-bottom: 1px solid var(--seam-color-border);
+}
+
+.seam-tab {
+  min-width: var(--seam-target);
+  min-height: var(--seam-target);
+  padding: 0 var(--seam-space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--seam-color-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.seam-tab:hover {
+  color: var(--seam-color-text);
+}
+
+.seam-tab[aria-selected="true"] {
+  border-bottom-color: var(--seam-color-text);
+  color: var(--seam-color-text);
+  font-weight: var(--seam-weight-strong);
+}
+
+.seam-tab:focus-visible {
+  outline-offset: -2px;
+}
+
+/* seam-row */
+
+.seam-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--seam-color-border);
+}
+
+seam-row {
+  display: block;
+  border-bottom: 1px solid var(--seam-color-border-soft);
+}
+
+.seam-row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--seam-space-1);
+  min-height: var(--seam-target);
+  padding: 14px var(--seam-space-3);
+  color: var(--seam-color-text);
+  text-decoration: none;
+}
+
+a.seam-row:hover {
+  background: var(--seam-color-surface-sunken);
+}
+
+seam-row[current] .seam-row {
+  background: var(--seam-color-surface-selected);
+}
+
+.seam-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--seam-space-3);
+}
+
+.seam-row-heading {
+  font-weight: var(--seam-weight-medium);
+}
+
+.seam-row-detail {
+  font-size: var(--seam-text-detail);
+  color: var(--seam-color-text-muted);
+}
+
+/* seam-status: a mark, then the word. The word carries the meaning; colour only repeats it. */
+
+seam-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--seam-font-mono);
+  font-size: var(--seam-text-label);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: var(--seam-color-text);
+}
+
+.seam-status-mark {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+seam-status[state="open"] .seam-status-mark,
+seam-status[state="fail"] .seam-status-mark {
+  background: currentColor;
+}
+
+seam-status[state="verified"],
+seam-status[state="pass"],
+seam-status[state="excepted"],
+seam-status[state="dismissed"],
+seam-status[state="not-checked"] {
+  color: var(--seam-color-text-muted);
+}
+
+seam-status[state="not-checked"] .seam-status-mark {
+  border-style: dashed;
+  border-radius: 0;
+}
+
+seam-status[state="needs-person"] {
+  color: var(--seam-color-needs-person);
+}
+
+seam-status[state="needs-person"] .seam-status-mark {
+  background: currentColor;
+  border-radius: 0;
+}
+
+/* seam-coverage */
+
+seam-coverage {
+  display: inline-block;
+  font-family: var(--seam-font-mono);
+  font-size: var(--seam-text-label);
+  color: var(--seam-color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.seam-coverage-gap {
+  color: var(--seam-color-text);
+  font-weight: var(--seam-weight-strong);
+}
+
+/* Owner-group swatches, for the three concerns. */
+.seam-concern {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.seam-concern::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--seam-color-text);
+}
+
+.seam-concern[data-concern="appearance"]::before {
+  background: var(--seam-color-appearance);
+}
+
+.seam-concern[data-concern="behavior"]::before {
+  background: var(--seam-color-behavior);
+}
+
+.seam-concern[data-concern="accessibility"]::before {
+  background: var(--seam-color-accessibility);
+}
+
+/* On a narrow screen the rail sits above the page, and its links run in a row. */
+@media (max-width: 720px) {
+  seam-shell {
+    flex-direction: column;
+  }
+
+  .seam-rail {
+    flex: none;
+    gap: var(--seam-space-3);
+    border-right: 0;
+    border-bottom: 1px solid var(--seam-color-border);
+  }
+
+  .seam-rail ul {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
