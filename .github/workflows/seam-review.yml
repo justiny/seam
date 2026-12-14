@@ -1,0 +1,17 @@
+name: seam-review
+
+# A relay. A review event runs the workflow file from the pull request, which the pull request
+# controls, so this job is given no permissions and does nothing. Its completion triggers
+# seam-signatures, which runs from the default branch.
+
+on:
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions: {}
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "A review changed. seam-signatures evaluates next, from the default branch."

@@ -30,6 +30,7 @@ function copyOfRepo(): string {
 test("the repo's own signed files validate together", () => {
   assert.deepEqual(summary(repoRoot), [
     "ok .seam/scenarios.json",
+    "ok .seam/owners.json",
     "ok .seam/contracts/plan-card.json",
   ]);
 });
@@ -58,6 +59,7 @@ test("removing a scenario from the list fails the contract that names it", () =>
   writeFileSync(path, JSON.stringify(list.slice(0, 1)));
   assert.deepEqual(summary(root), [
     "ok .seam/scenarios.json",
+    "ok .seam/owners.json",
     ".seam/contracts/plan-card.json contract/unknown-scenario /scenarios/1",
   ]);
 });
@@ -67,6 +69,7 @@ test("removing a token from the tokens file fails the contract that names it", (
   writeFileSync(join(root, "tokens", "tokens.json"), '{"space":{"5":"20px"}}');
   assert.deepEqual(summary(root), [
     "ok .seam/scenarios.json",
+    "ok .seam/owners.json",
     ".seam/contracts/plan-card.json contract/unknown-token /requirements/0/token",
     ".seam/contracts/plan-card.json contract/unknown-token /requirements/1/token",
   ]);
@@ -77,6 +80,7 @@ test("a missing tokens file or scenario list is one clear failure each", () => {
   rmSync(join(noTokens, "tokens"), { recursive: true });
   assert.deepEqual(summary(noTokens), [
     "ok .seam/scenarios.json",
+    "ok .seam/owners.json",
     ".seam/contracts/plan-card.json contract/tokens-unusable /source/tokens",
   ]);
 
@@ -84,6 +88,7 @@ test("a missing tokens file or scenario list is one clear failure each", () => {
   rmSync(join(noScenarios, ".seam", "scenarios.json"));
   assert.deepEqual(summary(noScenarios), [
     ".seam/scenarios.json scenarios/unreadable ",
+    "ok .seam/owners.json",
     "ok .seam/contracts/plan-card.json",
   ]);
 });

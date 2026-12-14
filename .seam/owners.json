@@ -1,0 +1,8 @@
+{
+  "allowOverlap": true,
+  "owners": {
+    "appearance": ["justiny"],
+    "behavior": ["justiny"],
+    "accessibility": ["justiny"]
+  }
+}

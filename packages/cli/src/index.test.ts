@@ -44,8 +44,9 @@ test("validate accepts the scenario list and the pilot contract", async () => {
   assert.equal(result.exitCode, 0);
   assert.deepEqual(result.stdout.split("\n"), [
     "ok    .seam/scenarios.json  2 scenarios",
+    "ok    .seam/owners.json  allowOverlap true",
     "ok    .seam/contracts/plan-card.json  plan-card revision 3, 8 requirements",
-    "2 valid, 0 invalid",
+    "3 valid, 0 invalid",
     "",
   ]);
 });
@@ -370,10 +371,13 @@ test("a pull request carrying the trailer makes the finding read change-pending"
 test("without GitHub, findings still load and say what they cannot know", async () => {
   const root = twoScans();
   await run(["index", "rebuild"], root);
+  const unavailable = async (): Promise<never> => {
+    throw new Error("GitHub answered HTTP 503");
+  };
   const down: GitHubPort = {
-    async openPullRequests() {
-      throw new Error("GitHub answered HTTP 503");
-    },
+    openPullRequests: unavailable,
+    pullRequest: unavailable,
+    setStatus: unavailable,
   };
   const result = await run(["findings"], root, { github: down });
   assert.equal(result.exitCode, 0);
@@ -508,4 +512,90 @@ test("gate refuses a missing bundle, an empty directory and an invalid bundle", 
   assert.match((await run(["gate", "empty"], root)).stderr, /no bundle in empty/);
   writeFileSync(join(root, "bad.json"), "{}");
   assert.equal((await run(["gate", "bad.json"], root)).exitCode, 1);
+});
+
+// P10: the signatures command.
+
+const HEAD_SHA = "b".repeat(40);
+
+function signaturesRepo(): string {
+  const root = mkdtempSync(join(tmpdir(), "seam-signatures-"));
+  cpSync(join(repoRoot, ".seam"), join(root, ".seam"), { recursive: true });
+  return root;
+}
+
+function pullRequests(changedFiles: string[], author = "justiny") {
+  const github = new FakeGitHub([{ number: 12, url: "https://example.test/pull/12", body: "" }]);
+  github.details.set(12, {
+    number: 12,
+    author: { login: author, bot: false },
+    headSha: HEAD_SHA,
+    changedFiles,
+    reviews: [],
+  });
+  return github;
+}
+
+test("signatures passes at once when nothing under .seam/ changed", async () => {
+  const github = pullRequests(["examples/checkout/src/components/plan-card.css"], "someone-else");
+  const result = await run(["signatures", "--pr", "12", "--post"], signaturesRepo(), { github });
+  assert.deepEqual(
+    [result.exitCode, result.stdout],
+    [0, "#12  satisfied\n  Nothing under .seam/ changed.\n"],
+  );
+  assert.deepEqual(github.statuses, [
+    {
+      sha: HEAD_SHA,
+      status: {
+        state: "success",
+        context: "seam/signatures",
+        description: "Nothing under .seam/ changed.",
+      },
+    },
+  ]);
+});
+
+test("signatures: the pilot's sole owner signs their own contract change", async () => {
+  const github = pullRequests([".seam/contracts/plan-card.json"]);
+  const result = await run(["signatures", "--pr", "12", "--post"], signaturesRepo(), { github });
+  assert.equal(result.stdout, "#12  satisfied\n  Every group is signed for contract plan-card.\n");
+  assert.equal(github.statuses[0]?.status.state, "success");
+});
+
+test("signatures: a contract change by someone who is not an owner is red", async () => {
+  const github = pullRequests([".seam/contracts/plan-card.json"], "someone-else");
+  const posted = await run(["signatures", "--post"], signaturesRepo(), { github });
+  // With --post the status carries the answer.
+  assert.equal(posted.exitCode, 0);
+  assert.deepEqual(github.statuses[0]?.status, {
+    state: "failure",
+    context: "seam/signatures",
+    description: "Waiting for appearance, behavior, accessibility.",
+  });
+  // Without it the exit code does, and nothing is written to GitHub.
+  const checked = await run(["signatures", "--pr", "12"], signaturesRepo(), { github });
+  assert.equal(checked.exitCode, 1);
+  assert.match(checked.stdout, /^#12 {2}missing appearance, behavior, accessibility\n/);
+  assert.match(checked.stdout, /appearance \(owners from contract plan-card\) needs an approval/);
+  assert.equal(github.statuses.length, 1);
+});
+
+test("signatures reads owners from the checkout, not from the pull request", async () => {
+  // The base checkout names another owner. The pull request's author is not one of them,
+  // whatever the pull request's own copy of the contract says.
+  const root = signaturesRepo();
+  const path = join(root, ".seam", "contracts", "plan-card.json");
+  const contract = JSON.parse(readFileSync(path, "utf8"));
+  contract.owners = { appearance: ["ana"], behavior: ["ana"], accessibility: ["ana"] };
+  writeFileSync(path, JSON.stringify(contract));
+  const github = pullRequests([".seam/contracts/plan-card.json"]);
+  const result = await run(["signatures", "--pr", "12"], root, { github });
+  assert.equal(result.exitCode, 1);
+});
+
+test("signatures refuses bad arguments and reports a GitHub failure", async () => {
+  const root = signaturesRepo();
+  assert.equal((await run(["signatures", "--pr", "abc"], root)).exitCode, 2);
+  const result = await run(["signatures", "--pr", "99"], root, { github: new FakeGitHub() });
+  assert.deepEqual([result.exitCode, result.stderr], [1, "seam signatures: no pull request #99\n"]);
 });
