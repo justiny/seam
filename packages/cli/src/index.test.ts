@@ -46,13 +46,18 @@ test("an unknown command exits 2 and names it", async () => {
 
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
 
+/** The signed contract's revision, read so that a contract change does not break these tests. */
+const REVISION: number = JSON.parse(
+  readFileSync(join(repoRoot, ".seam", "contracts", "plan-card.json"), "utf8"),
+).revision;
+
 test("validate accepts the scenario list and the pilot contract", async () => {
   const result = await run(["validate"], repoRoot);
   assert.equal(result.exitCode, 0);
   assert.deepEqual(result.stdout.split("\n"), [
     "ok    .seam/scenarios.json  2 scenarios",
     "ok    .seam/owners.json  allowOverlap true",
-    "ok    .seam/contracts/plan-card.json  plan-card revision 4, 8 requirements",
+    `ok    .seam/contracts/plan-card.json  plan-card revision ${REVISION}, 8 requirements`,
     "3 valid, 0 invalid",
     "",
   ]);
@@ -168,7 +173,7 @@ test("scan writes a valid bundle, with scenarios it cannot open reported as not 
   assert.equal(bundle.inputs.build, BUILD);
   assert.deepEqual(
     bundle.inputs.contracts.map((c) => [c.id, c.revision]),
-    [["plan-card", 4]],
+    [["plan-card", REVISION]],
   );
   assert.match(bundle.inputs.contracts[0]?.commit ?? "", /^[0-9a-f]{40}$/);
   assert.match(bundle.inputs.contracts[0]?.tokens ?? "", /^[0-9a-f]{12}$/);
