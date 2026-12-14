@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@seam/core": "0.1.0",
-    "@seam/scanner": "0.1.0"
+    "@seam/scanner": "0.1.0",
+    "@seam/server": "0.1.0"
   }
 }

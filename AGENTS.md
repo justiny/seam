@@ -125,6 +125,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npx seam gate <bundle or dir> [--summary <file>]` | Decide whether a scan blocks. Exits 1 on a failure no exception covers, or on a scenario not checked. |
 | `npx seam signatures [--pr <n>] [--post]` | Decide whether a pull request has every signature its `.seam/` changes need. Owners are read from the checkout. `--post` sets the `seam/signatures` status. |
 | `npx seam pull` | Fetch deployed-scan bundles from the `seam-bundles` branch into `seam-bundles/` and rebuild the index. |
+| `npx seam serve [--port <n>]` | Start the local read API and UI on `127.0.0.1:4174`. It answers this machine only. |
 | `npx seam tokens resolve <name>` | Print a token's value and the tokens revision |
 | `npm run build --workspace seam-example-checkout` | Build the fixture into `examples/checkout/dist` |
 

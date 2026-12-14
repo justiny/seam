@@ -1,3 +1,371 @@
-// @seam/server: Local read API over the loader and the index.
-// Empty in P1. Later phases fill it.
-export {};
+// The local read API: one HTTP server over the loader and the index, for the UI and the MCP
+// server. It binds to 127.0.0.1, answers GET only, and refuses requests from other hosts.
+
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { extname, join, normalize, resolve, sep } from "node:path";
+import {
+  type Contract,
+  contractPaths,
+  DB_FILE,
+  type GitHubPort,
+  type GitHubStatus,
+  latestBundlePath,
+  loadBundle,
+  loadContract,
+  loadScenarios,
+  type PullRequest,
+  type PullRequestDetail,
+  readFindings,
+  readIndex,
+  readScans,
+  runTime,
+  SCENARIOS_PATH,
+} from "@seam/core";
+
+export const HOST = "127.0.0.1";
+export const DEFAULT_PORT = 4174;
+
+/** One commit that changed a file under `.seam/`. */
+export interface SignedChange {
+  commit: string;
+  /** ISO time the commit was authored. */
+  time: string;
+  author: string;
+  subject: string;
+  files: string[];
+}
+
+export interface ServerOptions {
+  /** Repo root holding `.seam/` and `seam.db`. */
+  root: string;
+  /** Undefined when the repo has no GitHub remote. The token stays inside this port. */
+  github?: GitHubPort;
+  /** Folder of static files for the UI. */
+  uiDir?: string;
+  /** Reads the git log of `.seam/`. Injected so tests need no repository. */
+  signedChanges?: (root: string) => SignedChange[];
+}
+
+export type LedgerEntry =
+  | ({ kind: "change"; pullRequest?: { number: number; url: string } } & SignedChange)
+  | {
+      kind: "review";
+      time: string;
+      login: string;
+      state: string;
+      commit: string | null;
+      pullRequest: { number: number; url: string };
+    }
+  | {
+      kind: "scan";
+      time: string;
+      run: string;
+      runner: string;
+      build: string;
+      checked: number;
+      notChecked: number;
+      failed: number;
+    };
+
+/** What every response carries, so a reader always knows how fresh and how complete it is. */
+interface Envelope {
+  /** Revision of each contract in the checkout, by id. */
+  contractRevision: Record<string, number>;
+  latestScan: { run: string; build: string; time: string } | null;
+  coverage: { checked: string[]; notChecked: { scenario: string; reason: string }[] } | null;
+}
+
+const UI_DIR = resolve(import.meta.dirname, "..", "..", "ui", "public");
+
+const CONTENT_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".woff2": "font/woff2",
+};
+
+/** The git log of `.seam/`, newest first. An empty list outside a repository. */
+export function gitSignedChanges(root: string): SignedChange[] {
+  let out: string;
+  try {
+    out = execFileSync(
+      "git",
+      ["log", "--format=%x1e%H%x1f%aI%x1f%an%x1f%s", "--name-only", "--", ".seam"],
+      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 2 ** 26 },
+    );
+  } catch {
+    return [];
+  }
+  return out
+    .split("\x1e")
+    .slice(1)
+    .flatMap((record): SignedChange[] => {
+      const [header = "", ...rest] = record.split("\n");
+      const [commit, time, author, subject] = header.split("\x1f");
+      if (commit === undefined || time === undefined) return [];
+      return [
+        {
+          commit,
+          time: new Date(time).toISOString(),
+          author: author ?? "",
+          subject: subject ?? "",
+          files: rest.filter((line) => line.startsWith(".seam/")),
+        },
+      ];
+    });
+}
+
+function loadContracts(root: string): Contract[] {
+  return contractPaths(root).flatMap((path) => {
+    const loaded = loadContract(path);
+    return loaded.ok ? [loaded.contract] : [];
+  });
+}
+
+function envelope(root: string): Envelope {
+  const index = readIndex(resolve(root, DB_FILE));
+  const scan = index.ok ? index.index.latestScan : undefined;
+  return {
+    contractRevision: Object.fromEntries(loadContracts(root).map((c) => [c.id, c.revision])),
+    latestScan:
+      scan === undefined ? null : { run: scan.run, build: scan.build, time: runTime(scan.run) },
+    coverage: scan === undefined ? null : { checked: scan.checked, notChecked: scan.notChecked },
+  };
+}
+
+class NotFound extends Error {}
+
+/** Builds the request handler. `createServer(handler)` or a test can call it directly. */
+export function createHandler(
+  options: ServerOptions,
+): (request: IncomingMessage, response: ServerResponse) => Promise<void> {
+  const { root } = options;
+  const uiDir = options.uiDir ?? UI_DIR;
+  const signedChanges = options.signedChanges ?? gitSignedChanges;
+  const github: GitHubPort | undefined = options.github;
+  // Merged history does not change, so what GitHub said about a commit is kept for the
+  // life of the process.
+  const pullsByCommit = new Map<string, PullRequest[]>();
+  const details = new Map<number, PullRequestDetail>();
+
+  async function ledger(): Promise<{ reviews: GitHubStatus; entries: LedgerEntry[] }> {
+    const changes = signedChanges(root);
+    const entries: LedgerEntry[] = [];
+    const pulls = new Map<number, PullRequest>();
+    let reviews: GitHubStatus =
+      github === undefined
+        ? { status: "unavailable", reason: "no GitHub origin remote" }
+        : { status: "ok" };
+
+    for (const change of changes) {
+      let pull: PullRequest | undefined;
+      if (github !== undefined && reviews.status === "ok") {
+        try {
+          let found = pullsByCommit.get(change.commit);
+          if (found === undefined) {
+            found = await github.pullRequestsForCommit(change.commit);
+            pullsByCommit.set(change.commit, found);
+          }
+          [pull] = found;
+          if (pull !== undefined) pulls.set(pull.number, pull);
+        } catch (error) {
+          reviews = {
+            status: "unavailable",
+            reason: error instanceof Error ? error.message : "unknown error",
+          };
+        }
+      }
+      entries.push({
+        kind: "change",
+        ...change,
+        ...(pull === undefined ? {} : { pullRequest: { number: pull.number, url: pull.url } }),
+      });
+    }
+
+    if (github !== undefined && reviews.status === "ok") {
+      try {
+        for (const pull of pulls.values()) {
+          let detail = details.get(pull.number);
+          if (detail === undefined) {
+            detail = await github.pullRequest(pull.number);
+            details.set(pull.number, detail);
+          }
+          for (const review of detail.reviews) {
+            if (review.submittedAt === undefined) continue;
+            entries.push({
+              kind: "review",
+              time: new Date(review.submittedAt).toISOString(),
+              login: review.login,
+              state: review.state,
+              commit: review.commitId,
+              pullRequest: { number: pull.number, url: pull.url },
+            });
+          }
+        }
+      } catch (error) {
+        reviews = {
+          status: "unavailable",
+          reason: error instanceof Error ? error.message : "unknown error",
+        };
+      }
+    }
+
+    for (const scan of readScans(resolve(root, DB_FILE))) {
+      entries.push({ kind: "scan", time: runTime(scan.run), ...scan });
+    }
+    // Newest first. Ties keep their order: changes, then reviews, then scans.
+    entries.sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
+    // When GitHub failed part-way, reviews are left out altogether, not half-listed.
+    return {
+      reviews,
+      entries: reviews.status === "ok" ? entries : entries.filter((e) => e.kind !== "review"),
+    };
+  }
+
+  async function api(path: string): Promise<unknown> {
+    if (path === "/api/contracts") return loadContracts(root);
+    if (path.startsWith("/api/contracts/")) {
+      const id = decodeURIComponent(path.slice("/api/contracts/".length));
+      const contract = loadContracts(root).find((c) => c.id === id);
+      if (contract === undefined) throw new NotFound(`no contract "${id}"`);
+      return contract;
+    }
+    if (path === "/api/findings" || path.startsWith("/api/findings/")) {
+      const read = await readFindings(root, github);
+      // No index yet is an honest empty list, and latestScan says why.
+      const state = read.ok ? read.state : undefined;
+      const github_: GitHubStatus = state?.github ?? {
+        status: "unavailable",
+        reason: read.ok ? "" : (read.errors[0]?.message ?? "no index"),
+      };
+      if (path === "/api/findings") return { github: github_, findings: state?.findings ?? [] };
+      // A finding key holds slashes, so the rest of the path is the key.
+      const key = decodeURIComponent(path.slice("/api/findings/".length));
+      const finding = state?.findings.find((f) => f.key === key);
+      if (finding === undefined) throw new NotFound(`no finding "${key}"`);
+      return { github: github_, finding };
+    }
+    if (path === "/api/bundles/latest") {
+      const file = latestBundlePath(resolve(root, DB_FILE));
+      const loaded = file === undefined ? undefined : loadBundle(resolve(root, file));
+      if (loaded === undefined || !loaded.ok) throw new NotFound("no scan has been indexed");
+      return loaded.bundle;
+    }
+    if (path === "/api/coverage") {
+      const index = readIndex(resolve(root, DB_FILE));
+      const scan = index.ok ? index.index.latestScan : undefined;
+      const scenarios = loadScenarios(resolve(root, SCENARIOS_PATH));
+      const reasons = new Map((scan?.notChecked ?? []).map((n) => [n.scenario, n.reason]));
+      return {
+        scenarios: (scenarios.ok ? scenarios.scenarios : []).map((scenario) => ({
+          id: scenario.id,
+          // A scenario the latest scan never mentions was not checked either (INV-6).
+          checked: scan?.checked.includes(scenario.id) ?? false,
+          ...(scan?.checked.includes(scenario.id)
+            ? {}
+            : { reason: reasons.get(scenario.id) ?? "not in the latest scan" }),
+        })),
+      };
+    }
+    if (path === "/api/ledger") return ledger();
+    throw new NotFound(`no endpoint ${path}`);
+  }
+
+  function staticFile(path: string): { file: string; type: string } | undefined {
+    const candidate = normalize(join(uiDir, decodeURIComponent(path)));
+    if (candidate !== uiDir && !candidate.startsWith(uiDir + sep)) return undefined;
+    for (const file of [candidate, join(candidate, "index.html")]) {
+      if (existsSync(file) && statSync(file).isFile()) {
+        return { file, type: CONTENT_TYPES[extname(file)] ?? "application/octet-stream" };
+      }
+    }
+    return undefined;
+  }
+
+  return async (request, response) => {
+    const json = (status: number, body: unknown) => {
+      response
+        .writeHead(status, {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+        })
+        .end(request.method === "HEAD" ? undefined : `${JSON.stringify(body, null, 2)}\n`);
+    };
+    const refuse = (status: number, code: string, message: string) =>
+      json(status, { error: { code, message } });
+
+    // Only this machine may ask. The Host check stops a web page elsewhere from reaching the
+    // server through a DNS name that points here; the Origin check stops cross-site requests.
+    const port = request.socket.localPort;
+    const allowed = [`${HOST}:${port}`, `localhost:${port}`];
+    const host = request.headers.host ?? "";
+    if (!allowed.includes(host)) {
+      return refuse(403, "server/other-host", `requests for host "${host}" are refused`);
+    }
+    const origin = request.headers.origin;
+    if (origin !== undefined && !allowed.some((name) => origin === `http://${name}`)) {
+      return refuse(403, "server/other-origin", `requests from origin "${origin}" are refused`);
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      response.setHeader("allow", "GET, HEAD");
+      return refuse(405, "server/read-only", "this server only answers GET");
+    }
+
+    let path: string;
+    try {
+      path = new URL(request.url ?? "/", `http://${host}`).pathname;
+      decodeURIComponent(path);
+    } catch {
+      return refuse(400, "server/bad-request", "the request path is not valid");
+    }
+
+    if (path === "/api" || path.startsWith("/api/")) {
+      try {
+        const data = await api(path);
+        return json(200, { ...envelope(root), data });
+      } catch (error) {
+        if (error instanceof NotFound) {
+          return json(404, {
+            ...envelope(root),
+            error: { code: "server/not-found", message: error.message },
+          });
+        }
+        const message = error instanceof Error ? error.message : "unknown error";
+        return json(500, { ...envelope(root), error: { code: "server/failed", message } });
+      }
+    }
+
+    const found = staticFile(path);
+    if (found === undefined) return refuse(404, "server/not-found", `nothing at ${path}`);
+    response
+      .writeHead(200, { "content-type": found.type, "x-content-type-options": "nosniff" })
+      .end(request.method === "HEAD" ? undefined : readFileSync(found.file));
+  };
+}
+
+/** Starts the server on 127.0.0.1. Port 0 picks a free port. */
+export function startServer(
+  options: ServerOptions & { port?: number },
+): Promise<{ server: Server; url: string }> {
+  const handler = createHandler(options);
+  const server = createServer((request, response) => {
+    handler(request, response).catch(() => {
+      if (!response.headersSent) response.writeHead(500);
+      response.end();
+    });
+  });
+  return new Promise((done, failed) => {
+    server.once("error", failed);
+    server.listen(options.port ?? DEFAULT_PORT, HOST, () => {
+      const address = server.address();
+      const port = typeof address === "object" && address !== null ? address.port : 0;
+      done({ server, url: `http://${HOST}:${port}` });
+    });
+  });
+}

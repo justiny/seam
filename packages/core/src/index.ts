@@ -16,6 +16,7 @@ export {
   type NotChecked,
   type Observation,
   runId,
+  runTime,
   validateBundle,
 } from "./bundle.ts";
 export {
@@ -64,9 +65,12 @@ export {
   type IndexResult,
   type IndexSnapshot,
   type LatestScan,
+  latestBundlePath,
   type RebuildResult,
   readIndex,
+  readScans,
   rebuildIndex,
+  type ScanSummary,
 } from "./index-db.ts";
 export {
   loadOwners,
@@ -88,6 +92,12 @@ export {
   type SignaturesInput,
   type SignaturesResult,
 } from "./signatures.ts";
+export {
+  type FindingsResult,
+  type FindingsState,
+  type GitHubStatus,
+  readFindings,
+} from "./state.ts";
 export {
   loadTokens,
   type ResolvedToken,
