@@ -10,6 +10,7 @@ import { type Contract, OWNER_GROUPS, type OwnerGroup } from "./contract.ts";
 import type { Owners } from "./owners.ts";
 
 export interface Person {
+  id?: number;
   login: string;
   /** True for a bot account. A bot counts for no group (S5). */
   bot: boolean;
@@ -27,6 +28,8 @@ export interface RuleCheck {
 }
 
 export interface Review extends Person {
+  body?: string;
+  reviewId?: number;
   /** GitHub's review state: APPROVED, CHANGES_REQUESTED, COMMENTED or DISMISSED. */
   state: string;
   /** The commit the review was made on. */

@@ -5,6 +5,9 @@ import { agreementLink, returnLink, scanLink } from "./agreement-links.js";
 import { dayLabel, getData, plural, shortBuild, timeLabel } from "./api.js";
 import { el, retryRead } from "./elements.js";
 
+import { savedRecords } from "./saved-records.js";
+
+/** @typedef {ReturnType<typeof import("../../core/src/decisions.ts").readDecisions> & {captureFailure:boolean}} Archive */
 /** @typedef {import("../../server/src/index.ts").LedgerEntry} LedgerEntry */
 /** @typedef {import("../../core/src/state.ts").GitHubStatus} GitHubStatus */
 
@@ -49,6 +52,8 @@ function scopesOfFiles(files) {
 export class SeamLedger extends HTMLElement {
   /** @type {LedgerEntry[]} */
   #entries = [];
+  /** @type {Archive} */
+  #archive = { records: [], unreadable: 0, captureFailure: false };
   /** Scopes of the changes each pull request carried, so its reviews share them. */
   /** @type {Map<number, Set<string>>} */
   #pullScopes = new Map();
@@ -70,9 +75,10 @@ export class SeamLedger extends HTMLElement {
 
   async #load() {
     try {
-      /** @type {import("./api.js").Envelope<{ reviews: GitHubStatus, entries: LedgerEntry[] }>} */
+      /** @type {import("./api.js").Envelope<{ reviews: GitHubStatus, entries: LedgerEntry[], archive:Archive }>} */
       const envelope = await getData("/api/ledger");
       this.#entries = envelope.data.entries;
+      this.#archive = envelope.data.archive;
       for (const entry of this.#entries) {
         if (entry.kind !== "change" || entry.pullRequest === undefined) continue;
         const scopes = this.#pullScopes.get(entry.pullRequest.number) ?? new Set();
@@ -110,7 +116,12 @@ export class SeamLedger extends HTMLElement {
    */
   #build(contracts, reviews) {
     const query = new URLSearchParams(location.search);
-    this.#view = query.get("view") === "activity" ? "activity" : "decisions";
+    this.#view =
+      query.get("view") === "saved"
+        ? "saved"
+        : query.get("view") === "activity"
+          ? "activity"
+          : "decisions";
     this.#commit = query.get("commit") ?? "";
     const change = this.#entries.find(
       (entry) =>
@@ -162,7 +173,7 @@ export class SeamLedger extends HTMLElement {
       el("div", { class: "seam-stack-2" }, [
         el("h1", {}, ["History"]),
         el("p", { class: "seam-muted" }, [
-          "See who approved a change, requested changes or delegated a merge. Choose All activity to include scans and comments.",
+          "See who approved a change, requested changes or delegated a merge. Open Saved records to see what this checkout captured.",
         ]),
       ]),
       el("div", { class: "seam-stack-2" }, [
@@ -171,6 +182,7 @@ export class SeamLedger extends HTMLElement {
           [
             { id: "decisions", label: "Decisions" },
             { id: "activity", label: "All activity" },
+            { id: "saved", label: "Saved records" },
           ],
           () => this.#view,
           (id) => {
@@ -206,7 +218,7 @@ export class SeamLedger extends HTMLElement {
           el("p", {}, [
             linked
               ? `Commit ${shortBuild(this.#commit)} and reviews on #${this.#pull}. Reviews apply to the commits shown. A merge alone cannot verify implementation.`
-              : `No linked review for commit ${shortBuild(this.#commit)}. Authorization cannot be established here.`,
+              : `No live review linked to commit ${shortBuild(this.#commit)}. Authorization cannot be established here.`,
           ]),
           el("seam-button", { href: "/ledger.html" }, ["Clear commit filter"]),
         ]),
@@ -220,6 +232,29 @@ export class SeamLedger extends HTMLElement {
         retryRead(),
       );
     }
+    if (this.#archive.unreadable || this.#archive.captureFailure)
+      page.append(
+        el("p", { class: "seam-notice" }, [
+          "Some local decision records could not be saved or read. Check seam-decisions/ before relying on this history.",
+        ]),
+      );
+    const missing = this.#archive.records.some(
+      ({ evidence: e }) =>
+        e.kind === "association" &&
+        (!this.#commit || e.commit === this.#commit) &&
+        !this.#entries.some(
+          (entry) =>
+            (entry.kind === "change" || entry.kind === "delegated") &&
+            entry.commit === e.commit &&
+            entry.pullRequest?.url === e.url,
+        ),
+    );
+    if (missing)
+      page.append(
+        el("p", { class: "seam-muted" }, [
+          "A previously linked pull request is unavailable. Saved records preserve earlier evidence.",
+        ]),
+      );
     page.append(this.#summary, this.#list);
     this.replaceChildren(page);
     this.#show();
@@ -254,7 +289,7 @@ export class SeamLedger extends HTMLElement {
 
     // The address keeps the filters, so a filtered view can be reloaded or shared.
     const query = new URLSearchParams();
-    if (this.#view === "activity") query.set("view", "activity");
+    if (this.#view !== "decisions") query.set("view", this.#view);
     if (this.#commit) query.set("commit", this.#commit);
     const from = new URLSearchParams(location.search).get("from");
     if (from) query.set("from", from);
@@ -263,6 +298,20 @@ export class SeamLedger extends HTMLElement {
     const search = query.toString();
     history.replaceState(null, "", search === "" ? location.pathname : `?${search}`);
 
+    if (this.#view === "saved") {
+      const rows = savedRecords(
+        this.#archive.records,
+        this.#commit,
+        this.#scope,
+        this.#who,
+        scopesOfFiles,
+      );
+      this.#summary.textContent = rows.length
+        ? `${plural(rows.length, "local record")}. Snapshots can repeat reviews and cannot authorize changes.`
+        : "No local evidence for this selection. A decision may have happened before capture.";
+      this.#list.replaceChildren(...rows);
+      return;
+    }
     this.#summary.textContent =
       shown.length === this.#entries.length
         ? `${plural(shown.length, "entry", "entries")}.`

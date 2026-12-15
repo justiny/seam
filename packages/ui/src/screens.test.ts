@@ -552,6 +552,48 @@ const ALL = [
   "9:00 AM | Example Person· shared files | Add the long-list scenario",
 ];
 
+test("saved decisions survive a restart without GitHub and preserve the reviewed commit", async () => {
+  const root = sampleRoot([bundle(RUN_1, BUILD_1, padding)]);
+  const fake = github();
+  const detail = fake.details.get(7);
+  assert.ok(detail);
+  detail.author = { login: "seam-bot", bot: false, id: 77 };
+  detail.title = "Raise the feature limit";
+  detail.body = "Team plans list eight features.";
+  detail.reviews.push({
+    login: "alex",
+    bot: false,
+    commitId: BUILD_1,
+    state: "CHANGES_REQUESTED",
+    body: "Keep the plan readable on a phone.",
+  });
+  const first = await ledger(await serve(root, fake), "");
+  await first.close();
+  const offline = await serve(root);
+  const page = await ledger(offline, `?commit=${detail.headSha}`);
+  assert.match(await page.locator("seam-ledger").innerText(), /previously linked pull request/);
+  await page.getByRole("button", { name: "Saved records" }).press("Space");
+  await page.reload();
+  const saved = page.locator(".seam-snapshot");
+  assert.match(await saved.innerText(), /seam-bot · automation · GitHub ID 77/);
+  assert.match(await saved.innerText(), /Approved · ana/);
+  assert.match(await saved.innerText(), /Requested changes · alex/);
+  assert.match(await saved.innerText(), /Keep the plan readable/);
+  assert.ok((await saved.innerText()).includes(BUILD_1));
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.deepEqual(await violations(page), []);
+    assert.deepEqual(await smallTargets(page), []);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await saved.locator("summary").press("Enter");
+  assert.equal(await saved.locator("p").first().isVisible(), false);
+  await page.close();
+  const missing = await ledger(offline, `?view=saved&commit=${BUILD_2}`);
+  assert.match(await missing.locator("seam-ledger").innerText(), /No local evidence/);
+  await missing.close();
+});
+
 test("the ledger lists signed changes, reviews and scans, newest first, by day", async () => {
   const page = await ledger();
   assert.deepEqual(await entries(page), ALL);

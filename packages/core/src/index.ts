@@ -1,4 +1,5 @@
 // @seam/core: Contract loader and validator, scenarios, tokens, findings and the signatures policy.
+
 export {
   ATTESTATIONS_DIR,
   type Attestation,
@@ -34,6 +35,7 @@ export {
   validateContract,
 } from "./contract.ts";
 export { type ContractDiff, diffContracts, type RequirementDiff } from "./contract-diff.ts";
+export { type DecisionRecord, readDecisions, saveDecision, savePull } from "./decisions.ts";
 export {
   type Dismissal,
   type DismissedResult,
