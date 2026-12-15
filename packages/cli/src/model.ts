@@ -44,8 +44,23 @@ export function maskedEnv(env: Record<string, string>): string {
     .join("\n");
 }
 
-/** The command line for one run. Every flag here was read from `claude --help` or its docs. */
-export function modelArgs(agentDir: string, model: string): string[] {
+/**
+ * Settings for a run that may edit files. Claude Code's file tools then refuse any path
+ * outside the folder the run started in, in every permission mode. Read from its docs.
+ */
+export const WRITABLE_SETTINGS = {
+  permissions: {
+    blockReadsOutsideWorkingDirectories: true,
+    blockWritesOutsideWorkingDirectories: true,
+  },
+};
+
+/**
+ * The command line for one run. Every flag here was read from `claude --help` or its docs.
+ * A writable run is a coding agent: its edits inside its folder are accepted, and it gets
+ * more turns. Which tools it has is still the agent folder's allowlist.
+ */
+export function modelArgs(agentDir: string, model: string, writable = false): string[] {
   const tools: unknown = JSON.parse(readFileSync(join(agentDir, "tools.json"), "utf8"));
   const allowed = isRecord(tools) && Array.isArray(tools.allowed) ? tools.allowed : undefined;
   if (allowed === undefined || !allowed.every((name) => typeof name === "string")) {
@@ -71,11 +86,24 @@ export function modelArgs(agentDir: string, model: string): string[] {
     "",
     "--disable-slash-commands",
     "--no-session-persistence",
-    // Anything that would ask for permission is denied.
-    "--permission-mode",
-    "dontAsk",
-    "--max-turns",
-    "4",
+    ...(writable
+      ? [
+          // Edits inside the run's own folder are accepted. Nothing outside it can be read
+          // or written, and anything else that would ask for permission is denied.
+          "--permission-mode",
+          "acceptEdits",
+          "--settings",
+          JSON.stringify(WRITABLE_SETTINGS),
+          "--max-turns",
+          "40",
+        ]
+      : [
+          // Anything that would ask for permission is denied.
+          "--permission-mode",
+          "dontAsk",
+          "--max-turns",
+          "4",
+        ]),
     "--model",
     model,
   ];
@@ -94,6 +122,11 @@ export interface ModelOptions {
   env?: NodeJS.ProcessEnv;
   /** The program to run. Tests replace it. */
   command?: string;
+  /**
+   * A folder the run may read and edit: a copy of the checkout, made by the caller. When it
+   * is absent the run gets an empty folder and can edit nothing.
+   */
+  workdir?: string;
 }
 
 export function runModel(options: ModelOptions): Promise<ModelResult> {
@@ -101,7 +134,7 @@ export function runModel(options: ModelOptions): Promise<ModelResult> {
   const model = source.SEAM_DRAFT_MODEL || DEFAULT_MODEL;
   let args: string[];
   try {
-    args = modelArgs(resolve(options.root, options.agentDir), model);
+    args = modelArgs(resolve(options.root, options.agentDir), model, options.workdir !== undefined);
   } catch (error) {
     return Promise.resolve({
       ok: false,
@@ -109,7 +142,7 @@ export function runModel(options: ModelOptions): Promise<ModelResult> {
     });
   }
   // An empty folder: there is no checkout for the model to read, and no project files to load.
-  const cwd = mkdtempSync(join(tmpdir(), "seam-model-"));
+  const cwd = options.workdir ?? mkdtempSync(join(tmpdir(), "seam-model-"));
   return new Promise((done) => {
     const child = spawn(options.command ?? "claude", args, {
       cwd,
@@ -125,7 +158,8 @@ export function runModel(options: ModelOptions): Promise<ModelResult> {
       stderr += chunk.toString("utf8");
     });
     const finish = (result: ModelResult) => {
-      rmSync(cwd, { recursive: true, force: true });
+      // A caller's folder holds the run's edits, and is the caller's to remove.
+      if (options.workdir === undefined) rmSync(cwd, { recursive: true, force: true });
       done(result);
     };
     child.on("error", (error) =>

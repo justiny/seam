@@ -73,12 +73,14 @@ export {
   type GitHubClientOptions,
   type GitHubPort,
   type NewReview,
+  type PastPullRequest,
   type PullRequest,
   type PullRequestDetail,
   parseGitHubRemote,
   unreachableGitHub,
 } from "./github.ts";
 export { type ContractVersion, type RequirementChange, requirementHistory } from "./history.ts";
+export * from "./implement.ts";
 export {
   BUNDLES_DIR,
   bundlePath,

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "What a coding agent says after trying to fix one finding",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["findingKey", "outcome", "summary", "rationale"],
+  "properties": {
+    "findingKey": {
+      "type": "string"
+    },
+    "outcome": {
+      "type": "string",
+      "enum": ["changed", "out-of-reach", "cannot-fix"]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "rationale": {
+      "type": "string"
+    },
+    "causeFile": {
+      "type": "string"
+    }
+  }
+}
