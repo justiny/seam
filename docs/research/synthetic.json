@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "pairs": [
+    {
+      "block": 1,
+      "row": 1,
+      "tasks": [
+        {
+          "completion": "decision",
+          "accepted": true,
+          "recall": {
+            "choice": "match",
+            "reason": "match",
+            "tradeoff": "match",
+            "commitment": "match",
+            "reconsideration": "conflict"
+          },
+          "facts": [0, 1],
+          "reasoning": {
+            "intent": "supported",
+            "evidence": "supported",
+            "alternatives": "missing",
+            "tradeoffs": "supported"
+          },
+          "voice": "partial",
+          "pressure": false,
+          "active": [9, 10],
+          "elapsed": 15,
+          "delivery": null
+        },
+        {
+          "completion": "deferral",
+          "accepted": true,
+          "recall": {
+            "choice": "match",
+            "reason": "match",
+            "tradeoff": "match",
+            "commitment": "match",
+            "reconsideration": "match"
+          },
+          "facts": [2, 1],
+          "reasoning": {
+            "intent": "supported",
+            "evidence": "supported",
+            "alternatives": "missing",
+            "tradeoffs": "supported"
+          },
+          "voice": "clear",
+          "pressure": false,
+          "active": [12, 10],
+          "elapsed": 15,
+          "delivery": null
+        },
+        {
+          "completion": "decision",
+          "accepted": true,
+          "recall": {
+            "choice": "match",
+            "reason": "match",
+            "tradeoff": "sharedError",
+            "commitment": "match",
+            "reconsideration": "conflict"
+          },
+          "facts": [2, 2],
+          "reasoning": {
+            "intent": "supported",
+            "evidence": "contradicted",
+            "alternatives": "missing",
+            "tradeoffs": "supported"
+          },
+          "voice": "low",
+          "pressure": true,
+          "active": [8, 8],
+          "elapsed": 15,
+          "delivery": "received"
+        }
+      ]
+    }
+  ]
+}

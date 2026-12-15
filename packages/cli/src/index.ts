@@ -74,6 +74,7 @@ import { evalReport, runEvals } from "./eval.ts";
 import { collectChanges, copyOfCommit } from "./implement.ts";
 import { runIntentEvals } from "./intent-eval.ts";
 import { type ModelOptions, type ModelResult, maskedEnv, modelEnv, runModel } from "./model.ts";
+import { researchReport } from "./research.ts";
 
 export const version: string = manifest.version;
 
@@ -141,6 +142,7 @@ Commands:
                                 bot token in SEAM_BOT_TOKEN
   intent eval [--runs <n>]      Run the eight cases in evals/intent-to-contract
   draft eval [--runs <n>]       Run the six cases in evals/draft-proposal against the model
+  research report <file>        Summarize a private, human-coded pilot export offline
   tokens resolve <name>         Print a token's value and the tokens revision
       [--file <tokens.json>]    Needed only when contracts name different tokens files
 
@@ -1293,6 +1295,20 @@ export async function run(
   }
   if (first === undefined || first === "--help") {
     return { exitCode: 0, stdout: USAGE, stderr: "" };
+  }
+  if (first === "research") {
+    const [action, file] = rest;
+    if (action !== "report" || !file || rest.length !== 2)
+      return fail(2, "Usage: seam research report <file>");
+    let input: unknown;
+    try {
+      input = JSON.parse(readFileSync(resolve(cwd, file), "utf8"));
+    } catch {
+      return fail(1, "Cannot read pilot JSON. Check the file and syntax.");
+    }
+    const report = researchReport(input);
+    if ("error" in report) return fail(1, report.error);
+    return { exitCode: 0, stdout: JSON.stringify(report, null, 2) + "\n", stderr: "" };
   }
   if (first === "validate") {
     return validate(rest, cwd);
