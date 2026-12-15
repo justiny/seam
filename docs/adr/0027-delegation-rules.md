@@ -56,11 +56,36 @@ ADR 0024 asked this phase to address them. Anyone with push access can post a gr
 - **Pull request 41, the agent's real fix, was replayed.** Its real scan was downloaded through the new path, and the deployed scan of the faulty commit was the base. The rule covers it. The same file with the fallback the agent once wrote, `var(--space-6, 24px)`, is not covered.
 - **Twenty-one ways to fall outside the rule** are one table of cases, each with its reason.
 
+## Live run, 2026-12-15
+
+Justin signed the rule by approving the merge of pull request 46, which added `.seam/rules/token-swap.json` and listed `seam-bot` under `agents`. He then approved a live run of three steps, with the admin override for the planted fault.
+
+1. **The fault was planted.** Pull request 47 swapped the padding token for `24px`, acceptance case 3's fault. Its `check` and `seam/scan` failed as intended. It was merged with the admin override. The deployed scan opened two `padding-binding` findings.
+2. **The agent fixed it.** The `seam-implement` workflow ran, and `seam-bot` opened pull request 48, one line back to `var(--space-6)`.
+3. **The rule covered it.** `seam/signatures` on pull request 48 first read "Waiting for an approval from justiny." Twenty seconds later, when the scan had finished, it read "Satisfied under rule token-swap, signed by justiny." The pull request has no reviews.
+4. **The bot merged.** The `seam-delegate` workflow, started by hand with the number 48, printed "merged #48 as b1a30be under rule token-swap, signed by justiny". GitHub records `seam-bot` as the merger. The merge commit carries the `Seam-Rule` lines.
+5. **The fix is verified.** After the deploy, both findings read `verified`, and `main` is green.
+
+About nine minutes passed from the fault's merge to the bot's merge.
+
+| Exit check | Result |
+| --- | --- |
+| A matching bot pull request passes `seam/signatures` and cites the rule | Passed live, pull request 48 |
+| The ledger entry names the rule and the person who signed it | Passed live. The Activity screen's data lists the merge by `seam-bot` under `token-swap`, signed by justiny, read from the rule file on the branch |
+| A bot pull request outside the rule still needs people | Tests only. The first red status on pull request 48 is partial evidence: before its scan existed the rule did not cover it, and it waited for justiny |
+| After the rule is revoked, the same kind of pull request is blocked | Tests only. Justin chose to stop before revoking |
+
+Three things the run showed:
+
+- The policy's first answer on a bot pull request is always red, because the scan is not there yet. It turns green without anyone acting.
+- A local Seam app started before this phase showed no ledger entry until it was restarted. It runs the code it was started with.
+- Three tests pinned the exact contents of the signed files and broke when the rule was added. Pull request 46 unpinned them. The suite passes with the rule and without it.
+
 ## Not done in this phase
 
-- **No rule is signed yet.** The repo has no `.seam/rules/` and no `agents` list. Both are signed files, so adding them is Justin's signature, in a pull request of their own after this one merges.
-- **No live run.** The four exit checks have not run against GitHub. They need the rule, a planted fault, and Justin's go-ahead for each write.
-- **The download of a scan was shown live, read-only.** The merge call was not.
+- **Revocation has not run live.** Neither has a bot pull request that stays outside the rule once its scan exists. Both pass in tests.
+- **One live run.** Nothing here measures how often the agent's fix matches the rule.
+- **The rule is still in force.** Anyone who can start the `seam-delegate` workflow can have a matching `seam-bot` fix merged.
 
 ## Limits
 
