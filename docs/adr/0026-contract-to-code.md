@@ -89,6 +89,19 @@ A change record carries the latest failing run and contract revision from the in
 
 Only the default scenario state is currently established by the browser. Other states are reported as `notChecked` until the scanner can apply them.
 
+## The first live evaluation, and a prompt change
+
+The four cases in `evals/implement` were run against the real model on 2026-12-14, once before and once after a change to the prompt. Each run is four model calls.
+
+| Run | Passed | What failed |
+| --- | --- | --- |
+| Before | 3 of 4 | Literal padding: the agent wrote `var(--space-6, 24px)` |
+| After | 4 of 4 | Nothing |
+
+The failure was real. The binding check accepts only the bare custom property, so a reference with a fallback is a literal, and `seam/scan` would have failed that fix. In the fixture nothing the agent can read defines `--space-6`, which likely invited the fallback. In the real repo, where the build script defines it, the agent wrote the bare reference in both earlier runs.
+
+The prompt now says to write the custom property alone, and why. One run each side is too few to say how often the miss happened or that it is gone.
+
 ## Out of scope
 
 Changing contracts and merging, as the card says.
