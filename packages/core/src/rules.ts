@@ -4,6 +4,7 @@
 
 import { existsSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import postcss from "postcss";
 import ruleSchema from "../../../schemas/rule.schema.json" with { type: "json" };
 import { type Bundle, loadBundle, validateBundle } from "./bundle.ts";
 import type { Contract } from "./contract.ts";
@@ -77,19 +78,49 @@ export function rulePaths(root: string): string[] {
 /** A value written out in place, such as `24px` or `#fff`. Never a function call. */
 const LITERAL = /^[#.\w%-]+(?:\s+[#.\w%-]+)*$/;
 
-/** Whether one line became the other by swapping a single literal for `var(<property>)`. */
-function swapsLiteral(before: string, after: string, properties: readonly string[]): boolean {
-  for (const property of properties) {
-    const token = `var(${property})`;
-    for (let at = after.indexOf(token); at !== -1; at = after.indexOf(token, at + 1)) {
-      const head = after.slice(0, at);
-      const tail = after.slice(at + token.length);
-      if (before.length <= head.length + tail.length) continue;
-      if (!before.startsWith(head) || !before.endsWith(tail)) continue;
-      if (LITERAL.test(before.slice(head.length, before.length - tail.length))) return true;
+/** Only a binding with a rendered counterpart can demonstrate an unchanged result. */
+function measuredBindings(contract: Contract) {
+  return contract.requirements.flatMap((binding) => {
+    if (binding.kind !== "token-binding") return [];
+    const selector = contract.source.parts?.[binding.part];
+    if (!selector) return [];
+    const measured = contract.requirements.some(
+      (r) =>
+        r.kind === "style-equals-token" &&
+        r.part === binding.part &&
+        r.property === binding.property &&
+        r.token === binding.token,
+    );
+    return measured ? [{ selector, property: binding.property, token: binding.token }] : [];
+  });
+}
+
+/** Reconstruct each allowed line from the base CSS, preserving everything outside the value. */
+function allowedLines(before: string, bindings: ReturnType<typeof measuredBindings>) {
+  const lines = before.split("\n");
+  const allowed = new Map<number, Set<string>>();
+  const css = postcss.parse(before);
+  css.walkDecls((decl) => {
+    const parent = decl.parent;
+    const start = decl.source?.start;
+    if (!start || start.line !== decl.source?.end?.line || !LITERAL.test(decl.value)) return;
+    // A shared selector or conditional style may affect a part the scan did not measure.
+    if (parent?.type !== "rule" || parent.parent?.type !== "root") return;
+    const index = start.line - 1;
+    const line = lines[index];
+    if (line === undefined) return;
+    const offset = start.column - 1 + decl.prop.length + (decl.raws.between?.length ?? 0);
+    if (!line.startsWith(decl.value, offset)) return;
+    for (const binding of bindings) {
+      if (decl.prop !== binding.property) continue;
+      if (parent.selector.replaceAll("'", '"') !== binding.selector.replaceAll("'", '"')) continue;
+      const token = `var(${tokenCustomProperty(binding.token)})`;
+      const options = allowed.get(index) ?? new Set<string>();
+      options.add(line.slice(0, offset) + token + line.slice(offset + decl.value.length));
+      allowed.set(index, options);
     }
-  }
-  return false;
+  });
+  return allowed;
 }
 
 /** One file a pull request changes, as the base branch and the pull request each hold it. */
@@ -131,25 +162,29 @@ function pathReasons(rule: Rule, contract: Contract | undefined, changed: readon
 
 /** Why the text changes are not all literal-to-token swaps. */
 function changeReasons(contract: Contract, files: readonly ChangedText[]): string[] {
-  const properties = contract.requirements.flatMap((requirement) =>
-    requirement.kind === "token-binding" ? [tokenCustomProperty(requirement.token)] : [],
-  );
-  if (properties.length === 0) return [`${contract.id} has no token-binding requirement.`];
+  const bindings = measuredBindings(contract);
+  if (!bindings.length)
+    return [`${contract.id} has no token binding with a matching rendered check.`];
 
   let swaps = 0;
   for (const { path, before, after } of files) {
     if (before === undefined) return [`It adds ${path}.`];
     if (after === undefined) return [`It removes ${path}.`];
+    if (!contract.source.styles?.includes(path)) return [`${path} is not a measured stylesheet.`];
+    let allowed: Map<number, Set<string>>;
+    try {
+      allowed = allowedLines(before, bindings);
+    } catch {
+      return [`Cannot identify the declarations in ${path}.`];
+    }
     const old = before.split("\n");
     const now = after.split("\n");
     if (old.length !== now.length) return [`It adds or removes lines in ${path}.`];
     for (const [index, line] of now.entries()) {
       const was = old[index] ?? "";
       if (line === was) continue;
-      if (!swapsLiteral(was, line, properties)) {
-        return [
-          `Line ${index + 1} of ${path} does something other than replace a literal with ${properties.map((p) => `var(${p})`).join(" or ")}.`,
-        ];
+      if (!allowed.get(index)?.has(line)) {
+        return [`Line ${index + 1} of ${path} is not a measured literal-to-token swap.`];
       }
       swaps += 1;
     }
@@ -190,13 +225,17 @@ function renderedReasons(
   }
   for (const requirement of rendered) {
     for (const scenario of contract.scenarios) {
-      const find = (scan: Bundle) =>
-        scan.observations.find(
+      const find = (scan: Bundle) => {
+        const matches = scan.observations.filter(
           (o) =>
             o.contract === contract.id &&
             o.requirement === requirement.id &&
             o.scenario === scenario,
         );
+        return matches.length === 1 && matches[0]?.check === requirement.kind
+          ? matches[0]
+          : undefined;
+      };
       const base = find(baseScan);
       const head = find(headScan);
       const where = `${requirement.id} in ${scenario}`;
@@ -254,7 +293,11 @@ export async function checkRules(
   for (const rule of mine) {
     const check = (unmet: string[]) =>
       checks.push({ name: rule.name, agent: rule.agent, signedBy: [...rule.signedBy], unmet });
-    if (detail.baseRef !== undefined && detail.baseRef !== base.ref) {
+    if (detail.baseRef === undefined) {
+      check(["The pull request's target branch is unknown."]);
+      continue;
+    }
+    if (detail.baseRef !== base.ref) {
       check([`It merges into ${detail.baseRef}, and the rule was read from ${base.ref}.`]);
       continue;
     }
@@ -385,9 +428,10 @@ export async function mergeUnderRule(
     };
   }
   const checks = await bot.checks(detail.headSha);
-  const waiting = REQUIRED_CHECKS.filter(
-    (name) => !checks.some((check) => check.name === name && check.state === "success"),
-  );
+  const waiting = REQUIRED_CHECKS.filter((name) => {
+    const matches = checks.filter((check) => check.name === name);
+    return matches.length === 0 || matches.some((check) => check.state !== "success");
+  });
   if (waiting.length > 0) {
     return { status: "refused", reasons: [`${waiting.join(" and ")} has not passed.`] };
   }
