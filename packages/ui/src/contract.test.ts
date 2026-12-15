@@ -493,3 +493,38 @@ test("a machine account's code change waits for an owner, who can approve it her
   assert.equal(fake.posted[0]?.review.event, "APPROVE");
   await page.close();
 });
+
+test("Overview offers only the viewer's outstanding concern and falls back to team reviews", async () => {
+  const fake = github("ana");
+  const url = await serve(fake);
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(url);
+  await page.waitForSelector("seam-overview[ready]");
+  const home = page.locator("seam-overview");
+  assert.ok(await home.getByText("Your review is needed").isVisible());
+  assert.ok(await home.getByText(/Review for appearance/).isVisible());
+  assert.equal(await home.locator("seam-row a").getAttribute("href"), "/contract.html?pull=7");
+  assert.deepEqual(await violations(page), []);
+  assert.deepEqual(await smallTargets(page), []);
+  const detail = fake.details.get(7);
+  assert.ok(detail);
+  detail.reviews.push({
+    login: "ana",
+    bot: false,
+    state: "APPROVED",
+    commitId: HEAD,
+    submittedAt: "2026-12-13T11:00:00Z",
+  });
+  await page.reload();
+  await page.waitForSelector("seam-overview[ready]");
+  assert.equal(await home.getByText("Your review is needed").count(), 0);
+  assert.ok(await home.getByText(/Waiting for behavior, accessibility/).isVisible());
+  await page.route("**/api/pulls/7", (route) => route.abort());
+  await page.reload();
+  await page.waitForSelector("seam-overview[ready]");
+  assert.ok(await home.getByText(/Some review details are unavailable/).isVisible());
+  assert.ok(await home.getByText("Team reviews").isVisible());
+  await home.getByRole("link", { name: /Raise the feature limit/ }).click();
+  await page.waitForURL(/contract.html\?pull=7/);
+  await page.close();
+});
