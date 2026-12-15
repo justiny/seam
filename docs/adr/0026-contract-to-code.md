@@ -47,9 +47,30 @@ In the second run the agent said that beating the override from the component "w
 
 | Check | Result |
 | --- | --- |
-| The agent fixes the planted padding fault, and the finding reaches `verified` after the deploy | Shown locally with a rescan. Not run live: it needs a fault planted on `main`, the workflow, and a person's merge |
+| The agent fixes the planted padding fault, and the finding reaches `verified` after the deploy | Passed live on 2026-12-14. See below |
 | A diff that touches `.seam/` is rejected before any pull request opens | Passed in tests, through the same command the workflow runs |
 | A fix that fails the scan is reported as failed and never as done | Passed in tests with a stand-in for GitHub. Not shown live |
+
+## The live run on 2026-12-14
+
+| Step | Result |
+| --- | --- |
+| The token fault was planted as pull request 40 | `seam/scan` and `check` failed on it. Merged with an admin override Justin approved for this run |
+| The deployed scan | Two findings opened, one per page: expected `space.6`, observed `literal 24px` |
+| `seam-implement` ran for the default page's finding | The agent's job printed six variable names, none for GitHub |
+| The agent | Changed one file, the card's stylesheet: `24px` back to `var(--space-6)` |
+| The script and the bot | Pull request 41, labelled `seam-implement`, attempt 1 of 2 |
+| `seam/scan` on the fix | Passed. `seam implement status` read `passed-scan`, and the finding `change-pending` |
+| Justin approved the merge | Merged |
+| The next deployed scan | Both findings `verified` |
+
+From the fault's merge to the verifying scan took about twenty minutes. The agent's run cost about ten cents. One fix closed both findings, since both came from one line.
+
+In its account the agent said it had not opened the page stylesheets to look for an override. Nothing there overrode it.
+
+**A failing fix was not shown live.** The agent's change was right, so nothing on GitHub exercised the `failed` report. That exit check rests on tests against a stand-in.
+
+A status message read oddly once the finding was verified, and was reworded after this run.
 
 ## Limits
 

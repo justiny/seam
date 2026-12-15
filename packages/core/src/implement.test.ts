@@ -419,6 +419,14 @@ test("an attempt's standing comes from the scan's check, and no standing is call
     merged?.detail ?? "",
     /the finding is open and closes only when a deployed scan passes/,
   );
+  // Once the finding itself is verified, the report says so, and says what made it so.
+  const closed = (
+    await attemptStatuses(github, root, { ...checked.finding, state: "verified" })
+  )[1];
+  assert.equal(
+    closed?.detail,
+    "merged; a deployed scan has since passed and the finding is verified",
+  );
   const words = (await attemptStatuses(github, root, checked.finding))
     .map((each) => `${each.verdict} ${each.detail}`)
     .join(" ");

@@ -418,7 +418,10 @@ export async function attemptStatuses(
       statuses.push({
         ...at,
         verdict: "merged",
-        detail: `merged; the finding is ${finding.state} and closes only when a deployed scan passes`,
+        detail:
+          finding.state === "verified"
+            ? "merged; a deployed scan has since passed and the finding is verified"
+            : `merged; the finding is ${finding.state} and closes only when a deployed scan passes`,
       });
     } else if (!pull.open) {
       statuses.push({ ...at, verdict: "closed", detail: "closed without merging" });
