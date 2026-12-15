@@ -340,6 +340,23 @@ export interface DraftPublishing {
   now?: Date;
 }
 
+/** A model-assisted change must be published by an account outside every owner group. */
+export async function requireNonOwner(bot: GitHubPort): Promise<void> {
+  const author = await bot.viewer();
+  const base = await baseState(bot, await bot.defaultBranch());
+  const owners = [
+    ...base.baseContracts.flatMap(({ contract }) => Object.values(contract.owners).flat()),
+    ...Object.values(base.baseOwners?.owners ?? {}).flat(),
+  ];
+  if (owners.some((owner) => owner.toLowerCase() === author.login.toLowerCase())) {
+    throw new ReviewError(
+      "proposal/author-is-owner",
+      403,
+      `The bot token belongs to ${author.login}, who is an owner here. A draft is published by an account that owns no group, so its author never counts as a signature.`,
+    );
+  }
+}
+
 /**
  * Publishes an agent's draft with a bot's token. The pull request's author then counts for
  * no owner group (S5), so an agent can propose and never sign. A token whose owner is an
@@ -362,19 +379,7 @@ export async function publishDraft(
       return { pullRequest: { number: open.number, url: open.url }, reused: true };
     }
   }
-  const author = await bot.viewer();
-  const base = await baseState(bot, await bot.defaultBranch());
-  const owners = [
-    ...base.baseContracts.flatMap(({ contract }) => Object.values(contract.owners).flat()),
-    ...Object.values(base.baseOwners?.owners ?? {}).flat(),
-  ];
-  if (owners.some((owner) => owner.toLowerCase() === author.login.toLowerCase())) {
-    throw new ReviewError(
-      "proposal/author-is-owner",
-      403,
-      `The bot token belongs to ${author.login}, who is an owner here. A draft is published by an account that owns no group, so its author never counts as a signature.`,
-    );
-  }
+  await requireNonOwner(bot);
   const stamp = now.toISOString().replace(/[-:.]/g, "");
   const pull = await publishPatch(
     bot,

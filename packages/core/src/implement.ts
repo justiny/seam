@@ -3,8 +3,8 @@
 // and the agent never runs any of this (INV-1). Whether the fix works is decided later, by
 // the scan of the pull request.
 
-import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { loadBundle } from "./bundle.ts";
 import type { Contract } from "./contract.ts";
 import { buildDraftInput, type DraftInput, openFinding } from "./draft.ts";
@@ -12,6 +12,7 @@ import type { Finding } from "./findings.ts";
 import type { GitHubPort, PastPullRequest } from "./github.ts";
 import { findingTrailers } from "./github.ts";
 import { bundlePath, DB_FILE, readScans } from "./index-db.ts";
+import { requireNonOwner } from "./review.ts";
 import { ajv, fromSchemaErrors, isRecord, readJson, type ValidationError } from "./validation.ts";
 
 export const IMPLEMENT_AGENT_DIR = join(".seam", "agents", "implement");
@@ -43,6 +44,9 @@ export interface ChangeSet {
   findingKey: string;
   /** The commit the agent's copy was made from. */
   base: string;
+  /** A new failure, even after a pass on the same commit, needs a fresh run. */
+  failedRun: string;
+  contractRevision: number;
   answer: unknown;
   /** Changed and new files, with their whole new text. */
   files: { path: string; text: string }[];
@@ -81,6 +85,17 @@ export async function buildImplementInput(
   return { ok: true, input: { ...built.input, editable: editablePaths(contract) } };
 }
 
+/** Compare real files so aliases of an editable path stay in reach. */
+function regularFile(root: string, path: string): string | undefined {
+  try {
+    const file = realpathSync(resolve(root, path));
+    if (file.startsWith(realpathSync(root) + sep) && statSync(file).isFile()) return file;
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 export type ChangeResult =
   | {
       ok: true;
@@ -102,6 +117,7 @@ export function checkChange(
   findingKey: string,
   head: string,
   value: unknown,
+  readBase: (path: string) => string | undefined = (path) => currentText(root, path),
 ): ChangeResult {
   if (
     !isRecord(value) ||
@@ -154,6 +170,14 @@ export function checkChange(
   }
   const current = openFinding(root, findingKey);
   if (!current.ok) return { ok: false, errors: [...errors, ...current.errors] };
+  if (
+    value.failedRun !== current.finding.failed.run ||
+    value.contractRevision !== current.contract.revision
+  ) {
+    errors.push(
+      refuse("implement/stale-finding", "the failure or contract has changed; run the agent again"),
+    );
+  }
   const allowed = editablePaths(current.contract);
 
   // Where it wrote. Checked whatever the agent says its outcome was.
@@ -178,9 +202,21 @@ export function checkChange(
       errors.push(refuse("implement/removed-file", `${path} was deleted`, "/removed"));
     }
   }
+  const seen = new Set<string>();
   for (const file of files) {
+    if (seen.has(file.path)) {
+      errors.push(refuse("implement/duplicate-file", `${file.path} is listed twice`, "/files"));
+    }
+    seen.add(file.path);
     if (Buffer.byteLength(file.text) > MAX_FILE_BYTES) {
       errors.push(refuse("implement/too-large", `${file.path} is too large`, "/files"));
+    } else if (allowed.includes(file.path) && errors.length === 0) {
+      const original = readBase(file.path);
+      if (original === undefined || original === file.text) {
+        errors.push(
+          refuse("implement/no-change", `${file.path} must change an existing file`, "/files"),
+        );
+      }
     }
   }
   const changed = files.length + removed.length > 0;
@@ -205,15 +241,12 @@ export function checkChange(
   }
   if (answer.outcome === "out-of-reach") {
     const cause = answer.causeFile;
-    const inside =
-      cause !== undefined &&
-      resolve(root, cause).startsWith(`${resolve(root)}/`) &&
-      existsSync(resolve(root, cause));
-    if (!inside) {
+    const file = cause === undefined ? undefined : regularFile(root, cause);
+    if (file === undefined) {
       errors.push(
         refuse("implement/unknown-cause", "an out-of-reach answer names a file in the checkout"),
       );
-    } else if (allowed.includes(cause)) {
+    } else if (allowed.some((path) => regularFile(root, path) === file)) {
       errors.push(
         refuse("implement/cause-in-reach", `${cause} is a file the agent may edit`, "/causeFile"),
       );
@@ -357,6 +390,7 @@ export async function publishChange(
       })),
     };
   }
+  await requireNonOwner(bot);
   const attempt = earlier.length + 1;
   const stamp = now.toISOString().replace(/[-:.]/g, "");
   const branch = `seam/implement-${finding.contract}-${finding.requirement}-${stamp}`;
