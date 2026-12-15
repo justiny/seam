@@ -22,6 +22,7 @@ import {
   latestBundlePath,
   listProposals,
   loadBundle,
+  loadRule,
   loadScenarios,
   loadTokens,
   type Observation,
@@ -30,6 +31,7 @@ import {
   publishProposal,
   type RequirementChange,
   ReviewError,
+  type Rule,
   readContracts,
   readEnvelope,
   readFindings,
@@ -38,6 +40,7 @@ import {
   readScans,
   requirementHistory,
   resolveToken,
+  rulePaths,
   ruleTrailer,
   runTime,
   SCENARIOS_PATH,
@@ -107,6 +110,9 @@ export interface SourceFile {
 /** Everything the Components screen shows for one component. */
 export interface LensesData {
   contract: Contract;
+  rules: Rule[];
+  unreadableRules: boolean;
+  scan: { run: string; build: string; revision: number | null; pending: boolean } | null;
   /** The address the latest scan measured, or null with no scan. */
   target: string | null;
   scenarios: (Scenario & { url: string | null; checked: boolean; reason?: string })[];
@@ -126,6 +132,7 @@ export type LedgerEntry =
   | ({ kind: "delegated"; pullRequest?: { number: number; url: string } } & RuleMerge)
   | {
       kind: "review";
+      proposal?: { files: string[]; open: boolean };
       time: string;
       login: string;
       /** True when the reviewer is not a person's account. */
@@ -313,7 +320,7 @@ export function createHandler(
             found = await github.pullRequestsForCommit(change.commit);
             pullsByCommit.set(change.commit, found);
           }
-          [pull] = found;
+          if (found.length === 1) [pull] = found;
           if (pull !== undefined) pulls.set(pull.number, pull);
         } catch (error) {
           reviews = {
@@ -330,16 +337,28 @@ export function createHandler(
 
     if (github !== undefined && reviews.status === "ok") {
       try {
+        // A declined proposal may never leave a commit on the branch. Read its
+        // reviews afresh, without treating its proposed files as signed changes.
+        const proposals = new Map<number, boolean>();
+        for (const pull of await github.recentPullRequests()) {
+          if (pull.merged || pulls.has(pull.number)) continue;
+          proposals.set(pull.number, pull.open);
+          pulls.set(pull.number, pull);
+        }
         for (const pull of pulls.values()) {
           let detail = details.get(pull.number);
           if (detail === undefined) {
             detail = await github.pullRequest(pull.number);
-            details.set(pull.number, detail);
+            if (!proposals.has(pull.number)) details.set(pull.number, detail);
           }
+          const open = proposals.get(pull.number);
+          const files = detail.changedFiles.filter((path) => path.startsWith(".seam/"));
+          if (open !== undefined && files.length === 0) continue;
           for (const review of detail.reviews) {
             if (review.submittedAt === undefined) continue;
             entries.push({
               kind: "review",
+              ...(open === undefined ? {} : { proposal: { files, open } }),
               time: new Date(review.submittedAt).toISOString(),
               login: review.login,
               bot: review.bot,
@@ -436,8 +455,23 @@ export function createHandler(
       if (resolved !== undefined) tokens[requirement.token] = resolved.value;
     }
 
+    const rules = rulePaths(root).map(loadRule);
+    const inputs = bundle?.inputs.contracts.filter((item) => item.id === contract.id);
     return {
       contract,
+      rules: rules.flatMap((item) =>
+        item.ok && item.rule.conditions.contract === contract.id ? [item.rule] : [],
+      ),
+      unreadableRules: rules.some((item) => !item.ok),
+      scan:
+        bundle === undefined
+          ? null
+          : {
+              run: bundle.run,
+              build: bundle.inputs.build,
+              revision: inputs?.length === 1 ? (inputs[0]?.revision ?? null) : null,
+              pending: bundle.rollout === "pending",
+            },
       target: bundle?.inputs.target ?? null,
       scenarios,
       tokens,
@@ -475,10 +509,13 @@ export function createHandler(
       if (finding === undefined) throw new NotFound(`no finding "${key}"`);
       return { github: github_, finding };
     }
-    if (path === "/api/bundles/latest") {
-      const file = latestBundlePath(resolve(root, DB_FILE));
+    if (path.startsWith("/api/bundles/")) {
+      const run = decodeURIComponent(path.slice("/api/bundles/".length));
+      const db = resolve(root, DB_FILE);
+      const file = run === "latest" ? latestBundlePath(db) : bundlePath(db, run);
       const loaded = file === undefined ? undefined : loadBundle(resolve(root, file));
       if (loaded === undefined || !loaded.ok) throw new NotFound("no scan has been indexed");
+      if (run !== "latest" && loaded.bundle.run !== run) throw new NotFound("scan unavailable");
       return loaded.bundle;
     }
     if (path === "/api/coverage") {

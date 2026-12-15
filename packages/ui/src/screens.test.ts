@@ -192,7 +192,8 @@ async function open(
 }
 
 const drift = (url = base, query = "") => open(`${url}/drift.html${query}`, "seam-drift");
-const ledger = (url = base, query = "") => open(`${url}/ledger.html${query}`, "seam-ledger");
+const ledger = (url = base, query = "?view=activity") =>
+  open(`${url}/ledger.html${query}`, "seam-ledger");
 const finding = (key: string) => `?finding=${encodeURIComponent(key)}`;
 
 /** A list's rows, each as "heading | detail | state". */
@@ -387,6 +388,148 @@ test("with GitHub unreachable, Drift says a pending fix would read open", async 
   await page.close();
 });
 
+test("an approval leaves the agreement ahead of code until a later matching scan passes", async () => {
+  const first = bundle(RUN_1, BUILD_1, [observation("features-max", "max-count", "5", "7")]);
+  const root = sampleRoot([first]);
+  const change = changes[0];
+  assert.ok(change);
+  const text = readFileSync(join(root, ".seam/contracts/plan-card.json"), "utf8");
+  const started = await startServer({
+    root,
+    port: 0,
+    github: github(),
+    signedChanges: () => changes,
+    contractVersions: () => [{ ...change, text }],
+  });
+  servers.push(started.server);
+  const page = await open(
+    `${started.url}/agreement.html?component=plan-card&requirement=features-max`,
+    "seam-agreement",
+  );
+  assert.match(
+    await page.locator("seam-agreement").innerText(),
+    /Failed · Expected 5 · Observed 7/,
+  );
+  await page.getByRole("link", { name: "Decision history for ccccccc" }).press("Enter");
+  await page.waitForSelector("seam-ledger[ready]");
+  assert.deepEqual(await entries(page), ALL.slice(2, 4));
+  await page.getByRole("link", { name: "Back to agreement" }).press("Enter");
+  await page.waitForSelector("seam-agreement[ready]");
+  assert.doesNotMatch(await page.locator("seam-agreement").innerText(), /Passed/);
+  const later = bundle(RUN_2, BUILD_2, [observation("features-max", "max-count", "5", "5")]);
+  writeFileSync(join(root, "seam-bundles", `${RUN_2}.json`), JSON.stringify(later));
+  assert.ok(rebuildIndex(join(root, "seam.db"), join(root, "seam-bundles")).ok);
+  await page.reload();
+  await page.waitForSelector("seam-agreement[ready]");
+  assert.match(
+    await page.locator("seam-agreement").innerText(),
+    /Passed · Expected 5 · Observed 5/,
+  );
+  assert.equal(
+    await page.getByRole("link", { name: "Scan record (JSON)" }).getAttribute("href"),
+    `/api/bundles/${RUN_2}`,
+  );
+  await page.close();
+});
+
+test("Decisions keeps unmerged requests for changes and historical delegation separate", async () => {
+  const fake = github();
+  fake.past.push({
+    number: 8,
+    url: "https://example.test/pull/8",
+    body: "",
+    headSha: BUILD_1,
+    open: false,
+    merged: false,
+  });
+  fake.details.set(8, {
+    number: 8,
+    author: { login: "pat", bot: false },
+    headSha: BUILD_1,
+    changedFiles: [".seam/contracts/plan-card.json"],
+    reviews: [
+      {
+        login: "sam",
+        bot: false,
+        state: "CHANGES_REQUESTED",
+        commitId: BUILD_1,
+        submittedAt: "2026-12-14T10:00:00Z",
+      },
+    ],
+  });
+  const started = await startServer({
+    root: sampleRoot([bundle(RUN_1, BUILD_1, padding)]),
+    port: 0,
+    github: fake,
+    signedChanges: () => changes,
+    ruleMerges: () => [
+      {
+        commit: BUILD_2,
+        subject: "Token swap",
+        time: "2026-12-14T09:00:00Z",
+        author: "seam-bot",
+        rule: "token-swap",
+        signedBy: ["lee"],
+      },
+    ],
+  });
+  servers.push(started.server);
+  const page = await ledger(started.url, "");
+  assert.match(
+    await page.locator("[data-kind=delegated]").innerText(),
+    /signed by lee.*\s+.*Nobody signed this merge itself/,
+  );
+  assert.match(
+    await page.locator("seam-ledger").innerText(),
+    /Requested changes on pull request #8\.\s+.*Closed without merging/,
+  );
+  assert.equal(await page.locator("[data-kind=scan]").count(), 0);
+  await page.getByRole("button", { name: "All activity" }).press("Space");
+  assert.equal(await page.locator("[data-kind=scan]").count(), 1);
+  await page.getByRole("button", { name: "plan-card" }).press("Space");
+  const address = page.url();
+  await page.getByRole("link", { name: "Current agreement for plan-card" }).first().press("Enter");
+  await page.getByRole("link", { name: "Back to History" }).press("Enter");
+  await page.waitForSelector("seam-ledger[ready]");
+  assert.equal(page.url(), address);
+  await page.close();
+});
+
+test("a commit only links reviews through one explicit pull request", async () => {
+  const commit = "c".repeat(40);
+  const query = `?commit=${commit}`;
+  const page = await ledger(base, query);
+  assert.deepEqual(await entries(page), ALL.slice(2, 4));
+  await page.close();
+  const fake = github();
+  fake.commitPulls.get(commit)?.push({ number: 42, url: "https://example.test/pull/42", body: "" });
+  const ambiguous = await ledger(
+    await serve(sampleRoot([bundle(RUN_1, BUILD_1, padding)]), fake),
+    query,
+  );
+  assert.deepEqual(await entries(ambiguous), ALL.slice(3, 4));
+  assert.match(
+    await ambiguous.locator("seam-ledger").innerText(),
+    /Authorization cannot be established/,
+  );
+  await ambiguous.close();
+});
+
+test("Findings opens the same requirement and returns to the selected finding", async () => {
+  const page = await open(
+    `${base}/drift.html?finding=${encodeURIComponent(RENDERED)}`,
+    "seam-drift",
+  );
+  const address = page.url();
+  await page.getByRole("link", { name: "Current agreement for padding-rendered" }).press("Enter");
+  assert.equal(await page.locator("#requirement").inputValue(), "padding-rendered");
+  assert.equal(new URL(page.url()).searchParams.get("scenario"), "checkout-default");
+  await page.getByRole("link", { name: "Back to Findings" }).press("Enter");
+  await page.waitForSelector("seam-drift[ready]");
+  assert.equal(page.url(), address);
+  await page.close();
+});
+
 /** Each ledger entry as "time | who | text". */
 const entries = (page: Page) =>
   page
@@ -461,7 +604,7 @@ test("the ledger filters by people or automation, and by scope", async () => {
   );
 
   // The address keeps the filters, and a page opened at that address applies them.
-  assert.equal(new URL(page.url()).search, "?scope=shared&who=automated");
+  assert.equal(new URL(page.url()).search, "?view=activity&scope=shared&who=automated");
   await page.close();
   const reopened = await ledger(base, "?scope=plan-card&who=people");
   assert.deepEqual(await entries(reopened), ALL.slice(2, 4));

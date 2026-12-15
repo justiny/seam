@@ -2,6 +2,7 @@
 // it, without opening GitHub. With no pull request chosen it lists the ones waiting, and the
 // proposals saved on this machine that can be published.
 
+import { agreementLink } from "./agreement-links.js";
 import { getData, plural, postData, shortBuild } from "./api.js";
 import { el, retryRead } from "./elements.js";
 
@@ -251,6 +252,12 @@ export class SeamContract extends HTMLElement {
               : `Base revision ${diff.baseRevision}, proposed revision ${diff.headRevision}.`,
         ]),
       ]);
+      const component = /^\.seam\/contracts\/([^/]+)\.json$/.exec(file.path)?.[1];
+      if (component && diff.baseRevision !== undefined) {
+        const changed = diff.requirements.filter((item) => item.before !== undefined);
+        if (!changed.length) section.append(agreementLink(component));
+        for (const item of changed) section.append(agreementLink(component, item.id));
+      }
       if (diff.unreadable) section.append(notice("The proposed file is not readable JSON."));
       if (file.errors.length > 0) {
         section.append(

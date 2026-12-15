@@ -233,6 +233,12 @@ test("/api/findings/:key returns one finding, whether or not its slashes are enc
   assert.deepEqual(encoded.body, plain.body);
 });
 
+test("a scan link retrieves only the requested indexed run", async () => {
+  const { body } = await get(base, `/api/bundles/${RUN_1}`);
+  assert.equal(at(body, "data", "run"), RUN_1);
+  assert.equal((await get(base, "/api/bundles/unknown")).status, 404);
+});
+
 test("/api/bundles/latest returns the newest bundle whole", async () => {
   const { body } = await get(base, "/api/bundles/latest");
   assert.equal(at(body, "data", "run"), RUN_2);

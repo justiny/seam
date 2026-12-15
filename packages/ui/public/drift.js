@@ -1,5 +1,6 @@
 // The Findings screen: what disagrees, and why each finding is in the state it is in. Read only.
 
+import { agreementLink } from "./agreement-links.js";
 import { dateTimeLabel, getData, plural, runTime, shortBuild } from "./api.js";
 import { el, retryRead } from "./elements.js";
 
@@ -227,6 +228,7 @@ export class SeamDrift extends HTMLElement {
       ]),
       el("p", { class: "seam-why" }, this.#why(finding, github)),
     ]);
+    detail.append(agreementLink(finding.contract, finding.requirement, finding.scenario));
     if (finding.pullRequest !== undefined) {
       detail.append(
         el("div", {}, [

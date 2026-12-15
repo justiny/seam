@@ -745,6 +745,19 @@ seam-drift {
   border-bottom: 1px solid var(--seam-color-text);
 }
 
+.seam-inspection {
+  overflow-wrap: anywhere;
+}
+seam-agreement {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--seam-space-4);
+}
+.seam-inspection-body {
+  width: 100%;
+}
+
 .seam-requirement {
   display: flex;
   flex-direction: column;
@@ -851,6 +864,10 @@ seam-drift {
   background: var(--seam-color-surface);
   color: var(--seam-color-text);
   font: inherit;
+}
+
+seam-agreement .seam-input {
+  max-width: 100%;
 }
 
 .seam-patch {
