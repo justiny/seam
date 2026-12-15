@@ -2,6 +2,7 @@
 // parts to requirements and tokens, Code shows the source with the lines a check pointed at.
 // Below them, a form drafts a change as a JSON Patch and saves it on this machine.
 
+import { agreementLink, statement } from "./agreement-links.js";
 import { dateTimeLabel, getData, plural, postData, shortBuild } from "./api.js";
 import { el, SeamTabs } from "./elements.js";
 
@@ -37,31 +38,6 @@ const FIELDS = {
   pattern: "Name pattern",
   statement: "Statement",
 };
-
-/**
- * What a requirement asks, in a sentence.
- * @param {Requirement} r
- */
-function statement(r) {
-  switch (r.kind) {
-    case "token-binding":
-      return `The ${r.part}'s ${r.property} is bound to ${r.token} in the stylesheet.`;
-    case "style-equals-token":
-      return `The ${r.part}'s ${r.property} renders as the value of ${r.token}.`;
-    case "min-size":
-      return `The ${r.part} is at least ${r.width} by ${r.height} px.`;
-    case "max-count":
-      return `The ${r.part} holds at most ${r.max} of "${r.selector}".`;
-    case "largest-text":
-      return `The ${r.part} has larger text than the ${r.than.join(", ")}.`;
-    case "accessible-name":
-      return `The ${r.part}'s accessible name matches ${r.pattern}.`;
-    case "manual":
-      return r.statement;
-    default:
-      return "axe finds no violations in the component.";
-  }
-}
 
 let nextId = 0;
 /** @param {string} prefix */
@@ -205,7 +181,14 @@ export class SeamLenses extends HTMLElement {
       el("section", { "data-label": "Code", class: "seam-stack-6" }, this.#code(data)),
     );
     const warning = el("p", { class: "seam-notice", "aria-live": "polite" });
-    header.append(warning);
+    const inspect = el("div");
+    header.append(inspect, warning);
+    const links = () => {
+      inspect.replaceChildren(agreementLink(contract.id));
+      for (const slot of this.querySelectorAll("[data-inspect]")) {
+        slot.replaceChildren(agreementLink(contract.id, slot.getAttribute("data-inspect") ?? ""));
+      }
+    };
 
     const saved = el("section", { class: "seam-stack-2", "aria-labelledby": "saved" });
     this.replaceChildren(
@@ -223,6 +206,7 @@ export class SeamLenses extends HTMLElement {
       url.searchParams.set("lens", lens);
       if (scenario) url.searchParams.set("scenario", scenario);
       if (url.href !== location.href) history.pushState(null, "", url);
+      links();
     };
     const selectScenario = this.#canvas(data, canvas, (id) => {
       scenario = id;
@@ -246,6 +230,7 @@ export class SeamLenses extends HTMLElement {
       tabs.select(Math.max(0, index));
       selectScenario(match ?? data.scenarios[0]);
       restoring = false;
+      links();
     };
     restore();
     window.addEventListener("popstate", restore, { signal: this.#navigation.signal });
@@ -381,6 +366,7 @@ export class SeamLenses extends HTMLElement {
           el("span", { class: "seam-label" }, [KINDS[requirement.kind]]),
           el("h3", { class: "seam-requirement-id" }, [requirement.id]),
           el("p", {}, [statement(requirement)]),
+          el("div", { "data-inspect": requirement.id }),
         ]),
       ],
     );

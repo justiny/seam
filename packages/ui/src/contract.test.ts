@@ -112,6 +112,20 @@ async function open(
   return { page, asked };
 }
 
+test("Reviews can inspect the signed requirement and return without acting", async () => {
+  const fake = github("ana");
+  const { page } = await open(await serve(fake), "?pull=7");
+  const url = page.url();
+  await page.getByRole("link", { name: "Current agreement for features-max" }).press("Enter");
+  assert.equal(await page.locator("#requirement").inputValue(), "features-max");
+  assert.match(await page.locator("seam-agreement").innerText(), /No scan available/);
+  await page.getByRole("link", { name: "Back to Reviews" }).press("Enter");
+  await page.waitForSelector("seam-contract[ready]");
+  assert.equal(page.url(), url);
+  assert.deepEqual(fake.posted, []);
+  await page.close();
+});
+
 /** Each owner group as "group | who | state". */
 const groups = (page: Page) =>
   page

@@ -160,6 +160,67 @@ const history = (page: Page, id: string) =>
   page.locator(`[data-requirement="${id}"] .seam-history li > span:first-child`).allTextContents();
 
 // Exit check: each requirement shows its latest observation and its history.
+test("inspect a requirement, follow its commit and return to the selected lens", async () => {
+  const url = await serve(sampleRoot());
+  const page = await open(url, "?component=plan-card&lens=structure&scenario=checkout-long-list");
+  const address = page.url();
+  await page.getByRole("link", { name: "Current agreement for features-max" }).press("Enter");
+  await page.waitForSelector("seam-agreement[ready]");
+  const direct = page.url();
+  await page.reload();
+  assert.equal(await page.locator("#requirement").inputValue(), "features-max");
+  const text = await page.locator("seam-agreement").innerText();
+  assert.match(text, /Passed/);
+  assert.match(text, /Unverified · fixture missing/);
+  assert.match(text, /token-swap/);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.deepEqual(await violations(page), []);
+    assert.deepEqual(await smallTargets(page), []);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await page.getByRole("link", { name: "Decision history for bbbbbbb" }).press("Enter");
+  await page.getByRole("link", { name: "Back to agreement" }).press("Enter");
+  await page.waitForSelector("seam-agreement[ready]");
+  assert.equal(page.url(), direct);
+  await page.getByRole("link", { name: "Back to Components" }).press("Enter");
+  await page.waitForSelector("seam-lenses[ready]");
+  assert.equal(page.url(), address);
+  await page.close();
+});
+
+test("stale, pending and unrelated scans cannot verify a requirement, and absent captures are explicit", async () => {
+  for (const mode of ["stale", "early", "pending", "unrelated", "missing"]) {
+    const scan = structuredClone(bundle);
+    const input = scan.inputs.contracts[0];
+    const result = scan.observations[MAX];
+    assert.ok(input && result);
+    if (mode === "early") scan.run = RUN.replace("20261214", "20261211");
+    if (mode === "stale") input.revision--;
+    if (mode === "pending") scan.rollout = "pending";
+    if (mode === "unrelated") scan.observations.splice(MAX, 1);
+    if (mode === "missing") {
+      result.outcome = "fail";
+      result.evidence = "absent.png";
+    }
+    const root = sampleRoot(false);
+    mkdirSync(join(root, "seam-bundles"));
+    writeFileSync(join(root, "seam-bundles", `${scan.run}.json`), JSON.stringify(scan));
+    assert.ok(rebuildIndex(join(root, "seam.db"), join(root, "seam-bundles")).ok);
+    const url = await serve(root);
+    const page = await browser.newPage();
+    await page.goto(
+      `${url}/agreement.html?component=plan-card&requirement=features-max&from=//example.test/drift.html`,
+    );
+    await page.waitForSelector("seam-agreement[ready]");
+    if (mode === "missing") await page.getByText(/Capture unavailable/).waitFor();
+    const text = await page.locator("seam-agreement").innerText();
+    assert.doesNotMatch(text, /Passed|Back to Findings/, mode);
+    assert.match(text, mode === "missing" ? /Failed/ : /Unverified/, mode);
+    await page.close();
+  }
+});
+
 test("each requirement shows its latest observation and its history", async () => {
   const page = await open(await serve(sampleRoot()), "?lens=structure");
   assert.deepEqual(

@@ -1,6 +1,7 @@
 // The History screen: the ledger of signed changes, reviews and scans, newest first, so a
 // person can see why the current state exists. Read only.
 
+import { agreementLink, returnLink, scanLink } from "./agreement-links.js";
 import { dayLabel, getData, plural, shortBuild, timeLabel } from "./api.js";
 import { el, retryRead } from "./elements.js";
 
@@ -51,6 +52,10 @@ export class SeamLedger extends HTMLElement {
   /** Scopes of the changes each pull request carried, so its reviews share them. */
   /** @type {Map<number, Set<string>>} */
   #pullScopes = new Map();
+  #view = "decisions";
+  #commit = "";
+  /** @type {number | undefined} */
+  #pull;
   #scope = "all";
   #who = "all";
   /** @type {HTMLElement | undefined} */
@@ -95,6 +100,7 @@ export class SeamLedger extends HTMLElement {
     if (entry.kind === "change") return scopesOfFiles(entry.files);
     // A merge under a rule changes code, never a signed file.
     if (entry.kind === "delegated") return new Set([SHARED]);
+    if (entry.proposal) return scopesOfFiles(entry.proposal.files);
     return this.#pullScopes.get(entry.pullRequest.number) ?? new Set([SHARED]);
   }
 
@@ -104,6 +110,13 @@ export class SeamLedger extends HTMLElement {
    */
   #build(contracts, reviews) {
     const query = new URLSearchParams(location.search);
+    this.#view = query.get("view") === "activity" ? "activity" : "decisions";
+    this.#commit = query.get("commit") ?? "";
+    const change = this.#entries.find(
+      (entry) =>
+        (entry.kind === "change" || entry.kind === "delegated") && entry.commit === this.#commit,
+    );
+    this.#pull = change && change.kind !== "scan" ? change.pullRequest?.number : undefined;
     const scopes = [
       { id: "all", label: "All" },
       ...contracts.sort().map((id) => ({ id, label: id })),
@@ -145,13 +158,25 @@ export class SeamLedger extends HTMLElement {
     this.#list = el("div", { class: "seam-stack-6" });
     this.#summary = el("p", { class: "seam-muted", role: "status" });
     const page = el("div", { class: "seam-stack-6" }, [
+      ...returnLink(query.get("from")),
       el("div", { class: "seam-stack-2" }, [
         el("h1", {}, ["History"]),
         el("p", { class: "seam-muted" }, [
-          "Every signed change, review, scan and merge under a rule, newest first. This is why the current state exists.",
+          "See who approved a change, requested changes or delegated a merge. Choose All activity to include scans and comments.",
         ]),
       ]),
       el("div", { class: "seam-stack-2" }, [
+        filter(
+          "View",
+          [
+            { id: "decisions", label: "Decisions" },
+            { id: "activity", label: "All activity" },
+          ],
+          () => this.#view,
+          (id) => {
+            this.#view = id;
+          },
+        ),
         filter(
           "Scope",
           scopes,
@@ -170,6 +195,23 @@ export class SeamLedger extends HTMLElement {
         ),
       ]),
     ]);
+    if (this.#commit) {
+      const linked =
+        this.#pull !== undefined &&
+        this.#entries.some(
+          (entry) => entry.kind === "review" && entry.pullRequest.number === this.#pull,
+        );
+      page.append(
+        el("div", { class: "seam-stack-2" }, [
+          el("p", {}, [
+            linked
+              ? `Commit ${shortBuild(this.#commit)} and reviews on #${this.#pull}. Reviews apply to the commits shown. A merge alone cannot verify implementation.`
+              : `No linked review for commit ${shortBuild(this.#commit)}. Authorization cannot be established here.`,
+          ]),
+          el("seam-button", { href: "/ledger.html" }, ["Clear commit filter"]),
+        ]),
+      );
+    }
     if (reviews.status !== "ok") {
       page.append(
         el("p", { class: "seam-notice" }, [
@@ -187,6 +229,21 @@ export class SeamLedger extends HTMLElement {
   #show() {
     if (this.#list === undefined || this.#summary === undefined) return;
     const shown = this.#entries.filter((entry) => {
+      if (
+        this.#view === "decisions" &&
+        (entry.kind === "scan" ||
+          (entry.kind === "review" &&
+            !["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(entry.state)))
+      )
+        return false;
+      if (
+        this.#commit &&
+        (entry.kind === "scan" ||
+          (entry.kind === "review"
+            ? entry.pullRequest.number !== this.#pull
+            : entry.commit !== this.#commit))
+      )
+        return false;
       const scopes = this.#scopes(entry);
       const inScope =
         this.#scope === "all" ||
@@ -197,6 +254,10 @@ export class SeamLedger extends HTMLElement {
 
     // The address keeps the filters, so a filtered view can be reloaded or shared.
     const query = new URLSearchParams();
+    if (this.#view === "activity") query.set("view", "activity");
+    if (this.#commit) query.set("commit", this.#commit);
+    const from = new URLSearchParams(location.search).get("from");
+    if (from) query.set("from", from);
     if (this.#scope !== "all") query.set("scope", this.#scope);
     if (this.#who !== "all") query.set("who", this.#who);
     const search = query.toString();
@@ -256,6 +317,8 @@ export class SeamLedger extends HTMLElement {
         : `Left a review (${entry.state.toLowerCase()}) on`;
       text = `${verb} pull request #${entry.pullRequest.number}.`;
       detail = entry.commit === null ? "" : `At commit ${shortBuild(entry.commit)}.`;
+      if (entry.proposal)
+        detail += entry.proposal.open ? " Proposal still open." : " Closed without merging.";
       pull = entry.pullRequest;
     } else if (entry.kind === "delegated") {
       actor = entry.author;
@@ -286,6 +349,24 @@ export class SeamLedger extends HTMLElement {
       el("span", {}, [text]),
     ]);
     if (detail !== "") body.append(el("span", { class: "seam-row-detail" }, [detail]));
+    if (entry.kind === "scan") body.append(el("div", {}, [scanLink(entry.run)]));
+    if (entry.kind === "change" || entry.kind === "review") {
+      const links = el("div", { class: "seam-inline" });
+      if (
+        scopes !== "every" &&
+        !(this.#commit && new URLSearchParams(location.search).has("from"))
+      ) {
+        for (const component of scopes)
+          if (component !== SHARED) links.append(agreementLink(component));
+      }
+      if (entry.kind === "review")
+        links.append(
+          el("seam-button", { href: `/contract.html?pull=${entry.pullRequest.number}` }, [
+            "Review details",
+          ]),
+        );
+      if (links.childElementCount) body.append(links);
+    }
     const item = el("li", { class: "seam-entry", "data-kind": entry.kind }, [
       el("time", { class: "seam-entry-time", datetime: entry.time }, [timeLabel(time)]),
       body,
