@@ -1,0 +1,173 @@
+{
+  "run": "20261215T025621527Z-hosted-2ef999f",
+  "runner": "hosted",
+  "scanner": "0.1.0",
+  "inputs": {
+    "target": "https://justiny.github.io/seam",
+    "build": "2ef999f21e5303d9f315d8aa2863842d1d3fa416",
+    "contracts": [
+      {
+        "id": "plan-card",
+        "revision": 5,
+        "commit": "2ef999f21e5303d9f315d8aa2863842d1d3fa416",
+        "tokens": "7cb1cdf156c3"
+      }
+    ]
+  },
+  "coverage": {
+    "checked": [
+      "checkout-default",
+      "checkout-long-list"
+    ],
+    "notChecked": []
+  },
+  "observations": [
+    {
+      "contract": "plan-card",
+      "requirement": "padding-binding",
+      "expected": "space.6",
+      "observed": "space.6",
+      "outcome": "pass",
+      "evidence": "examples/checkout/src/components/plan-card.css:7",
+      "check": "token-binding",
+      "scenario": "checkout-default"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "padding-rendered",
+      "scenario": "checkout-default",
+      "check": "style-equals-token",
+      "expected": "24px",
+      "observed": "24px",
+      "outcome": "pass"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "price-largest",
+      "scenario": "checkout-default",
+      "check": "largest-text",
+      "expected": "price larger than title, features, action",
+      "observed": "price 32px; title 20px, features 16px, action 16px",
+      "outcome": "pass"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "features-max",
+      "scenario": "checkout-default",
+      "check": "max-count",
+      "expected": "<= 5",
+      "observed": "4",
+      "outcome": "pass"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "target-size",
+      "scenario": "checkout-default",
+      "check": "min-size",
+      "expected": ">= 44x44",
+      "observed": "286x44",
+      "outcome": "pass"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "keyboard-and-screen-reader",
+      "expected": "attested for revision 5",
+      "observed": "missing: no attestation",
+      "outcome": "needs-person",
+      "check": "manual",
+      "scenario": "checkout-default"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "action-name",
+      "scenario": "checkout-default",
+      "check": "accessible-name",
+      "expected": "name matches /^Choose (Starter|Pro|Team)$/",
+      "observed": "\"Choose Pro\"",
+      "outcome": "pass"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "axe-clean",
+      "scenario": "checkout-default",
+      "check": "axe",
+      "expected": "no axe violations",
+      "observed": "no axe violations",
+      "outcome": "pass"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "padding-binding",
+      "expected": "space.6",
+      "observed": "space.6",
+      "outcome": "pass",
+      "evidence": "examples/checkout/src/components/plan-card.css:7",
+      "check": "token-binding",
+      "scenario": "checkout-long-list"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "padding-rendered",
+      "scenario": "checkout-long-list",
+      "check": "style-equals-token",
+      "expected": "24px",
+      "observed": "24px",
+      "outcome": "pass"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "price-largest",
+      "scenario": "checkout-long-list",
+      "check": "largest-text",
+      "expected": "price larger than title, features, action",
+      "observed": "price 32px; title 20px, features 16px, action 16px",
+      "outcome": "pass"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "features-max",
+      "scenario": "checkout-long-list",
+      "check": "max-count",
+      "expected": "<= 5",
+      "observed": "7",
+      "outcome": "fail",
+      "evidence": "plan-card--features-max--checkout-long-list.png"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "target-size",
+      "scenario": "checkout-long-list",
+      "check": "min-size",
+      "expected": ">= 44x44",
+      "observed": "308x44",
+      "outcome": "pass"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "keyboard-and-screen-reader",
+      "expected": "attested for revision 5",
+      "observed": "missing: no attestation",
+      "outcome": "needs-person",
+      "check": "manual",
+      "scenario": "checkout-long-list"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "action-name",
+      "scenario": "checkout-long-list",
+      "check": "accessible-name",
+      "expected": "name matches /^Choose (Starter|Pro|Team)$/",
+      "observed": "\"Choose Team\"",
+      "outcome": "pass"
+    },
+    {
+      "contract": "plan-card",
+      "requirement": "axe-clean",
+      "scenario": "checkout-long-list",
+      "check": "axe",
+      "expected": "no axe violations",
+      "observed": "no axe violations",
+      "outcome": "pass"
+    }
+  ]
+}
