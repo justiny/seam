@@ -14,6 +14,7 @@
 
 body {
   margin: 0;
+  overflow-wrap: anywhere;
   font-family: var(--seam-font-sans);
   font-size: var(--seam-text-body);
   line-height: var(--seam-leading);
@@ -86,6 +87,7 @@ seam-shell {
 }
 
 .seam-rail {
+  font-size: var(--seam-text-detail);
   flex: 0 0 var(--seam-rail);
   display: flex;
   flex-direction: column;
@@ -449,8 +451,15 @@ seam-coverage {
   }
 
   .seam-rail ul {
-    flex-direction: row;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--seam-space-1);
+  }
+
+  .seam-rail a {
+    justify-content: center;
+    padding: 0;
+    gap: var(--seam-space-1);
   }
 }
 
@@ -485,6 +494,7 @@ seam-coverage {
 }
 
 .seam-title {
+  scroll-margin-top: var(--seam-space-12);
   font-size: var(--seam-text-title);
   font-weight: var(--seam-weight-strong);
   letter-spacing: -0.02em;
@@ -526,7 +536,7 @@ seam-drift {
 }
 
 .seam-split-list {
-  flex: 1 1 300px;
+  flex: 1 1 360px;
   max-width: 400px;
   display: flex;
   flex-direction: column;
@@ -600,6 +610,7 @@ seam-drift {
 }
 
 .seam-scroll {
+  max-width: 100%;
   overflow-x: auto;
 }
 
@@ -626,6 +637,11 @@ seam-drift {
 
 .seam-table .seam-mono {
   overflow-wrap: break-word;
+}
+
+.seam-table .seam-path {
+  min-width: 10ch;
+  overflow-wrap: anywhere;
 }
 
 .seam-table thead th {

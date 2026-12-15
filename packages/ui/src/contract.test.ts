@@ -414,7 +414,7 @@ test("the screen says when GitHub cannot be read, or a pull request does not exi
   const list = await open(url);
   assert.equal(
     await list.page.locator(".seam-notice").textContent(),
-    "Pull requests could not be read (GitHub answered HTTP 503).",
+    "GitHub pull requests are unavailable. You can still inspect saved proposals.",
   );
   await list.page.close();
   const missing = await open(url, "?pull=99");

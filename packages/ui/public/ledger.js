@@ -2,7 +2,7 @@
 // person can see why the current state exists. Read only.
 
 import { dayLabel, getData, plural, shortBuild, timeLabel } from "./api.js";
-import { el } from "./elements.js";
+import { el, retryRead } from "./elements.js";
 
 /** @typedef {import("../../server/src/index.ts").LedgerEntry} LedgerEntry */
 /** @typedef {import("../../core/src/state.ts").GitHubStatus} GitHubStatus */
@@ -78,8 +78,9 @@ export class SeamLedger extends HTMLElement {
     } catch (error) {
       this.replaceChildren(
         el("p", { class: "seam-notice" }, [
-          `Activity could not be read: ${error instanceof Error ? error.message : error}`,
+          `History could not be read: ${error instanceof Error ? error.message : error}`,
         ]),
+        retryRead(),
       );
     }
   }
@@ -145,7 +146,7 @@ export class SeamLedger extends HTMLElement {
     this.#summary = el("p", { class: "seam-muted", role: "status" });
     const page = el("div", { class: "seam-stack-6" }, [
       el("div", { class: "seam-stack-2" }, [
-        el("h1", {}, ["Activity"]),
+        el("h1", {}, ["History"]),
         el("p", { class: "seam-muted" }, [
           "Every signed change, review, scan and merge under a rule, newest first. This is why the current state exists.",
         ]),
@@ -172,8 +173,9 @@ export class SeamLedger extends HTMLElement {
     if (reviews.status !== "ok") {
       page.append(
         el("p", { class: "seam-notice" }, [
-          `Reviews are unavailable${reviews.status === "unavailable" && reviews.reason !== "" ? ` (${reviews.reason})` : ""}. Signed changes and scans are still listed.`,
+          "GitHub reviews are unavailable. Signed changes and scans are still listed.",
         ]),
+        retryRead(),
       );
     }
     page.append(this.#summary, this.#list);

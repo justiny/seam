@@ -456,3 +456,66 @@ test("the lenses and the form work by keyboard alone", async () => {
   assert.equal(readdirSync(join(root, "seam-proposals")).length, 1);
   await page.close();
 });
+
+test("scenario and keyboard tab selection survive sharing, Back, Forward and reload", async () => {
+  const url = await serve(sampleRoot());
+  const page = await open(url, "?from=test", { width: 390, height: 844 });
+  await page.getByRole("button", { name: "checkout-long-list" }).click();
+  const canvas = page.url();
+  await page.getByLabel("Why").fill("Unsaved reasoning");
+  await page.getByRole("tab", { name: "Canvas" }).press("ArrowRight");
+  const shared = new URL(page.url());
+  assert.deepEqual(Object.fromEntries(shared.searchParams), {
+    from: "test",
+    component: "plan-card",
+    lens: "structure",
+    scenario: "checkout-long-list",
+  });
+  await page.goBack();
+  assert.equal(page.url(), canvas);
+  assert.equal(await page.getByLabel("Why").inputValue(), "Unsaved reasoning");
+  assert.equal(await page.locator("[role=tab][aria-selected=true]").textContent(), "Canvas");
+  await page.goBack();
+  assert.equal(await page.locator("iframe").getAttribute("width"), "1280");
+  await page.goForward();
+  assert.equal(await page.locator("iframe").getAttribute("width"), "390");
+  await page.goto(shared.href);
+  await page.reload();
+  await page.waitForSelector("seam-lenses[ready]");
+  assert.equal(await page.locator("[role=tab][aria-selected=true]").textContent(), "Structure");
+  await page.getByRole("tab", { name: "Canvas" }).click();
+  assert.equal(await page.locator("iframe").getAttribute("width"), "390");
+  await page.close();
+});
+
+test("long paths wrap while the fixed-size preview scrolls inside the phone", async () => {
+  const page = await open(await serve(sampleRoot()), "?scenario=gone&lens=gone", {
+    width: 390,
+    height: 844,
+  });
+  await page.getByText(/This link names an unavailable/).waitFor();
+  await page
+    .locator("seam-lenses .seam-muted")
+    .first()
+    .evaluate((p) => p.append("x".repeat(180)));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  assert.equal(
+    await page.locator("iframe").evaluate((frame) => frame.getBoundingClientRect().width),
+    1280,
+  );
+  assert.ok(
+    await page.locator(".seam-frame").evaluate((frame) => frame.scrollWidth > frame.clientWidth),
+  );
+  await page.getByRole("tab", { name: "Code" }).click();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  assert.equal(await page.getByText(/This link names an unavailable/).isVisible(), false);
+  await page.close();
+});
+
+test("an unavailable component offers a way back to a real component", async () => {
+  const page = await open(await serve(sampleRoot()), "?component=removed");
+  assert.ok(await page.getByText("This component is unavailable.").isVisible());
+  await page.getByRole("link", { name: "View available components" }).click();
+  await page.getByRole("heading", { name: "plan-card", exact: true }).waitFor();
+  await page.close();
+});

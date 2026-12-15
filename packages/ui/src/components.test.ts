@@ -183,7 +183,7 @@ test("tabs work by keyboard alone, with a visible focus ring", async () => {
 
 test("the rail marks the current screen, and the skip link is the first stop", async () => {
   const page = await open("/dev/components.html");
-  assert.equal(await page.locator('nav a[aria-current="page"]').textContent(), "Drift2");
+  assert.equal(await page.locator('nav a[aria-current="page"]').textContent(), "Findings2");
   assert.equal(await page.locator("nav a[aria-current]").count(), 1);
   await page.keyboard.press("Tab");
   assert.equal(await focused(page), "Skip to content");
@@ -242,5 +242,28 @@ test("orange is used for needs-a-person and nothing else", async () => {
   });
   assert.ok(orange.length > 0);
   assert.deepEqual([...new Set(orange)], ["needs-person"]);
+  await page.close();
+});
+
+test("the rail and breadcrumb share the configured project or a neutral fallback", async (t) => {
+  const previous = process.env.SEAM_PROJECT_NAME;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SEAM_PROJECT_NAME;
+    else process.env.SEAM_PROJECT_NAME = previous;
+  });
+  delete process.env.SEAM_PROJECT_NAME;
+  const page = await open("/");
+  assert.equal(await page.locator("[data-breadcrumb]").textContent(), "Local project / Overview");
+  assert.deepEqual(await page.locator(".seam-rail a").allTextContents(), [
+    "Overview",
+    "Findings",
+    "Reviews",
+    "Components",
+    "History",
+  ]);
+  process.env.SEAM_PROJECT_NAME = "Billing";
+  await page.reload();
+  await page.getByText("Billing / Overview").waitFor();
+  assert.equal(await page.locator(".seam-rail-name span").textContent(), "Billing");
   await page.close();
 });

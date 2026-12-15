@@ -3,7 +3,7 @@
 // proposals saved on this machine that can be published.
 
 import { getData, plural, postData, shortBuild } from "./api.js";
-import { el } from "./elements.js";
+import { el, retryRead } from "./elements.js";
 
 /** @typedef {import("../../core/src/review.ts").PullReview} PullReview */
 /** @typedef {import("../../core/src/contract-diff.ts").RequirementDiff} RequirementDiff */
@@ -42,7 +42,12 @@ export class SeamContract extends HTMLElement {
   /** @param {unknown} error */
   #failed(error) {
     this.replaceChildren(
-      notice(`This could not be read: ${error instanceof Error ? error.message : error}`),
+      notice(
+        error instanceof Error && /^fetch failed$/i.test(error.message)
+          ? "Seam could not reach GitHub to check the review. Check your connection and retry."
+          : `This could not be read: ${error instanceof Error ? error.message : error}`,
+      ),
+      retryRead(),
       el("div", {}, [el("seam-button", { href: "/contract.html" }, ["Back to the list"])]),
     );
     this.setAttribute("ready", "");
@@ -74,9 +79,8 @@ export class SeamContract extends HTMLElement {
     ]);
     if (waiting.github.status !== "ok") {
       pulls.append(
-        notice(
-          `Pull requests could not be read${waiting.github.status === "unavailable" && waiting.github.reason !== "" ? ` (${waiting.github.reason})` : ""}.`,
-        ),
+        notice("GitHub pull requests are unavailable. You can still inspect saved proposals."),
+        retryRead(),
       );
     } else if (waiting.pulls.length === 0) {
       pulls.append(
@@ -173,7 +177,7 @@ export class SeamContract extends HTMLElement {
     this.replaceChildren(
       el("div", { class: "seam-stack-6" }, [
         el("div", { class: "seam-stack-2" }, [
-          el("h1", {}, ["Contract"]),
+          el("h1", {}, ["Reviews"]),
           el("p", { class: "seam-muted" }, [
             "A contract changes only through a pull request that each owner group signs. Review one here, and sign or decline it.",
           ]),

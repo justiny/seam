@@ -3,16 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Lenses · Seam</title>
+    <title>Components · Seam</title>
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="seam.css" />
     <script type="module" src="elements.js"></script>
     <script type="module" src="lenses.js"></script>
   </head>
   <body>
-    <seam-shell active="lenses" app="Checkout app" counts>
+    <seam-shell active="lenses" counts>
       <header class="seam-bar">
-        <span>Checkout / Lenses</span>
+        <span data-breadcrumb></span>
         <seam-coverage src="/api/coverage"></seam-coverage>
       </header>
       <div class="seam-page seam-page-wide"><seam-lenses></seam-lenses></div>
