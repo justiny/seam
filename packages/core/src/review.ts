@@ -6,6 +6,7 @@
 import type { Bundle } from "./bundle.ts";
 import { type Contract, validateContract } from "./contract.ts";
 import { type ContractDiff, diffContracts } from "./contract-diff.ts";
+import { rememberPublication } from "./decisions.ts";
 import { formatSigned } from "./format.ts";
 import {
   type Check,
@@ -320,12 +321,14 @@ async function publishPatch(
     sha: file.sha,
     message: title,
   });
-  return github.openPullRequest({
+  const pull = await github.openPullRequest({
     title,
     head: branch,
     base,
     body: `${describe}\n\nChanges contract \`${proposal.contract}\` from revision ${proposal.baseRevision} to ${proposal.baseRevision + 1}.\n\n${trailer}`,
   });
+  await rememberPublication(root, github, pull, [path], proposal);
+  return pull;
 }
 
 /**

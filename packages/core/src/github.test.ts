@@ -74,7 +74,13 @@ test("the client reads a pull request's author, head, files and reviews", async 
       { filename: "new.css", previous_filename: ".seam/old.json" },
     ],
     "/pulls/7/reviews?per_page=100&page=1": [
-      { user: { login: "ana", type: "User" }, state: "APPROVED", commit_id: "abc" },
+      {
+        id: 123,
+        body: "Looks good",
+        user: { login: "ana", type: "User", id: 42 },
+        state: "APPROVED",
+        commit_id: "abc",
+      },
       { user: { login: "helper[bot]", type: "Bot" }, state: "APPROVED", commit_id: "abc" },
       { user: null, state: "COMMENTED", commit_id: null },
     ],
@@ -91,7 +97,15 @@ test("the client reads a pull request's author, head, files and reviews", async 
     // A rename lists both names, so moving a file out of .seam/ still counts as a change there.
     changedFiles: [".seam/contracts/card.json", "new.css", ".seam/old.json"],
     reviews: [
-      { login: "ana", bot: false, state: "APPROVED", commitId: "abc" },
+      {
+        login: "ana",
+        id: 42,
+        reviewId: 123,
+        body: "Looks good",
+        bot: false,
+        state: "APPROVED",
+        commitId: "abc",
+      },
       { login: "helper[bot]", bot: true, state: "APPROVED", commitId: "abc" },
       { login: "ghost", bot: true, state: "COMMENTED", commitId: null },
     ],

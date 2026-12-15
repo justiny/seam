@@ -16,6 +16,7 @@ import {
   DB_FILE,
   decline,
   deployedScan,
+  findingTrailers,
   type GitHubPort,
   type GitHubStatus,
   isRecord,
@@ -27,12 +28,12 @@ import {
   loadTokens,
   type Observation,
   type PullRequest,
-  type PullRequestDetail,
   publishProposal,
   type RequirementChange,
   ReviewError,
   type Rule,
   readContracts,
+  readDecisions,
   readEnvelope,
   readFindings,
   readIndex,
@@ -45,7 +46,9 @@ import {
   runTime,
   SCENARIOS_PATH,
   type Scenario,
+  saveDecision,
   saveProposal,
+  savePull,
   scenarioUrl,
   sign,
   validateRule,
@@ -295,13 +298,35 @@ export function createHandler(
   const signedChanges = options.signedChanges ?? gitSignedChanges;
   const ruleMerges = options.ruleMerges ?? gitRuleMerges;
   const contractVersions = options.contractVersions ?? gitContractVersions;
-  const github: GitHubPort | undefined = options.github;
-  // Merged history does not change, so what GitHub said about a commit is kept for the
-  // life of the process.
-  const pullsByCommit = new Map<string, PullRequest[]>();
-  const details = new Map<number, PullRequestDetail>();
+  let captureFailure = false;
+  function captured(ok: boolean) {
+    if (!ok) captureFailure = true;
+  }
 
-  async function ledger(): Promise<{ reviews: GitHubStatus; entries: LedgerEntry[] }> {
+  // Observe the same read that feeds Reviews, including the refresh after a
+  // sign or decline. Never substitute a saved response for a live policy input.
+  const github =
+    options.github &&
+    new Proxy(options.github, {
+      get(target, key) {
+        if (key === "pullRequest")
+          return async (number: number) => {
+            const detail = await target.pullRequest(number);
+            if (
+              detail.changedFiles.some((path) => path.startsWith(".seam/")) ||
+              findingTrailers(detail.body ?? "").length
+            )
+              captured(savePull(root, detail));
+            return detail;
+          };
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+  async function ledger() {
+    // Refresh associations too. A previously visible pull can disappear.
+    const github = options.github;
     const changes = signedChanges(root);
     const entries: LedgerEntry[] = [];
     const pulls = new Map<number, PullRequest>();
@@ -312,16 +337,33 @@ export function createHandler(
 
     const merges = ruleMerges(root).map((merge) => ({ kind: "delegated" as const, ...merge }));
     for (const change of [...changes.map((c) => ({ kind: "change" as const, ...c })), ...merges]) {
+      if (change.kind === "delegated")
+        captured(
+          saveDecision(root, {
+            kind: "delegation",
+            commit: change.commit,
+            time: change.time,
+            author: change.author,
+            rule: change.rule,
+            signedBy: change.signedBy,
+          }),
+        );
       let pull: PullRequest | undefined;
       if (github !== undefined && reviews.status === "ok") {
         try {
-          let found = pullsByCommit.get(change.commit);
-          if (found === undefined) {
-            found = await github.pullRequestsForCommit(change.commit);
-            pullsByCommit.set(change.commit, found);
-          }
+          const found = await github.pullRequestsForCommit(change.commit);
           if (found.length === 1) [pull] = found;
-          if (pull !== undefined) pulls.set(pull.number, pull);
+          if (pull !== undefined) {
+            pulls.set(pull.number, pull);
+            captured(
+              saveDecision(root, {
+                kind: "association",
+                commit: change.commit,
+                number: pull.number,
+                url: pull.url,
+              }),
+            );
+          }
         } catch (error) {
           reviews = {
             status: "unavailable",
@@ -340,20 +382,31 @@ export function createHandler(
         // A declined proposal may never leave a commit on the branch. Read its
         // reviews afresh, without treating its proposed files as signed changes.
         const proposals = new Map<number, boolean>();
+        const implementations = new Set<number>();
         for (const pull of await github.recentPullRequests()) {
-          if (pull.merged || pulls.has(pull.number)) continue;
-          proposals.set(pull.number, pull.open);
+          if (pulls.has(pull.number)) continue;
+          if (pull.merged) {
+            if (!findingTrailers(pull.body).length) continue;
+            implementations.add(pull.number);
+          } else proposals.set(pull.number, pull.open);
           pulls.set(pull.number, pull);
         }
         for (const pull of pulls.values()) {
-          let detail = details.get(pull.number);
-          if (detail === undefined) {
-            detail = await github.pullRequest(pull.number);
-            if (!proposals.has(pull.number)) details.set(pull.number, detail);
-          }
+          const detail = await github.pullRequest(pull.number);
           const open = proposals.get(pull.number);
           const files = detail.changedFiles.filter((path) => path.startsWith(".seam/"));
-          if (open !== undefined && files.length === 0) continue;
+          if (open !== undefined && files.length === 0 && !findingTrailers(pull.body).length)
+            continue;
+          captured(
+            savePull(root, {
+              ...detail,
+              body: detail.body ?? pull.body,
+              url: detail.url ?? pull.url,
+              ...(!detail.title && pull.title ? { title: pull.title } : {}),
+            }),
+          );
+          if (implementations.has(pull.number) || (open !== undefined && files.length === 0))
+            continue;
           for (const review of detail.reviews) {
             if (review.submittedAt === undefined) continue;
             entries.push({
@@ -384,6 +437,7 @@ export function createHandler(
     // When GitHub failed part-way, reviews are left out altogether, not half-listed.
     return {
       reviews,
+      archive: { ...readDecisions(root), captureFailure },
       entries: reviews.status === "ok" ? entries : entries.filter((e) => e.kind !== "review"),
     };
   }

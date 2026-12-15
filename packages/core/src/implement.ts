@@ -7,6 +7,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { loadBundle } from "./bundle.ts";
 import type { Contract } from "./contract.ts";
+import { rememberPublication } from "./decisions.ts";
 import { buildDraftInput, type DraftInput, openFinding } from "./draft.ts";
 import type { Finding } from "./findings.ts";
 import type { GitHubPort, PastPullRequest } from "./github.ts";
@@ -413,6 +414,12 @@ export async function publishChange(
     base: await bot.defaultBranch(),
     body: implementBody(checked, attempt, since),
   });
+  await rememberPublication(
+    root,
+    bot,
+    pull,
+    files.map((file) => file.path),
+  );
   const opened = {
     kind: "opened" as const,
     attempt,

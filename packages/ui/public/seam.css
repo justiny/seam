@@ -673,6 +673,20 @@ seam-drift {
   border-top: 0;
 }
 
+.seam-snapshot {
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--seam-color-border);
+  padding-bottom: var(--seam-space-3);
+}
+.seam-snapshot summary {
+  min-height: var(--seam-target);
+  padding-block: var(--seam-space-3);
+  font-weight: var(--seam-weight-medium);
+  cursor: pointer;
+}
+.seam-record-text {
+  max-width: 100%;
+}
 .seam-entry {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr) auto;

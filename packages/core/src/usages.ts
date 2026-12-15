@@ -13,7 +13,7 @@ export type Usage =
   | { kind: "import"; file: string; line: number };
 
 const SOURCE = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs"]);
-const SKIP = new Set(["node_modules", "dist", "seam-bundles", "seam-proposals"]);
+const SKIP = new Set(["node_modules", "dist", "seam-bundles", "seam-proposals", "seam-decisions"]);
 const SPECIFIER =
   /\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|^\s*import\s*["']([^"']+)["']/;
 

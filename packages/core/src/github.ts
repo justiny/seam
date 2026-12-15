@@ -10,6 +10,8 @@ export interface PullRequest {
   /** The description text. Trailers are read from it. */
   body: string;
   title?: string;
+  /** Only returned by creation when GitHub supplies the original head. */
+  receipt?: { author: Person; headSha: string };
 }
 
 /** A pull request in any state, for counting what was tried before. */
@@ -31,11 +33,13 @@ export interface PullRequestDetail {
   /** Every review, oldest first. */
   reviews: Review[];
   title?: string;
+  body?: string;
   url?: string;
   /** The branch it would merge into. */
   baseRef?: string;
   /** False once it is merged or closed. Absent means open. */
   open?: boolean;
+  merged?: boolean;
 }
 
 /** One check or status on a commit, reduced to what a person needs. */
@@ -205,6 +209,7 @@ export class FakeGitHub implements GitHubPort {
       ...this.viewerPerson,
       state: review.event === "APPROVE" ? "APPROVED" : "CHANGES_REQUESTED",
       commitId: review.commitId,
+      ...(review.body === undefined ? {} : { body: review.body }),
       submittedAt: new Date().toISOString(),
     });
   }
@@ -273,6 +278,7 @@ export class FakeGitHub implements GitHubPort {
     this.details.set(number, {
       number,
       title: pull.title,
+      body: pull.body,
       url: created.url,
       author: this.viewerPerson,
       headSha,
@@ -398,7 +404,8 @@ function person(user: unknown): Person {
   const login = field(user, "login");
   // A deleted account has no user. It counts for nothing, like a bot.
   if (typeof login !== "string") return { login: "ghost", bot: true };
-  return { login, bot: field(user, "type") !== "User" };
+  const id = field(user, "id");
+  return { login, bot: field(user, "type") !== "User", ...(typeof id === "number" ? { id } : {}) };
 }
 
 /**
@@ -494,6 +501,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
       const headSha = field(field(pull, "head"), "sha");
       if (typeof headSha !== "string") throw new Error("GitHub did not return a pull request");
       const title = field(pull, "title");
+      const body = field(pull, "body");
       const htmlUrl = field(pull, "html_url");
       const baseRef = field(field(pull, "base"), "ref");
       const files = await all(`/pulls/${number}/files`, "files");
@@ -503,9 +511,13 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
         author: person(field(pull, "user")),
         headSha,
         ...(typeof title === "string" ? { title } : {}),
+        ...(typeof body === "string" ? { body } : {}),
         ...(typeof htmlUrl === "string" ? { url: htmlUrl } : {}),
         ...(typeof baseRef === "string" ? { baseRef } : {}),
         open: field(pull, "state") === "open",
+        ...(typeof field(pull, "merged") === "boolean"
+          ? { merged: field(pull, "merged") === true }
+          : {}),
         changedFiles: files.flatMap((file) =>
           [field(file, "filename"), field(file, "previous_filename")].filter(
             (name): name is string => typeof name === "string",
@@ -514,9 +526,13 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
         reviews: reviews.map((review): Review => {
           const state = field(review, "state");
           const commitId = field(review, "commit_id");
+          const reviewId = field(review, "id");
+          const reason = field(review, "body");
           const submittedAt = field(review, "submitted_at");
           return {
             ...person(field(review, "user")),
+            ...(typeof reviewId === "number" ? { reviewId } : {}),
+            ...(typeof reason === "string" ? { body: reason } : {}),
             state: typeof state === "string" ? state : "",
             commitId: typeof commitId === "string" ? commitId : null,
             ...(typeof submittedAt === "string" ? { submittedAt } : {}),
@@ -632,8 +648,12 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
       });
     },
     async openPullRequest(input) {
-      const [created] = pull(await send("POST", "/pulls", input));
+      const response = await send("POST", "/pulls", input);
+      const [created] = pull(response);
       if (created === undefined) throw new Error("GitHub did not return the pull request");
+      const headSha = field(field(response, "head"), "sha");
+      if (typeof headSha === "string")
+        created.receipt = { author: person(field(response, "user")), headSha };
       return created;
     },
     async addLabels(number, labels) {

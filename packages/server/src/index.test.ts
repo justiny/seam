@@ -18,6 +18,7 @@ import {
   type ContractVersion,
   FakeGitHub,
   type GitHubPort,
+  readDecisions,
   rebuildIndex,
   unreachableGitHub,
 } from "@seam/core";
@@ -738,6 +739,67 @@ test("declining needs a reason and the commit that was looked at", async () => {
   });
 });
 
+test("a disappeared association and unavailable GitHub leave evidence separate from live reviews", async () => {
+  const root = fixtureRoot();
+  const fake = github();
+  const detail = fake.details.get(7);
+  assert.ok(detail);
+  detail.author = { login: "seam-bot", bot: false, id: 77 };
+  detail.body = "Keep controls reachable.";
+  const url = await serve(root, fake);
+  await get(url, "/api/ledger");
+  fake.commitPulls.clear();
+  fake.recentPullRequests = async () => [];
+  const disappeared = await get(url, "/api/ledger");
+  assert.equal(at(disappeared.body, "data", "reviews", "status"), "ok");
+  assert.equal(at(disappeared.body, "data", "entries", 2, "kind"), "change");
+  const offline = await get(await serve(root), "/api/ledger");
+  assert.equal(at(offline.body, "data", "reviews", "status"), "unavailable");
+  assert.deepEqual(at(offline.body, "data", "archive"), at(disappeared.body, "data", "archive"));
+  const records = readDecisions(root).records.map((r) => r.evidence);
+  assert.equal(records.length, 2);
+  const pull = records.find((e) => e.kind === "pull");
+  assert.deepEqual(pull?.author, { login: "seam-bot", id: 77, kind: "automation" });
+  assert.equal(pull?.description, detail.body);
+  assert.equal(pull?.reviews[0]?.actor.login, "ana");
+  assert.equal(records.find((e) => e.kind === "association")?.commit, detail.headSha);
+});
+
+test("archive failure is visible and cannot turn a posted review into a retry", async () => {
+  const root = fixtureRoot();
+  writeFileSync(join(root, "seam-decisions"), "occupied");
+  const fake = reviewGitHub();
+  const url = await serve(root, fake);
+  assert.equal((await post(url, "/api/pulls/7/sign", { headSha: HEAD })).status, 200);
+  assert.equal(fake.posted.length, 1);
+  assert.equal(at((await get(url, "/api/ledger")).body, "data", "archive", "captureFailure"), true);
+});
+
+test("a saved approval never satisfies a later live review", async () => {
+  const root = fixtureRoot();
+  const url = await serve(root, reviewGitHub());
+  await post(url, "/api/pulls/7/decline", { headSha: HEAD, reason: "Keep the limit." });
+  await post(url, "/api/pulls/7/sign", { headSha: HEAD });
+  const records = readDecisions(root).records;
+  assert.ok(
+    records.some(
+      ({ evidence: e }) =>
+        e.kind === "pull" &&
+        e.reviews.some((r) => r.state === "CHANGES_REQUESTED" && r.body === "Keep the limit."),
+    ),
+  );
+  assert.ok(
+    records.some(
+      ({ evidence: e }) => e.kind === "pull" && e.reviews.some((r) => r.state === "APPROVED"),
+    ),
+  );
+  const fresh = await serve(root, reviewGitHub());
+  assert.equal(
+    at((await get(fresh, "/api/pulls/7")).body, "data", "signatures", "satisfied"),
+    false,
+  );
+});
+
 test("publishing a saved proposal opens a pull request, once", async () => {
   const fake = reviewGitHub();
   const root = fixtureRoot();
@@ -750,6 +812,10 @@ test("publishing a saved proposal opens a pull request, once", async () => {
     number: 101,
     url: "https://example.test/pull/101",
   });
+  const record = readDecisions(root).records[0]?.evidence;
+  assert.ok(record?.kind === "pull");
+  assert.equal(record.proposal?.reason, "Team plans list eight features.");
+  assert.equal(record.proposal?.patch.length, 3);
   assert.equal(fake.puts[0]?.branch, `seam/proposal-${id}`);
   await post(url, `/api/proposals/${id}/publish`, {});
   assert.equal(fake.opened.length, 1);
@@ -819,6 +885,11 @@ test("the ledger names the rule a merge was made under, and the person who signe
   });
   servers.push(started.server);
   const { body } = await get(started.url, "/api/ledger");
+  const records = at(body, "data", "archive", "records");
+  assert.ok(Array.isArray(records));
+  const delegation = records.find((r) => at(r, "evidence", "kind") === "delegation");
+  assert.deepEqual(at(delegation, "evidence", "signedBy"), ["justiny"]);
+  assert.equal(at(delegation, "evidence", "author"), "seam-bot");
   const entries = at(body, "data", "entries");
   assert.ok(Array.isArray(entries));
   assert.deepEqual(
