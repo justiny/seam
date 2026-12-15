@@ -67,6 +67,7 @@ test("the client reads a pull request's author, head, files and reviews", async 
       base: { ref: "main" },
       state: "open",
       title: "Raise the limit",
+      body: "Use the full list.",
       html_url: "https://github.com/o/r/pull/7",
     },
     "/pulls/7/files?per_page=100&page=1": [
@@ -85,6 +86,7 @@ test("the client reads a pull request's author, head, files and reviews", async 
     author: { login: "dev", bot: false },
     headSha: "abc",
     title: "Raise the limit",
+    body: "Use the full list.",
     url: "https://github.com/o/r/pull/7",
     baseRef: "main",
     open: true,

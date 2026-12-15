@@ -143,6 +143,134 @@ const groups = (page: Page) =>
 const said = (page: Page) => page.locator("seam-contract [role=status]").textContent();
 const refusals = (page: Page) => page.locator("seam-contract .seam-errors li").allTextContents();
 
+test("the reviewer sees scope, source, failed checks and exact account before acting", async () => {
+  const fake = github("ana");
+  const detail = fake.details.get(7);
+  assert.ok(detail);
+  detail.body =
+    "Keep all eight features visible.\n\n<img src=x>\n\nDrafted by an agent through Seam.";
+  fake.commitChecks.set(HEAD, [
+    { name: "seam/scan", state: "failure", url: "https://example.test/checks/scan" },
+    { name: "another check", state: "pending", url: "javascript:alert(1)" },
+  ]);
+  for (const width of [390, 1366]) {
+    const { page, asked } = await open(await serve(fake), "?pull=7", { width, height: 844 });
+    const role = await page.locator(".seam-review-role").boundingBox();
+    assert.ok(role && role.y + role.height < 844);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.ok(await page.getByText(`Maximum features · ${LIMIT} → 8`).isVisible());
+    assert.ok(
+      await page.getByText("Keep all eight features visible.", { exact: true }).isVisible(),
+    );
+    assert.ok(await page.getByText(/Agent proposal/).isVisible());
+    await page.getByText("Full description").click();
+    assert.ok(await page.getByText(/<img src=x>/).isVisible());
+    assert.equal(await page.locator("seam-contract img").count(), 0);
+    assert.equal(
+      await page.locator("[data-check] a").getAttribute("href"),
+      "https://example.test/checks/scan",
+    );
+    assert.equal(
+      await page.getByRole("link", { name: "View proposal on GitHub" }).getAttribute("href"),
+      detail.url,
+    );
+    assert.ok(await page.getByText(/seam\/scan failed.*GitHub may block the merge/).isVisible());
+    assert.ok(await page.getByText(`Commit ${HEAD}`).isVisible());
+    assert.ok(await page.getByText("GitHub account · ana").isVisible());
+    assert.equal(await page.getByLabel("Review comment").inputValue(), "");
+    assert.equal(
+      await page.getByRole("button", { name: "Sign" }).getAttribute("aria-disabled"),
+      null,
+    );
+    assert.deepEqual(await violations(page), []);
+    assert.deepEqual(await smallTargets(page), []);
+    assert.equal(new Set(asked).size, 1);
+    await page.close();
+  }
+});
+
+test("approval posts the optional comment once, even with repeated or conflicting clicks", async () => {
+  const fake = github("ana");
+  const { page } = await open(await serve(fake), "?pull=7");
+  assert.ok(await page.getByText(/No description was supplied/).isVisible());
+  assert.ok(await page.getByText(/no details link/).isVisible());
+  await page.getByLabel("Review comment").fill("  Check wrapping on small phones after launch.  ");
+  await page.locator("[data-signs] button").evaluateAll((buttons) => {
+    const [sign, decline] = buttons as HTMLButtonElement[];
+    sign?.click();
+    sign?.click();
+    decline?.click();
+  });
+  await page.getByRole("status").filter({ hasText: "Signed as ana" }).waitFor();
+  assert.deepEqual(fake.posted, [
+    {
+      number: 7,
+      review: {
+        event: "APPROVE",
+        commitId: HEAD,
+        body: "Check wrapping on small phones after launch.",
+      },
+    },
+  ]);
+  assert.equal(fake.details.get(7)?.reviews[0]?.login, "ana");
+  assert.equal(await page.locator("[data-signs]").count(), 0);
+  await page.close();
+});
+
+test("changing to another eligible account requires a fresh review", async () => {
+  const fake = github("ana");
+  const { page } = await open(await serve(fake), "?pull=7");
+  fake.viewerPerson = { login: "ben", bot: false };
+  await page.getByLabel("Review comment").fill("Please check the mobile layout.");
+  await page.getByRole("button", { name: "Decline" }).click();
+  await page.getByText(/GitHub account changed/).waitFor();
+  assert.deepEqual(fake.posted, []);
+  assert.equal(
+    await page.getByRole("button", { name: "Sign" }).getAttribute("aria-disabled"),
+    "true",
+  );
+  await page.getByRole("link", { name: "Reload review" }).click();
+  await page.getByText("You are ben. You sign for behavior.").waitFor();
+  assert.equal(await page.getByLabel("Review comment").inputValue(), "");
+  await page.close();
+});
+
+test("a delegated review credits rule signers without implying they personally approved", async () => {
+  const fake = github("ana");
+  const url = await serve(fake);
+  const page = await browser.newPage();
+  // Test the UI against an explicit delegated policy result. Core tests exercise matching.
+  await page.route("**/api/pulls/7", async (route) => {
+    const response = await route.fetch();
+    const result = await response.json();
+    result.data = {
+      ...result.data,
+      signedFiles: [],
+      contracts: [],
+      author: { login: "agent", bot: true },
+      checks: null,
+      signatures: {
+        gate: "machine-code",
+        satisfied: true,
+        missingGroups: [],
+        reasons: [],
+        rule: { name: "token-swap", signedBy: ["ana", "ben"] },
+      },
+    };
+    await route.fulfill({ json: result });
+  });
+  await page.goto(`${url}/contract.html?pull=7`);
+  await page.waitForSelector("seam-contract[ready]");
+  assert.match(
+    await page.locator(".seam-verdict").innerText(),
+    /ana and ben signed the rule token-swap.*without an individual approval/,
+  );
+  assert.equal(await page.locator("seam-status[state=signed]").count(), 0);
+  assert.ok(await page.getByText("The checks could not be read.").isVisible());
+  assert.deepEqual(fake.posted, []);
+  await page.close();
+});
+
 test("a review shows the diff by requirement, the base revision, the checks and each group", async () => {
   const { page } = await open(await serve(github("ana")), "?pull=7");
   assert.equal(await page.locator("h1").textContent(), "Raise the feature limit");
@@ -174,7 +302,7 @@ test("a review shows the diff by requirement, the base revision, the checks and 
   ]);
   assert.equal(
     await page.locator(".seam-verdict").textContent(),
-    "Needs a personWaiting for appearance, behavior, accessibility.",
+    "Needs a personWaiting for 3 owner groups.",
   );
   assert.deepEqual(
     await page
@@ -187,7 +315,7 @@ test("a review shows the diff by requirement, the base revision, the checks and 
     ["seam/contract Pass", "seam/scan Fail", "seam/signatures Pending"],
   );
   assert.equal(
-    await page.locator("#signature + p").textContent(),
+    await page.locator(".seam-review-role").textContent(),
     "You are ana. You sign for appearance.",
   );
   await page.close();
@@ -253,7 +381,7 @@ test("a login outside the owners is refused in the UI, with the reason shown", a
     await page.keyboard.press("Enter");
     await button.click({ force: true });
   }
-  assert.equal(await page.getByLabel("Reason for declining").getAttribute("readonly"), "");
+  assert.equal(await page.getByLabel("Review comment").getAttribute("readonly"), "");
   assert.deepEqual(fake.posted, []);
   await page.close();
 });
@@ -278,6 +406,11 @@ test("the server refuses too, when the person stops being allowed after the page
       .querySelector(".seam-errors li")
       ?.textContent?.startsWith("The pull request has a new commit"),
   );
+  assert.equal(
+    await page.getByRole("button", { name: "Sign" }).getAttribute("aria-disabled"),
+    "true",
+  );
+  assert.ok(await page.getByRole("link", { name: "Reload review" }).isVisible());
   assert.deepEqual(fake.posted, []);
   await page.close();
 });
@@ -288,7 +421,10 @@ test("a pull request that changes nothing signed shows no groups and cannot be s
   assert.ok(detail);
   detail.changedFiles = ["README.md"];
   const { page } = await open(await serve(fake), "?pull=7");
-  assert.equal(await page.locator(".seam-verdict").textContent(), "SignedNo signature is needed.");
+  assert.equal(
+    await page.locator(".seam-verdict").textContent(),
+    "Not requiredNo signature is needed.",
+  );
   assert.equal(await page.locator("[data-group]").count(), 0);
   assert.match((await page.locator("#why-not").textContent()) ?? "", /\.seam/);
   await page.close();
@@ -314,7 +450,7 @@ test("declining needs a reason, and posts a review requesting changes", async ()
   assert.deepEqual(await refusals(page), ["Say why you are declining."]);
   assert.deepEqual(fake.posted, []);
 
-  await page.getByLabel("Reason for declining").fill("Eight breaks the phone layout.");
+  await page.getByLabel("Review comment").fill("Eight breaks the phone layout.");
   await page.getByRole("button", { name: "Decline" }).click();
   await page.waitForFunction(() => document.querySelector("[role=status]")?.textContent !== "");
   assert.equal(await said(page), "Declined as ana, with your reason.");
@@ -370,6 +506,7 @@ test("a proposal is published, reviewed and signed without leaving Seam", async 
       ),
     [`features-max | Changed | max: ${LIMIT} | max: 8`],
   );
+  assert.ok(await page.getByText("Team plans list eight features.", { exact: true }).isVisible());
   // The author sees why they cannot sign their own.
   assert.match(
     (await page.locator("#why-not").textContent()) ?? "",
@@ -396,9 +533,12 @@ test("a proposal is published, reviewed and signed without leaving Seam", async 
     "SignedEvery owner group has signed.",
   );
 
-  // The browser never asked anything but the local server, and no link leaves it.
+  // Evidence links are optional. The full flow still contacts only the local server.
   assert.deepEqual([...new Set(asked)], [local]);
-  assert.equal(await page.locator('a[href^="http"]').count(), 0);
+  assert.equal(
+    await page.locator('a[href^="http"]').getAttribute("href"),
+    fake.details.get(101)?.url,
+  );
   await page.close();
 });
 

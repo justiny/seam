@@ -715,8 +715,14 @@ export function createHandler(
           write.kind === "publish"
             ? await publishProposal(github, root, write.id)
             : write.kind === "sign"
-              ? await sign(github, write.number, text("headSha"))
-              : await decline(github, write.number, text("headSha"), text("reason"));
+              ? await sign(github, write.number, text("headSha"), text("comment"), text("viewer"))
+              : await decline(
+                  github,
+                  write.number,
+                  text("headSha"),
+                  text("reason"),
+                  text("viewer"),
+                );
         return json(200, { ...envelope(root), data });
       } catch (error) {
         if (error instanceof ReviewError) {
