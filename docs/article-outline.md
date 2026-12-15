@@ -2,7 +2,7 @@
 
 Date: 2026-12-15
 Phase: P23
-Status: drafted by Claude from the pilot report and ADRs 0023 to 0028. **Justin has not reviewed it yet.** One section waits on the demo's live run and is marked.
+Status: drafted by Claude from the pilot report and ADRs 0023 to 0028. **Justin has not reviewed it yet.** The demo's live run of 2026-12-15 is filled in.
 
 Every claim below names where its evidence is. Nothing here is new evidence.
 
@@ -36,7 +36,30 @@ The demo, `demo/run.sh`, told as a sequence a reader can picture:
 6. The person approves it, because no signed rule covers that kind of change.
 7. The next scan passes, and only then does the finding read verified.
 
-**To fill in after the live run:** the pull request numbers, the wall-clock time, and anything that went wrong. A local trial of the same story worked with real model steps and real scans (ADR 0028).
+### The live run, 2026-12-15
+
+It ran once on the live repo, from the sentence to a verified finding, with no step repeated. The transcript is `demo/run-2026-12-15.txt`.
+
+| Step | Evidence | Clock |
+| --- | --- | --- |
+| Intent stated | `seam-intent` workflow | 0:06 |
+| The bot proposes the requirement: 44 by 44 becomes 48 by 48 | [pull request 53](https://github.com/justiny/seam/pull/53) | 1:04 |
+| The scan check passes, listing the requirement as ahead of the code | pull request 53's checks | 1:40 |
+| Justin signs; the script merges | "Every group is signed for contract plan-card." | about 7:00 |
+| The deployed scan opens two findings, 286x44 and 308x44 | `npx seam findings` | 8:07 |
+| The agent's fix: `min-width` and `min-height` to 48px | [pull request 54](https://github.com/justiny/seam/pull/54) | about 9:10 |
+| No rule covers it, so the check asks for a person | "Waiting for an approval from justiny." | 10:35 |
+| Justin approves; the script merges | "seam-bot is a machine account, and justiny approved its code change." | about 31:45 |
+| The deployed scan passes; both findings read verified | `npx seam findings` | 33:06 |
+
+**It did not meet the five-minute goal.** The whole run took 33 minutes 9 seconds. About 25 minutes of that was waiting for the two signatures. The machine's share was just under 8 minutes, most of it two deploys and four sets of checks. A recording has to be cut down, as planned.
+
+What the run showed that the trial did not:
+
+- **Most of the signature wait was a misunderstanding about who signs.** Twice Justin replied "go with your recommendation" to "sign this", and Claude declined to sign for him. The rule held. It also cost twenty minutes, and it is review friction of a kind the pilot never measured.
+- **The agent's fix varied.** The local trial changed one line, the height. The live run changed two, the height and a width that was already passing.
+- **The general check was red on `main` for about 25 minutes**, between the two merges, as ADR 0028 said it would be.
+- **This was the first contract-only pull request through the new gate on GitHub**, and the first time a person's approval was required on an agent's code and given.
 
 ## What worked
 
@@ -54,6 +77,7 @@ The demo, `demo/run.sh`, told as a sequence a reader can picture:
 
 These are the part of the article worth the reader's time.
 
+0. **The demo took 33 minutes, not five.** See the live run above. The people were the slow part, and one of the two waits was an agent correctly refusing to sign.
 1. **The loop could not run in the order it is described in.** A signed requirement the code did not yet meet was blocked by Seam's own scan check. The gate could not tell "the code broke the contract" from "the contract moved ahead of the code". It took a change to the gate to make intent-first possible, found only when the demo was planned. *ADR 0028.*
 2. **Nothing required a signature on an agent's code.** The delegation phase was designed to waive a gate that did not exist. The agent's first live fix merged with no one signing. *ADR 0027, context.*
 3. **The first delegation rule had a hole, found in review an hour after it went live.** It would have let the bot merge a change to a property no check measured. One pull request merged under the rule in that hour, and it was a measured one. *ADR 0027, follow-up review.*
@@ -70,7 +94,7 @@ Said plainly, near the top of this section in the article.
 
 1. **A component Seam did not grow up with.** Justin decided no outside pilot runs before the article. The fixture is small, static and built for the purpose. It cannot produce a false alarm it was not designed to produce.
 2. **More than one person.** One person is the author, every owner group and the reviewer. Review friction was never measured. The signing rules have never met a second side.
-3. **Repeat counts.** Most live results are one run. The intent step passed 24 of 24 over three runs of eight cases. The coding agent's four cases passed 3 of 4, then 4 of 4 after a prompt change, one run each.
+3. **Repeat counts.** Most live results are one run, the demo included. The intent step passed 24 of 24 over three runs of eight cases. The coding agent's four cases passed 3 of 4, then 4 of 4 after a prompt change, one run each.
 4. **Revoking a rule, live.** It passes in tests only.
 5. **Anything that moves.** No animation, no network data, no late fonts.
 
