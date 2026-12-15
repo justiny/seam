@@ -2,6 +2,8 @@
 
 Seam is a personal experiment. It is a thin layer that keeps design and code in agreement: a signed contract for each component, scripts that check the real product against it, an immutable record of every scan, and named people signing any contract change. Scripts measure, a model drafts, people decide.
 
+Read [the project vision](VISION.md) when proposing future work. It explains the focus on shared decisions, human accountability, and how to evaluate whether Seam helps a team. The build plan governs implementation.
+
 The plan lives in `docs/plan/`:
 
 - `docs/plan/technical-approach.md` — architecture and reasons
