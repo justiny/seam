@@ -2,7 +2,7 @@
 
 Date: 2026-12-15
 Phase: P23
-Status: drafted by Claude from the pilot report and ADRs 0023 to 0028. **Justin has not reviewed it yet.** The demo's live run of 2026-12-15 is filled in.
+Status: drafted by Claude from the pilot report and ADRs 0023 to 0028. Justin reviewed it on 2026-12-15 and keeps it as a first draft to work from. The demo's live run of 2026-12-15 is filled in.
 
 Every claim below names where its evidence is. Nothing here is new evidence.
 
