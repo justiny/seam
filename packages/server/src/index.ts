@@ -487,6 +487,7 @@ export function createHandler(
       const scenarios = loadScenarios(resolve(root, SCENARIOS_PATH));
       const reasons = new Map((scan?.notChecked ?? []).map((n) => [n.scenario, n.reason]));
       return {
+        projectName: process.env.SEAM_PROJECT_NAME?.trim() || null,
         scenarios: (scenarios.ok ? scenarios.scenarios : []).map((scenario) => ({
           id: scenario.id,
           // A scenario the latest scan never mentions was not checked either (INV-6).

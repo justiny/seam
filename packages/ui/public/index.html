@@ -3,23 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Seam</title>
+    <title>Overview · Seam</title>
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="seam.css" />
     <script type="module" src="elements.js"></script>
   </head>
   <body>
-    <seam-shell active="home" app="Checkout app" counts>
+    <seam-shell active="home" counts>
       <header class="seam-bar">
-        <span>Checkout / Home</span>
+        <span data-breadcrumb></span>
         <seam-coverage src="/api/coverage"></seam-coverage>
       </header>
       <div class="seam-page">
         <section>
-          <h1>Seam</h1>
+          <h1>Overview</h1>
           <p class="seam-muted">
-            The local server is running. The screens arrive in later phases. Until then, the read
-            API and the component page:
+            Developer tools and read-only API responses
           </p>
         </section>
         <div class="seam-inline">
@@ -28,7 +27,7 @@
           <seam-button href="api/coverage">Coverage</seam-button>
           <seam-button href="api/bundles/latest">Latest scan</seam-button>
           <seam-button href="api/ledger">Ledger</seam-button>
-          <seam-button href="dev/components.html">Components</seam-button>
+          <seam-button href="dev/components.html">UI examples</seam-button>
         </div>
       </div>
     </seam-shell>

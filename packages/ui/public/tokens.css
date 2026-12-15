@@ -29,8 +29,8 @@
   --seam-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --seam-text-label: 11px;
   --seam-text-small: 12px;
-  --seam-text-detail: 13px;
-  --seam-text-body: 14px;
+  --seam-text-detail: 14px;
+  --seam-text-body: 16px;
   --seam-text-heading: 24px;
   --seam-text-title: 28px;
   --seam-leading: 1.5;

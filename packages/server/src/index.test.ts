@@ -784,10 +784,10 @@ test("a GitHub write is refused without GitHub, without an origin, and when GitH
   }
 });
 
-test("the placeholder home page is served by default", async () => {
+test("the Overview page is served by default", async () => {
   const response = await fetch(`${base}/`);
   assert.equal(response.status, 200);
-  assert.match(await response.text(), /<h1>Seam<\/h1>/);
+  assert.match(await response.text(), /<h1>Overview<\/h1>/);
 });
 
 // P22: a merge made under a rule is in the ledger, with the rule and who signed it.

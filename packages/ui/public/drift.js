@@ -1,7 +1,7 @@
 // The Drift screen: what disagrees, and why each finding is in the state it is in. Read only.
 
 import { dateTimeLabel, getData, plural, runTime, shortBuild } from "./api.js";
-import { el } from "./elements.js";
+import { el, retryRead } from "./elements.js";
 
 /** @typedef {import("../../core/src/findings.ts").Finding} Finding */
 /** @typedef {import("../../core/src/contract.ts").Contract} Contract */
@@ -62,6 +62,7 @@ export class SeamDrift extends HTMLElement {
       this.replaceChildren(
         el("div", { class: "seam-pad" }, [
           notice(`Findings could not be read: ${error instanceof Error ? error.message : error}`),
+          retryRead(),
         ]),
       );
     }
@@ -78,13 +79,14 @@ export class SeamDrift extends HTMLElement {
       (a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.key.localeCompare(b.key),
     );
     const wanted = new URLSearchParams(location.search).get("finding");
-    const selected = findings.find((finding) => finding.key === wanted) ?? findings[0];
+    const selected =
+      wanted === null ? findings[0] : findings.find((finding) => finding.key === wanted);
     const unchecked = scenarios.filter((scenario) => !scenario.checked);
     const checked = scenarios.length - unchecked.length;
 
     const list = el("aside", { class: "seam-split-list" }, [
       el("div", {}, [
-        el("h1", {}, ["Drift"]),
+        el("h1", {}, ["Findings"]),
         el("p", { class: "seam-muted" }, [
           "Places where the contract and the product disagree. Nothing syncs on its own. A finding is open, then change pending, then verified by a later scan.",
         ]),
@@ -94,8 +96,9 @@ export class SeamDrift extends HTMLElement {
     if (github.status !== "ok" && envelope.latestScan !== null) {
       list.append(
         notice(
-          `Open pull requests could not be read${github.status === "unavailable" && github.reason !== "" ? ` (${github.reason})` : ""}. A finding with an open fix reads "open" until they can.`,
+          'GitHub pull requests are unavailable. A finding with a pending fix may appear as "open".',
         ),
+        retryRead(),
       );
     }
 
@@ -121,6 +124,11 @@ export class SeamDrift extends HTMLElement {
               detail: `${finding.contract} · ${finding.scenario}`,
               state: finding.state,
               href: `?finding=${encodeURIComponent(finding.key)}`,
+            });
+            row.addEventListener("click", (event) => {
+              if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                history.replaceState({ row: finding.key, top: scrollY }, "");
+              }
             });
             if (finding === selected) row.setAttribute("current", "");
             return el("li", {}, [row]);
@@ -151,8 +159,35 @@ export class SeamDrift extends HTMLElement {
     }
 
     const page = el("div", { class: "seam-split" }, [list]);
-    if (selected !== undefined) page.append(this.#detail(selected, findings, contracts));
+    if (selected !== undefined) page.append(this.#detail(selected, findings, contracts, github));
+    if (wanted !== null && !selected) {
+      list.prepend(
+        el("p", { class: "seam-notice", id: "missing", tabindex: "-1" }, [
+          "This finding is unavailable. Choose another finding from the list.",
+        ]),
+      );
+    }
     this.replaceChildren(page);
+    const navigation = /** @type {PerformanceNavigationTiming | undefined} */ (
+      performance.getEntriesByType("navigation")[0]
+    );
+    const returning = navigation?.type === "back_forward" && history.state?.row;
+    const row =
+      returning &&
+      [...list.querySelectorAll("seam-row")].find(
+        (item) => item.getAttribute("href") === `?finding=${encodeURIComponent(returning)}`,
+      );
+    if (row) {
+      scrollTo(0, history.state.top);
+      row.querySelector("a")?.focus({ preventScroll: true });
+    } else if (wanted !== null) {
+      const heading = this.querySelector("#finding, #missing");
+      if (heading instanceof HTMLElement) {
+        heading.focus({ preventScroll: true });
+        const stacked = heading.getBoundingClientRect().top >= list.getBoundingClientRect().bottom;
+        heading.scrollIntoView({ block: stacked ? "start" : "nearest" });
+      }
+    }
     // Says the screen is ready, for tests and for anything else that waits on it.
     this.setAttribute("ready", "");
   }
@@ -161,8 +196,9 @@ export class SeamDrift extends HTMLElement {
    * @param {Finding} finding
    * @param {Finding[]} findings
    * @param {Contract[]} contracts
+   * @param {GitHubStatus} github
    */
-  #detail(finding, findings, contracts) {
+  #detail(finding, findings, contracts, github) {
     /** @param {Finding} f */
     const requirement = (f) =>
       contracts.find((c) => c.id === f.contract)?.requirements.find((r) => r.id === f.requirement);
@@ -186,10 +222,10 @@ export class SeamDrift extends HTMLElement {
     const detail = el("section", { class: "seam-split-detail", "aria-labelledby": "finding" }, [
       el("div", { class: "seam-stack-1" }, [
         el("span", { class: "seam-label" }, [`${finding.contract} · ${kindLabel(finding.check)}`]),
-        el("h2", { id: "finding", class: "seam-title" }, [finding.requirement]),
+        el("h2", { id: "finding", tabindex: "-1", class: "seam-title" }, [finding.requirement]),
         el("seam-status", { state: finding.state }),
       ]),
-      el("p", { class: "seam-why" }, this.#why(finding)),
+      el("p", { class: "seam-why" }, this.#why(finding, github)),
     ]);
     if (finding.pullRequest !== undefined) {
       detail.append(
@@ -250,7 +286,9 @@ export class SeamDrift extends HTMLElement {
                 el("th", { scope: "row" }, [kindLabel(other.check)]),
                 el("td", { class: "seam-mono" }, [other.failed.expected]),
                 el("td", { class: "seam-mono" }, [other.failed.observed]),
-                el("td", { class: "seam-mono" }, [other.failed.evidence ?? "None recorded"]),
+                el("td", { class: "seam-mono seam-path" }, [
+                  other.failed.evidence ?? "None recorded",
+                ]),
                 el("td", {}, [el("seam-status", { state: other.state })]),
               ]),
             ),
@@ -290,11 +328,14 @@ export class SeamDrift extends HTMLElement {
   /**
    * Why the finding is in its state, in a sentence.
    * @param {Finding} finding
+   * @param {GitHubStatus} github
    * @returns {string[]}
    */
-  #why(finding) {
+  #why(finding, github) {
     switch (finding.state) {
       case "open":
+        if (github.status !== "ok")
+          return ["The latest scan still fails. Seam could not check GitHub for a pending fix."];
         return ["The latest scan still fails, and no open pull request names this finding."];
       case "change-pending":
         return [

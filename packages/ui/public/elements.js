@@ -15,23 +15,30 @@ export function el(tag, attributes = {}, children = []) {
   return node;
 }
 
+/** Reload this GET page with its selection intact. Never replay a write. */
+export function retryRead() {
+  const retry = el("seam-button", {}, ["Retry"]);
+  retry.addEventListener("click", () => location.reload());
+  return retry;
+}
+
 let nextId = 0;
 /** @param {string} prefix */
 const uid = (prefix) => `${prefix}-${++nextId}`;
 
 /** The screens the rail links to, in order. */
 export const SCREENS = [
-  { id: "home", label: "Home", href: "/" },
-  { id: "drift", label: "Drift", href: "/drift.html" },
-  { id: "ledger", label: "Activity", href: "/ledger.html" },
-  { id: "lenses", label: "Lenses", href: "/lenses.html" },
-  { id: "contract", label: "Contract", href: "/contract.html" },
+  { id: "home", label: "Overview", href: "/" },
+  { id: "drift", label: "Findings", href: "/drift.html" },
+  { id: "contract", label: "Reviews", href: "/contract.html" },
+  { id: "lenses", label: "Components", href: "/lenses.html" },
+  { id: "ledger", label: "History", href: "/ledger.html" },
 ];
 
 /**
  * `<seam-shell active="drift" app="Checkout app" drift-count="2">`: the rail, and the page
  * beside it. Its children become the page. With `counts` it asks the server how many
- * findings are open and shows that beside Drift.
+ * findings are open and shows that beside Findings.
  */
 export class SeamShell extends HTMLElement {
   static observedAttributes = ["active", "app", "drift-count"];
@@ -71,10 +78,15 @@ export class SeamShell extends HTMLElement {
     if (this.#rail === undefined) return;
     const active = this.getAttribute("active");
     const count = this.getAttribute("drift-count");
+    const project = this.getAttribute("app")?.trim() || "Local project";
+    const screen = SCREENS.find((item) => item.id === active);
+    const crumb = this.querySelector("[data-breadcrumb]");
+    if (crumb && screen) crumb.textContent = `${project} / ${screen.label}`;
+    const focused = this.#rail.querySelector("a:focus")?.getAttribute("href");
     this.#rail.replaceChildren(
       el("div", { class: "seam-rail-name" }, [
         el("strong", {}, ["Seam"]),
-        el("span", {}, [this.getAttribute("app") ?? ""]),
+        el("span", {}, [project]),
       ]),
       el(
         "ul",
@@ -91,6 +103,10 @@ export class SeamShell extends HTMLElement {
         }),
       ),
     );
+    if (focused)
+      [...this.#rail.querySelectorAll("a")]
+        .find((link) => link.getAttribute("href") === focused)
+        ?.focus({ preventScroll: true });
   }
 }
 
@@ -326,6 +342,10 @@ export class SeamCoverage extends HTMLElement {
       const response = await fetch(src);
       /** @type {unknown} */
       const body = await response.json();
+      if (!response.ok) throw new Error();
+      const project = /** @type {{data?: {projectName?: unknown}} | null} */ (body)?.data
+        ?.projectName;
+      if (typeof project === "string") this.closest("seam-shell")?.setAttribute("app", project);
       this.show(body);
     } catch {
       this.replaceChildren("Coverage unavailable");

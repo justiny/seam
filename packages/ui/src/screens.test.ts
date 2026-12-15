@@ -365,14 +365,25 @@ test("a verified finding says a later scan passed", async () => {
 
 test("with GitHub unreachable, Drift says a pending fix would read open", async () => {
   const fake = github();
+  const recover = fake.openPullRequests.bind(fake);
   fake.openPullRequests = () => Promise.reject(new Error("GitHub answered 503"));
   const url = await serve(sampleRoot([bundle(RUN_1, BUILD_1, padding)]), fake);
   const page = await drift(url);
   assert.equal(
     await page.locator(".seam-notice").first().textContent(),
-    'Open pull requests could not be read (GitHub answered 503). A finding with an open fix reads "open" until they can.',
+    'GitHub pull requests are unavailable. A finding with a pending fix may appear as "open".',
   );
   assert.ok((await rows(page, "ul[aria-label=Findings]")).every((row) => row.endsWith("| open")));
+  await page.goto(`${url}/drift.html${finding(RENDERED)}`);
+  await page.waitForSelector("seam-drift[ready]");
+  assert.match(await page.locator(".seam-why").innerText(), /could not check GitHub/);
+  assert.deepEqual(await smallTargets(page), []);
+  assert.deepEqual(await violations(page), []);
+  fake.openPullRequests = recover;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await page.waitForSelector('seam-row[state="change-pending"][current]');
+  assert.equal(await page.locator("#finding").textContent(), "padding-rendered");
+  assert.equal(await page.getByRole("button", { name: "Retry" }).count(), 0);
   await page.close();
 });
 
@@ -462,7 +473,7 @@ test("with no GitHub remote the ledger still loads, and says reviews are unavail
   const page = await ledger(url);
   assert.equal(
     await page.locator(".seam-notice").textContent(),
-    "Reviews are unavailable (no GitHub origin remote). Signed changes and scans are still listed.",
+    "GitHub reviews are unavailable. Signed changes and scans are still listed.",
   );
   assert.deepEqual(
     await page
@@ -531,5 +542,34 @@ test("the ledger's filters work by keyboard, and focus stays on the filter", asy
     ),
     "People true",
   );
+  await page.close();
+});
+
+test("on a phone, opening a finding focuses its heading and Back restores the long list", async () => {
+  const many = Array.from({ length: 20 }, (_, i) =>
+    observation(`padding-${i}`, "token-binding", "space.6", "20px"),
+  );
+  const url = await serve(sampleRoot([bundle(RUN_1, BUILD_1, many)]), github());
+  const page = await open(`${url}/drift.html`, "seam-drift", { width: 390, height: 844 });
+  const last = page.locator("seam-row a").last();
+  await last.focus();
+  const before = await page.evaluate(() => scrollY);
+  assert.ok(before > 0);
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/finding=/);
+  await page.waitForSelector("#finding:focus");
+  const box = await page.locator("#finding").boundingBox();
+  assert.ok(box && box.y >= 0 && box.y + box.height <= 200);
+  await page.goBack();
+  await page.waitForSelector("seam-drift[ready]");
+  assert.ok(await last.evaluate((link) => link === document.activeElement));
+  assert.equal(await page.evaluate(() => scrollY), before);
+  await page.close();
+});
+
+test("a stale finding link does not silently open an unrelated detail", async () => {
+  const page = await drift(base, finding("removed"));
+  assert.equal(await page.locator("#finding").count(), 0);
+  assert.ok(await page.locator("#missing:focus").isVisible());
   await page.close();
 });

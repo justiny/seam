@@ -3,7 +3,7 @@
 // Below them, a form drafts a change as a JSON Patch and saves it on this machine.
 
 import { dateTimeLabel, getData, plural, postData, shortBuild } from "./api.js";
-import { el } from "./elements.js";
+import { el, SeamTabs } from "./elements.js";
 
 /** @typedef {import("../../server/src/index.ts").LensesData} LensesData */
 /** @typedef {import("../../core/src/contract.ts").Contract} Contract */
@@ -115,7 +115,14 @@ export class SeamLenses extends HTMLElement {
   /** @type {import("./api.js").Envelope<LensesData>["latestScan"]} */
   #scan = null;
 
+  #navigation = new AbortController();
+
+  disconnectedCallback() {
+    this.#navigation.abort();
+  }
+
   connectedCallback() {
+    this.#navigation = new AbortController();
     this.replaceChildren(el("p", { class: "seam-muted" }, ["Loading the component…"]));
     void this.#load();
   }
@@ -130,6 +137,14 @@ export class SeamLenses extends HTMLElement {
       if (id === null) {
         this.replaceChildren(
           el("p", { class: "seam-notice" }, ["No contract found under .seam/contracts."]),
+        );
+        this.setAttribute("ready", "");
+        return;
+      }
+      if (!contracts.data.some((item) => item.id === id)) {
+        this.replaceChildren(
+          el("p", { class: "seam-notice" }, ["This component is unavailable."]),
+          el("seam-button", { href: "/lenses.html" }, ["View available components"]),
         );
         this.setAttribute("ready", "");
         return;
@@ -181,23 +196,68 @@ export class SeamLenses extends HTMLElement {
       );
     }
 
-    const tabs = el("seam-tabs", { label: "Lenses" }, [
-      el("section", { "data-label": "Canvas", class: "seam-stack-6" }, this.#canvas(data)),
+    const canvas = el("section", { "data-label": "Canvas", class: "seam-stack-6" });
+    const tabs = new SeamTabs();
+    tabs.setAttribute("label", "Lenses");
+    tabs.append(
+      canvas,
       el("section", { "data-label": "Structure", class: "seam-stack-6" }, this.#structure(data)),
       el("section", { "data-label": "Code", class: "seam-stack-6" }, this.#code(data)),
-    ]);
-    const lens = LENSES.indexOf(new URLSearchParams(location.search).get("lens") ?? "");
-    if (lens > 0) tabs.setAttribute("selected", String(lens));
+    );
+    const warning = el("p", { class: "seam-notice", "aria-live": "polite" });
+    header.append(warning);
 
     const saved = el("section", { class: "seam-stack-2", "aria-labelledby": "saved" });
     this.replaceChildren(
       el("div", { class: "seam-stack-6" }, [header, tabs, this.#form(data, saved), saved]),
     );
+    // Restore the controls in place so Back never discards an unsaved proposal.
+    let restoring = false;
+    let lens = "canvas";
+    let scenario = data.scenarios[0]?.id;
+    const remember = () => {
+      if (restoring) return;
+      warning.hidden = true;
+      const url = new URL(location.href);
+      url.searchParams.set("component", contract.id);
+      url.searchParams.set("lens", lens);
+      if (scenario) url.searchParams.set("scenario", scenario);
+      if (url.href !== location.href) history.pushState(null, "", url);
+    };
+    const selectScenario = this.#canvas(data, canvas, (id) => {
+      scenario = id;
+      remember();
+    });
+    tabs.addEventListener("seam-select", (event) => {
+      const index = /** @type {CustomEvent<{index:number}>} */ (event).detail.index;
+      lens = LENSES[index] ?? "canvas";
+      remember();
+    });
+    const restore = () => {
+      const query = new URLSearchParams(location.search);
+      const index = LENSES.indexOf(query.get("lens") ?? "canvas");
+      const requested = query.get("scenario");
+      const match = data.scenarios.find((item) => item.id === requested);
+      warning.hidden = index >= 0 && (requested === null || !!match);
+      warning.textContent = warning.hidden
+        ? ""
+        : "This link names an unavailable view or scenario. Showing the closest available selection.";
+      restoring = true;
+      tabs.select(Math.max(0, index));
+      selectScenario(match ?? data.scenarios[0]);
+      restoring = false;
+    };
+    restore();
+    window.addEventListener("popstate", restore, { signal: this.#navigation.signal });
     void this.#saved(saved).then(() => this.setAttribute("ready", ""));
   }
 
-  /** @param {LensesData} data */
-  #canvas(data) {
+  /**
+   * @param {LensesData} data
+   * @param {HTMLElement} panel
+   * @param {(id:string)=>void} onSelect
+   */
+  #canvas(data, panel, onSelect) {
     const stage = el("div", { class: "seam-stack-6" });
     /** @param {LensesData["scenarios"][number]} scenario */
     const show = (scenario) => {
@@ -255,28 +315,35 @@ export class SeamLenses extends HTMLElement {
       );
     };
 
-    const wanted = new URLSearchParams(location.search).get("scenario");
-    const first = data.scenarios.find((s) => s.id === wanted) ?? data.scenarios[0];
-    if (first === undefined) {
-      return [el("p", { class: "seam-notice" }, ["This contract names no scenario."])];
+    if (!data.scenarios.length) {
+      panel.append(el("p", { class: "seam-notice" }, ["This contract names no scenario."]));
     }
+    /** @type {LensesData["scenarios"][number] | undefined} */
+    let current;
+    /** @param {LensesData["scenarios"][number] | undefined} scenario */
+    const select = (scenario) => {
+      if (!scenario || current === scenario) return;
+      current = scenario;
+      buttons.forEach((item, i) => {
+        item.setAttribute("pressed", String(data.scenarios[i] === scenario));
+      });
+      show(scenario);
+      onSelect(scenario.id);
+    };
     const buttons = data.scenarios.map((scenario) => {
       const button = el("seam-button", { variant: "quiet" }, [scenario.id]);
-      button.addEventListener("click", () => {
-        for (const other of buttons) other.setAttribute("pressed", String(other === button));
-        show(scenario);
-      });
-      button.setAttribute("pressed", String(scenario === first));
+      button.addEventListener("click", () => select(scenario));
       return button;
     });
-    show(first);
-    return [
-      el("div", { class: "seam-filter", role: "group", "aria-label": "Scenario" }, [
-        el("span", { class: "seam-label" }, ["Scenario"]),
-        ...buttons,
-      ]),
-      stage,
-    ];
+    if (buttons.length)
+      panel.append(
+        el("div", { class: "seam-filter", role: "group", "aria-label": "Scenario" }, [
+          el("span", { class: "seam-label" }, ["Scenario"]),
+          ...buttons,
+        ]),
+        stage,
+      );
+    return select;
   }
 
   /** @param {LensesData} data */
@@ -641,7 +708,7 @@ export class SeamLenses extends HTMLElement {
         ? []
         : [
             el("div", {}, [
-              el("seam-button", { href: "/contract.html" }, ["Review and publish on Contract"]),
+              el("seam-button", { href: "/contract.html" }, ["Review and publish in Reviews"]),
             ]),
           ]),
       proposals.length === 0
