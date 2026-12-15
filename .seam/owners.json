@@ -4,5 +4,6 @@
     "appearance": ["justiny"],
     "behavior": ["justiny"],
     "accessibility": ["justiny"]
-  }
+  },
+  "agents": ["seam-bot"]
 }

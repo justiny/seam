@@ -8,8 +8,12 @@ import { validateWorkspace } from "./workspace.ts";
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
 const fixtures = "packages/core/src/fixtures/contracts";
 
-function summary(root: string, files: string[] = []): string[] {
-  return validateWorkspace(root, files).flatMap((report) =>
+/** One line per file. Rules come and go by signed pull request, so they are listed only on request. */
+function summary(root: string, files: string[] = [], rules = false): string[] {
+  const reports = validateWorkspace(root, files).filter(
+    (report) => rules || !report.path.startsWith(join(".seam", "rules")),
+  );
+  return reports.flatMap((report) =>
     report.errors.length === 0
       ? [`ok ${report.path}`]
       : report.errors.map((error) => `${report.path} ${error.code} ${error.pointer}`),
@@ -123,10 +127,11 @@ test("a rule must name a contract here, a listed machine account and owners as s
     conditions: { contract: "plan-card", change: "literal-to-token", rendered: "unchanged" },
     signedBy: ["justiny"],
   };
+  rmSync(join(root, ".seam", "rules"), { recursive: true, force: true });
   mkdirSync(join(root, ".seam", "rules"));
   const write = (name: string, value: unknown) =>
     writeFileSync(join(root, ".seam", "rules", name), JSON.stringify(value));
-  const rules = () => summary(root).filter((line) => line.includes(".seam/rules/"));
+  const rules = () => summary(root, [], true).filter((line) => line.includes(".seam/rules/"));
 
   write("token-swap.json", rule);
   assert.deepEqual(rules(), ["ok .seam/rules/token-swap.json"]);
