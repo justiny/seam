@@ -304,6 +304,14 @@ test("an owner cannot publish an implementation with the bot token", async () =>
 function bot(): FakeGitHub {
   const github = new FakeGitHub([]);
   github.viewerPerson = { login: "seam-bot", bot: false };
+  github.files.set(
+    "main:.seam/owners.json",
+    readFileSync(join(repoRoot, ".seam/owners.json"), "utf8"),
+  );
+  github.files.set(
+    "main:.seam/contracts/plan-card.json",
+    readFileSync(join(repoRoot, ".seam/contracts/plan-card.json"), "utf8"),
+  );
   github.files.set(`main:${CSS}`, css);
   return github;
 }
@@ -313,19 +321,14 @@ test("a checked change becomes one pull request on a branch cut from the commit 
   const checked = checkChange(root, KEY, HEAD, change());
   assert.ok(checked.ok);
   const github = bot();
-  const published = await publishChange(
-    github,
-    root,
-    HEAD,
-    checked,
-    new Date("2026-12-14T23:00:00Z"),
-  );
+  const published = await publishChange(github, root, HEAD, checked);
   assert.deepEqual(published, {
     kind: "opened",
     attempt: 1,
     pullRequest: { number: 101, url: "https://example.test/pull/101" },
   });
-  const branch = "seam/implement-plan-card-padding-binding-20261214T230000000Z";
+  const branch = github.opened[0]?.head ?? "";
+  assert.match(branch, /^seam\/implement-[0-9a-f]{64}-1$/);
   assert.equal(github.branches.get(branch), HEAD);
   assert.deepEqual(
     github.puts.map((put) => [put.path, put.branch, put.text === fixed.text]),
@@ -381,7 +384,7 @@ test("a finding gets two attempts in one failing streak, and they are counted fr
   const checked = checkChange(root, KEY, HEAD, change());
   assert.ok(checked.ok);
   const github = bot();
-  const first = await publishChange(github, root, HEAD, checked, new Date("2026-12-14T23:00:00Z"));
+  const first = await publishChange(github, root, HEAD, checked);
   assert.equal(first.kind, "opened");
 
   // While the first is open, a second run opens nothing.
@@ -393,11 +396,11 @@ test("a finding gets two attempts in one failing streak, and they are counted fr
 
   // Closed or merged, it still counts.
   github.close(101);
-  const second = await publishChange(github, root, HEAD, checked, new Date("2026-12-14T23:10:00Z"));
+  const second = await publishChange(github, root, HEAD, checked);
   assert.deepEqual(second.kind === "opened" && second.attempt, 2);
   assert.match(github.opened[1]?.body ?? "", /^Seam-Attempt: 2$/m);
   github.close(102, true);
-  const third = await publishChange(github, root, HEAD, checked, new Date("2026-12-14T23:20:00Z"));
+  const third = await publishChange(github, root, HEAD, checked);
   assert.deepEqual(third, {
     kind: "attempts-used",
     attempts: [
@@ -412,7 +415,7 @@ test("a finding gets two attempts in one failing streak, and they are counted fr
   assert.deepEqual(codes(later, change()), ["implement/stale-finding"]);
   const again = checkChange(later, KEY, HEAD, change({ failedRun: runAt(2) }));
   assert.ok(again.ok);
-  const fresh = await publishChange(github, later, HEAD, again, new Date("2026-12-14T23:30:00Z"));
+  const fresh = await publishChange(github, later, HEAD, again);
   assert.deepEqual(fresh.kind === "opened" && fresh.attempt, 1);
   // A proposal for the finding that is not an attempt does not count either.
   assert.match(github.opened[2]?.body ?? "", new RegExp(`^Seam-Since: ${runAt(2)}$`, "m"));
@@ -432,7 +435,7 @@ test("an attempt's standing comes from the scan's check, and no standing is call
     ]);
   assert.deepEqual(await standing(), []);
 
-  await publishChange(github, root, HEAD, checked, new Date("2026-12-14T23:00:00Z"));
+  await publishChange(github, root, HEAD, checked);
   assert.deepEqual(await standing(), [[1, 101, "waiting"]]);
   github.commitChecks.set("head-101", [{ name: "seam/scan", state: "pending" }]);
   assert.deepEqual(await standing(), [[1, 101, "waiting"]]);
@@ -445,7 +448,7 @@ test("an attempt's standing comes from the scan's check, and no standing is call
   github.close(101, true);
   assert.deepEqual(await standing(), [[1, 101, "failed"]]);
 
-  await publishChange(github, root, HEAD, checked, new Date("2026-12-14T23:10:00Z"));
+  await publishChange(github, root, HEAD, checked);
   github.commitChecks.set("head-102", [{ name: "seam/scan", state: "success" }]);
   assert.deepEqual(await standing(), [
     [1, 101, "failed"],
@@ -489,4 +492,87 @@ test("the agent's three files are present, and its tools can read and edit but n
   ]) {
     assert.ok(prompt.includes(text), text);
   }
+});
+
+test("a hidden attempt or edited attempt marker pauses publishing and status", async () => {
+  for (const edit of [false, true]) {
+    const root = fixtureRoot();
+    const checked = checkChange(root, KEY, HEAD, change());
+    assert.ok(checked.ok);
+    const github = bot();
+    await publishChange(github, root, HEAD, checked);
+    github.close(101);
+    const first = github.past[0];
+    assert.ok(first);
+    if (edit) first.body = first.body.replace("Seam-Attempt: 1", "Seam-Attempt: 2");
+    else github.past.length = 0;
+    await assert.rejects(publishChange(github, root, HEAD, checked), /Incomplete history/);
+    await assert.rejects(attemptStatuses(github, root, checked.finding), /Incomplete history/);
+    assert.equal(github.opened.length, 1);
+    assert.equal(github.puts.length, 1);
+  }
+});
+
+test("a missing earlier scan or a gap in attempt numbers cannot reset the limit", async () => {
+  const root = fixtureRoot(["fail", "fail"]);
+  const checked = checkChange(root, KEY, HEAD, change({ failedRun: runAt(1) }));
+  assert.ok(checked.ok);
+  const github = bot();
+  github.past.push({
+    number: 2,
+    url: "https://example.test/pull/2",
+    open: false,
+    merged: false,
+    headRef: "seam/implement-card",
+    headSha: "abc",
+    body: `Seam-Finding: ${KEY}\nSeam-Attempt: 2\nSeam-Since: ${runAt(0)}`,
+  });
+  await assert.rejects(publishChange(github, root, HEAD, checked), /attempt numbers/);
+  const previous = github.past[0];
+  assert.ok(previous);
+  previous.body = previous.body.replace(runAt(0), runAt(9));
+  await assert.rejects(publishChange(github, root, HEAD, checked), /cannot be reconstructed/);
+  github.past.length = 0;
+  writeFileSync(join(root, "seam-bundles", `${runAt(0)}.json`), "corrupt");
+  await assert.rejects(publishChange(github, root, HEAD, checked), /scan .* cannot be verified/);
+  assert.equal(github.opened.length, 0);
+  assert.equal(github.puts.length, 0);
+});
+
+test("two clean runners cannot both reserve the first attempt", async () => {
+  const github = bot();
+  const publish = async () => {
+    const root = fixtureRoot();
+    const checked = checkChange(root, KEY, HEAD, change());
+    assert.ok(checked.ok);
+    return publishChange(github, root, HEAD, checked);
+  };
+  // Both readers see an empty history even after one writer succeeds.
+  github.recentPullRequests = async () => [];
+  await publish();
+  await assert.rejects(publish(), /already exists/);
+  assert.equal(github.opened.length, 1);
+  assert.equal(github.puts.length, 1);
+});
+
+test("a documented attempt on another branch cannot affect streaks or consume a slot", async () => {
+  const root = fixtureRoot();
+  const checked = checkChange(root, KEY, HEAD, change());
+  assert.ok(checked.ok);
+  const github = bot();
+  for (const i of [0, 9]) {
+    github.past.push({
+      number: i + 1,
+      url: `https://example.test/pull/${i + 1}`,
+      headRef: "docs",
+      headSha: "abc",
+      open: false,
+      merged: false,
+      body: `Seam-Finding: ${KEY}\nSeam-Attempt: 1\nSeam-Since: ${runAt(i)}`,
+    });
+  }
+  assert.deepEqual(await attemptStatuses(github, root, checked.finding), []);
+  const result = await publishChange(github, root, HEAD, checked);
+  assert.equal(result.kind, "opened");
+  if (result.kind === "opened") assert.equal(result.attempt, 1);
 });

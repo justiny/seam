@@ -3,8 +3,10 @@
 // and the agent never runs any of this (INV-1). Whether the fix works is decided later, by
 // the scan of the pull request.
 
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
+import { automationHistory, incomplete, isImplementation } from "./automation.ts";
 import { loadBundle } from "./bundle.ts";
 import type { Contract } from "./contract.ts";
 import { rememberPublication } from "./decisions.ts";
@@ -262,17 +264,26 @@ export function checkChange(
  * last pass. Attempts are counted from here, so a finding that was fixed and fails again
  * later gets its attempts back.
  */
-export function failingSince(root: string, finding: Finding): string {
+export function failingSince(
+  root: string,
+  finding: Finding,
+  pulls: readonly PastPullRequest[] = [],
+): string {
   const db = resolve(root, DB_FILE);
   let since = finding.failed.run;
   let failing = false;
+  const streaks = new Set<string>();
+  let confirmed = false;
   const runs = readScans(db)
     .map((scan) => scan.run)
     .sort();
+  if (!runs.includes(finding.failed.run)) incomplete("the failing scan is missing from the index");
   for (const run of runs) {
     const path = bundlePath(db, run);
     const loaded = path === undefined ? undefined : loadBundle(path);
-    if (loaded?.ok !== true) continue;
+    if (loaded?.ok !== true || loaded.bundle.run !== run)
+      incomplete(`scan ${run} cannot be verified`);
+    let seen = false;
     for (const observation of loaded.bundle.observations) {
       if (
         observation.contract !== finding.contract ||
@@ -282,9 +293,22 @@ export function failingSince(root: string, finding: Finding): string {
       ) {
         continue;
       }
-      if (observation.outcome === "fail" && !failing) since = run;
+      if (seen) incomplete(`scan ${run} has conflicting observations`);
+      seen = true;
+      if (run === finding.failed.run && observation.outcome === "fail") confirmed = true;
+      if (observation.outcome === "fail" && !failing) {
+        since = run;
+        streaks.add(run);
+      }
       if (observation.outcome !== "needs-person") failing = observation.outcome === "fail";
     }
+  }
+  if (!confirmed) incomplete("the indexed failure is absent from its scan");
+  for (const pull of pulls) {
+    if (!isImplementation(pull) || !findingTrailers(pull.body).includes(finding.key)) continue;
+    const marker = trailer(pull.body, "Seam-Since");
+    if (marker && !streaks.has(marker))
+      incomplete(`the failing streak on #${pull.number} cannot be reconstructed from the scans`);
   }
   return since;
 }
@@ -302,15 +326,19 @@ export function attemptsFor(
   findingKey: string,
   since: string,
 ): { attempt: number; pull: PastPullRequest }[] {
-  return pulls
+  const attempts = pulls
     .filter(
       (pull) =>
+        isImplementation(pull) &&
         findingTrailers(pull.body).includes(findingKey) &&
         trailer(pull.body, "Seam-Since") === since &&
         /^\d+$/.test(trailer(pull.body, "Seam-Attempt") ?? ""),
     )
     .map((pull) => ({ attempt: Number(trailer(pull.body, "Seam-Attempt")), pull }))
     .sort((a, b) => a.attempt - b.attempt);
+  if (attempts.some((entry, index) => entry.attempt !== index + 1))
+    incomplete("attempt numbers are missing or duplicated");
+  return attempts;
 }
 
 /** The pull request text. What a script knows comes first; the agent's own words are marked. */
@@ -369,17 +397,16 @@ export async function publishChange(
   root: string,
   base: string,
   checked: ChangeResult & { ok: true },
-  now: Date = new Date(),
 ): Promise<PublishedChange> {
   const { finding, files } = checked;
-  const pulls = await bot.recentPullRequests();
+  const pulls = await automationHistory(bot, root);
   const pending = pulls.find(
     (pull) => pull.open && findingTrailers(pull.body).includes(finding.key),
   );
   if (pending !== undefined) {
     return { kind: "pending", pullRequest: { number: pending.number, url: pending.url } };
   }
-  const since = failingSince(root, finding);
+  const since = failingSince(root, finding, pulls);
   const earlier = attemptsFor(pulls, finding.key, since);
   if (earlier.length >= ATTEMPT_LIMIT) {
     return {
@@ -393,8 +420,11 @@ export async function publishChange(
   }
   await requireNonOwner(bot);
   const attempt = earlier.length + 1;
-  const stamp = now.toISOString().replace(/[-:.]/g, "");
-  const branch = `seam/implement-${finding.contract}-${finding.requirement}-${stamp}`;
+  // Atomic ref creation reserves one slot even for two independent CI runners.
+  const streak = createHash("sha256")
+    .update(JSON.stringify([finding.key, since]))
+    .digest("hex");
+  const branch = `seam/implement-${streak}-${attempt}`;
   // Cut from the commit the agent's copy was made from, so each file is replaced as it saw it.
   await bot.createBranch(branch, base);
   for (const file of files) {
@@ -448,9 +478,13 @@ export async function attemptStatuses(
   root: string,
   finding: Finding,
 ): Promise<AttemptStatus[]> {
-  const pulls = await github.recentPullRequests();
+  const pulls = await automationHistory(github, root);
   const statuses: AttemptStatus[] = [];
-  for (const { attempt, pull } of attemptsFor(pulls, finding.key, failingSince(root, finding))) {
+  for (const { attempt, pull } of attemptsFor(
+    pulls,
+    finding.key,
+    failingSince(root, finding, pulls),
+  )) {
     const scan = (await github.checks(pull.headSha)).find((check) => check.name === "seam/scan");
     const at = { attempt, number: pull.number, url: pull.url };
     if (scan?.state === "failure") {

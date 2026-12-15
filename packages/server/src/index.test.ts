@@ -812,7 +812,11 @@ test("publishing a saved proposal opens a pull request, once", async () => {
     number: 101,
     url: "https://example.test/pull/101",
   });
-  const record = readDecisions(root).records[0]?.evidence;
+  // The read-back and the proposal capture can share a millisecond.
+  const record = readDecisions(root).records.find(
+    ({ evidence }) =>
+      evidence.kind === "pull" && evidence.number === 101 && evidence.proposal !== null,
+  )?.evidence;
   assert.ok(record?.kind === "pull");
   assert.equal(record.proposal?.reason, "Team plans list eight features.");
   assert.equal(record.proposal?.patch.length, 3);

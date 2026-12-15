@@ -119,7 +119,9 @@ test("implementation history includes attempts older than the first page", async
   const item = (number: number) => ({
     number,
     html_url: `https://example.test/pull/${number}`,
-    head: { sha: "abc" },
+    head: { sha: "abc", ref: "topic" },
+    merged_at: null,
+    body: null,
     state: "open",
   });
   const { impl } = routedFetch({

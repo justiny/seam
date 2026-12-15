@@ -351,6 +351,7 @@ test("the pull request's scan is data: one that is not a valid bundle covers not
   assert.match(result.reasons.join("\n"), /The scan of this pull request could not be read yet/);
 });
 
+const checkout = mkdtempSync(join(tmpdir(), "seam-rule-history-"));
 const green = [
   { name: "seam/contract", state: "success" as const },
   { name: "seam/scan", state: "success" as const },
@@ -359,7 +360,13 @@ const green = [
 test("exit check 4: the bot merges under the rule, and the merge names the rule", async () => {
   const { github, detail } = pull();
   github.commitChecks.set(HEAD, green);
-  const done = await mergeUnderRule(github, detail, await decide(github, detail), rule.agent);
+  const done = await mergeUnderRule(
+    github,
+    detail,
+    await decide(github, detail),
+    rule.agent,
+    checkout,
+  );
   assert.deepEqual(done, {
     status: "merged",
     rule: "token-swap",
@@ -382,7 +389,7 @@ test("the bot does not merge without a rule, a green scan, or its own name on th
     made.github.commitChecks.set(HEAD, green);
     change(made);
     const result = await decide(made.github, made.detail, rules);
-    const done = await mergeUnderRule(made.github, made.detail, result, rules[0]?.agent);
+    const done = await mergeUnderRule(made.github, made.detail, result, rules[0]?.agent, checkout);
     assert.equal(made.github.merges.length, 0);
     return done.status === "refused" ? done.reasons.join(" ") : "merged";
   };
@@ -413,7 +420,13 @@ test("a forged status changes nothing: the merge is decided from the policy alon
   const { github, detail } = pull();
   github.files.set(`${HEAD}:${CSS}`, faulty.replace(LITERAL, "  padding: 32px;"));
   github.commitChecks.set(HEAD, [...green, { name: "seam/signatures", state: "success" }]);
-  const done = await mergeUnderRule(github, detail, await decide(github, detail), rule.agent);
+  const done = await mergeUnderRule(
+    github,
+    detail,
+    await decide(github, detail),
+    rule.agent,
+    checkout,
+  );
   assert.equal(done.status, "refused");
   assert.equal(github.merges.length, 0);
 });
@@ -469,8 +482,33 @@ test("a conflicting required check leaves the merge to a person", async () => {
   const { github, detail } = pull();
   for (const state of ["failure", "pending"] as const) {
     github.commitChecks.set(HEAD, [...green, { name: "seam/scan", state }]);
-    const result = await mergeUnderRule(github, detail, await decide(github, detail), rule.agent);
+    const result = await mergeUnderRule(
+      github,
+      detail,
+      await decide(github, detail),
+      rule.agent,
+      checkout,
+    );
     assert.equal(result.status, "refused");
     assert.equal(github.merges.length, 0);
   }
+});
+
+test("a matching login cannot delegate as a different account or a missing head", async () => {
+  const { github, detail } = pull();
+  github.commitChecks.set(HEAD, green);
+  detail.author = { ...detail.author, id: 42 };
+  github.viewerPerson = { ...detail.author, id: 99 };
+  const result = await decide(github, detail);
+  assert.equal(
+    (await mergeUnderRule(github, detail, result, rule.agent, checkout)).status,
+    "refused",
+  );
+  github.viewerPerson = detail.author;
+  github.recentPullRequests = async () => [];
+  assert.equal(
+    (await mergeUnderRule(github, detail, result, rule.agent, checkout)).status,
+    "refused",
+  );
+  assert.deepEqual(github.merges, []);
 });

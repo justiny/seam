@@ -6,6 +6,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import postcss from "postcss";
 import ruleSchema from "../../../schemas/rule.schema.json" with { type: "json" };
+import { automationHistory } from "./automation.ts";
 import { type Bundle, loadBundle, validateBundle } from "./bundle.ts";
 import type { Contract } from "./contract.ts";
 import type { GitHubPort, PullRequestDetail } from "./github.ts";
@@ -406,6 +407,7 @@ export async function mergeUnderRule(
   detail: PullRequestDetail,
   result: SignaturesResult,
   agent: string | undefined,
+  root: string,
 ): Promise<Delegated> {
   if (detail.open === false) {
     return { status: "refused", reasons: ["This pull request is no longer open."] };
@@ -427,6 +429,17 @@ export async function mergeUnderRule(
       ],
     };
   }
+  if (viewer.id !== undefined && viewer.id !== detail.author.id)
+    return {
+      status: "refused",
+      reasons: ["Automation paused. The token identity does not match the pull request author ID."],
+    };
+  const live = (await automationHistory(bot, root)).find((p) => p.number === detail.number);
+  if (!live?.open || live.headSha !== detail.headSha)
+    return {
+      status: "refused",
+      reasons: ["Automation paused. The reviewed pull request head is missing or changed."],
+    };
   const checks = await bot.checks(detail.headSha);
   const waiting = REQUIRED_CHECKS.filter((name) => {
     const matches = checks.filter((check) => check.name === name);
