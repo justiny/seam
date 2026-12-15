@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { automationHistory, incomplete } from "./automation.ts";
+import { automationHistory, incomplete, isImplementation } from "./automation.ts";
 import { loadBundle } from "./bundle.ts";
 import type { Contract } from "./contract.ts";
 import { rememberPublication } from "./decisions.ts";
@@ -305,7 +305,7 @@ export function failingSince(
   }
   if (!confirmed) incomplete("the indexed failure is absent from its scan");
   for (const pull of pulls) {
-    if (!findingTrailers(pull.body).includes(finding.key)) continue;
+    if (!isImplementation(pull) || !findingTrailers(pull.body).includes(finding.key)) continue;
     const marker = trailer(pull.body, "Seam-Since");
     if (marker && !streaks.has(marker))
       incomplete(`the failing streak on #${pull.number} cannot be reconstructed from the scans`);
@@ -329,6 +329,7 @@ export function attemptsFor(
   const attempts = pulls
     .filter(
       (pull) =>
+        isImplementation(pull) &&
         findingTrailers(pull.body).includes(findingKey) &&
         trailer(pull.body, "Seam-Since") === since &&
         /^\d+$/.test(trailer(pull.body, "Seam-Attempt") ?? ""),

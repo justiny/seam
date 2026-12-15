@@ -48,7 +48,7 @@ export function incomplete(reason: string): never {
 }
 
 // Recognize only explicit merge records, never gaps in GitHub's issue numbering.
-function mergedPulls(root: string): number[] {
+function mergedPulls(root: string): { number: number; implementation: boolean }[] {
   if (!existsSync(join(root, ".git"))) return [];
   const git = (...args: string[]) =>
     execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
@@ -63,11 +63,13 @@ function mergedPulls(root: string): number[] {
   if (shallow !== "false") incomplete("a full Git checkout is required");
   return log.split("\n").flatMap((line) => {
     const match =
-      /^Merge pull request #(\d+) (?:from [^/]+\/seam\/(?:draft|implement)-|under rule )/.exec(
-        line,
-      );
-    return match ? [Number(match[1])] : [];
+      /^Merge pull request #(\d+) (?:from [^/]+\/seam\/(draft|implement)-|under rule )/.exec(line);
+    return match ? [{ number: Number(match[1]), implementation: match[2] === "implement" }] : [];
   });
+}
+
+export function isImplementation(pull: PastPullRequest) {
+  return pull.headRef.startsWith("seam/implement-");
 }
 
 function markers(body: string) {
@@ -89,9 +91,11 @@ export async function automationHistory(
   const pulls = await github.recentPullRequests();
   const live = new Map(pulls.map((p) => [p.number, p]));
   if (live.size !== pulls.length) incomplete("GitHub returned duplicate pull requests");
-  for (const number of merged) {
-    if (!live.get(number)?.merged)
-      incomplete(`Git records a merge for #${number} that GitHub cannot confirm`);
+  for (const { number, implementation } of merged) {
+    const pull = live.get(number);
+    if (!pull?.merged) incomplete(`Git records a merge for #${number} that GitHub cannot confirm`);
+    if (implementation && !isImplementation(pull))
+      incomplete(`Git records an implementation branch for #${number} that GitHub cannot confirm`);
   }
   for (const { evidence: e } of saved.records) {
     if (e.kind === "delegation") continue;
@@ -100,16 +104,24 @@ export async function automationHistory(
       incomplete(`saved pull request #${e.number} is missing or changed repositories`);
     if (e.kind === "pull" && e.status === "merged" && !pull.merged)
       incomplete(`the recorded merge of #${e.number} is no longer visible`);
+    if (e.kind !== "pull" || e.description === null) continue;
+    // An observed human PR may quote examples. Only compare machine metadata
+    // when the branch or a saved automation record identifies a Seam change.
+    const automated =
+      e.source === "publication" ||
+      (e.author.kind === "automation" &&
+        findingTrailers(e.description).length > 0 &&
+        /^Seam-Attempt: +[1-9]\d*$/m.test(e.description));
+    if (automated && /^Seam-Attempt:/m.test(e.description) && !isImplementation(pull))
+      incomplete(`the recorded implementation branch on #${e.number} changed`);
     if (
-      e.kind === "pull" &&
-      e.description !== null &&
+      (automated || isImplementation(pull) || pull.headRef.startsWith("seam/draft-")) &&
       markers(e.description) !== markers(pull.body)
     )
       incomplete(`the finding or attempt metadata on #${e.number} changed`);
   }
   for (const pull of pulls) {
-    if (!pull.headRef?.startsWith("seam/implement-") && !/^Seam-(Attempt|Since):/m.test(pull.body))
-      continue;
+    if (!isImplementation(pull)) continue;
     const lines = markers(pull.body).split("\n");
     if (
       lines.length !== 3 ||

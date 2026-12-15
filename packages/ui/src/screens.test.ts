@@ -441,6 +441,7 @@ test("Decisions keeps unmerged requests for changes and historical delegation se
     headSha: BUILD_1,
     open: false,
     merged: false,
+    headRef: "proposal",
   });
   fake.details.set(8, {
     number: 8,

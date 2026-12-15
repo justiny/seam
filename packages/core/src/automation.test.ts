@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { automationClient, automationHistory } from "./automation.ts";
+import { savePull } from "./decisions.ts";
 import { FakeGitHub } from "./github.ts";
 
 const repo = { owner: "example", repo: "shop" };
@@ -55,9 +56,15 @@ test("a fresh checkout detects missing Seam merges even without a local archive"
     headSha: "head",
     open: false,
     merged: true,
+    headRef: "seam/implement-card",
     body: "Seam-Finding: card/r/s/check\nSeam-Attempt: 1\nSeam-Since: 20261214T220000000Z-hosted-5a5a5a5",
   });
   assert.equal((await automationHistory(github, root)).length, 1);
+  const renamed = github.past[0];
+  assert.ok(renamed);
+  renamed.headRef = "topic";
+  renamed.body = "";
+  await assert.rejects(automationHistory(github, root), /implementation branch/);
   const shallow = checkout();
   git("clone", "--depth=1", `file://${root}`, shallow);
   await assert.rejects(automationHistory(github, shallow), /full Git checkout/);
@@ -84,4 +91,52 @@ test("missing attempt trailers, unreadable records and truncated API entries pau
   mkdirSync(join(root, "seam-decisions"));
   writeFileSync(join(root, "seam-decisions", "broken.json"), "{");
   await assert.rejects(automationHistory(github, root), /unreadable/);
+});
+
+test("a truncated GitHub record cannot conceal an implementation with deleted trailers", async () => {
+  const valid = {
+    number: 54,
+    html_url: "https://example.test/pull/54",
+    state: "closed",
+    merged_at: null,
+    body: null,
+    head: { sha: "abc", ref: "docs" },
+  };
+  for (const item of [
+    ...[undefined, null, "", "   "].map((ref) => ({ ...valid, head: { sha: "abc", ref } })),
+    { ...valid, merged_at: undefined },
+  ]) {
+    const client = automationClient(repo, { SEAM_BOT_TOKEN: "machine" }, async () =>
+      Response.json([item]),
+    );
+    assert.ok(client);
+    await assert.rejects(automationHistory(client, checkout()), /unreadable pull request/);
+  }
+});
+
+test("examples in ordinary pull descriptions cannot pause unrelated automation", async () => {
+  const github = new FakeGitHub();
+  github.past.push({
+    number: 12,
+    url: "https://example.test/pull/12",
+    headRef: "docs",
+    headSha: "abc",
+    open: false,
+    merged: false,
+    body: "Example\n```\nSeam-Attempt: example\nSeam-Since: placeholder\n```",
+  });
+  const root = checkout();
+  const example = github.past[0];
+  assert.ok(example);
+  assert.ok(
+    savePull(root, {
+      ...example,
+      author: { login: "writer", bot: false },
+      changedFiles: ["guide.md"],
+      reviews: [],
+    }),
+  );
+  assert.equal((await automationHistory(github, root)).length, 1);
+  example.body = "Updated example";
+  assert.equal((await automationHistory(github, root)).length, 1);
 });

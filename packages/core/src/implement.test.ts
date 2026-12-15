@@ -523,6 +523,7 @@ test("a missing earlier scan or a gap in attempt numbers cannot reset the limit"
     url: "https://example.test/pull/2",
     open: false,
     merged: false,
+    headRef: "seam/implement-card",
     headSha: "abc",
     body: `Seam-Finding: ${KEY}\nSeam-Attempt: 2\nSeam-Since: ${runAt(0)}`,
   });
@@ -552,4 +553,26 @@ test("two clean runners cannot both reserve the first attempt", async () => {
   await assert.rejects(publish(), /already exists/);
   assert.equal(github.opened.length, 1);
   assert.equal(github.puts.length, 1);
+});
+
+test("a documented attempt on another branch cannot affect streaks or consume a slot", async () => {
+  const root = fixtureRoot();
+  const checked = checkChange(root, KEY, HEAD, change());
+  assert.ok(checked.ok);
+  const github = bot();
+  for (const i of [0, 9]) {
+    github.past.push({
+      number: i + 1,
+      url: `https://example.test/pull/${i + 1}`,
+      headRef: "docs",
+      headSha: "abc",
+      open: false,
+      merged: false,
+      body: `Seam-Finding: ${KEY}\nSeam-Attempt: 1\nSeam-Since: ${runAt(i)}`,
+    });
+  }
+  assert.deepEqual(await attemptStatuses(github, root, checked.finding), []);
+  const result = await publishChange(github, root, HEAD, checked);
+  assert.equal(result.kind, "opened");
+  if (result.kind === "opened") assert.equal(result.attempt, 1);
 });

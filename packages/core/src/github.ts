@@ -16,7 +16,7 @@ export interface PullRequest {
 
 /** A pull request in any state, for counting what was tried before. */
 export interface PastPullRequest extends PullRequest {
-  headRef?: string;
+  headRef: string;
   open: boolean;
   merged: boolean;
   /** Its head commit, where its checks are. */
@@ -130,7 +130,7 @@ const MAX_ARTIFACT_BYTES = 16 * 1024 * 1024;
 
 /** A GitHubPort that answers from a list. For tests. */
 export class FakeGitHub implements GitHubPort {
-  #open: PullRequest[];
+  #open: (PullRequest & { headRef?: string })[];
 
   constructor(open: PullRequest[] = []) {
     this.#open = open;
@@ -152,6 +152,7 @@ export class FakeGitHub implements GitHubPort {
       ...this.past,
       ...this.#open.map((pull) => ({
         ...pull,
+        headRef: pull.headRef ?? "topic",
         open: true,
         merged: false,
         headSha: this.details.get(pull.number)?.headSha ?? `head-${pull.number}`,
@@ -268,7 +269,7 @@ export class FakeGitHub implements GitHubPort {
       body: pull.body,
       title: pull.title,
     };
-    this.#open.push(created);
+    this.#open.push({ ...created, headRef: pull.head });
     // The new pull request can be read back: its head holds the branch's files.
     const headSha = `head-${number}`;
     for (const [key, text] of [...this.files]) {
@@ -295,7 +296,7 @@ export class FakeGitHub implements GitHubPort {
   close(number: number, merged = false): void {
     for (const pull of this.#open.filter((each) => each.number === number)) {
       const headSha = this.details.get(number)?.headSha ?? `head-${number}`;
-      this.past.push({ ...pull, open: false, merged, headSha });
+      this.past.push({ ...pull, headRef: pull.headRef ?? "topic", open: false, merged, headSha });
     }
     this.#open = this.#open.filter((pull) => pull.number !== number);
     const detail = this.details.get(number);
@@ -484,6 +485,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
       return items.map((item) => {
         const headSha = field(field(item, "head"), "sha");
         const headRef = field(field(item, "head"), "ref");
+        const mergedAt = field(item, "merged_at");
         const state = field(item, "state");
         const body = field(item, "body");
         const [found] = pull(item);
@@ -493,16 +495,20 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
           found.number < 1 ||
           !found.url ||
           typeof headSha !== "string" ||
-          !headSha ||
+          !headSha.trim() ||
+          typeof headRef !== "string" ||
+          !headRef.trim() ||
+          (mergedAt !== null &&
+            (typeof mergedAt !== "string" || !mergedAt.trim() || state !== "closed")) ||
           (state !== "open" && state !== "closed") ||
           (body !== null && typeof body !== "string")
         )
           throw new Error("Incomplete history: GitHub returned an unreadable pull request.");
         return {
           ...found,
-          ...(typeof headRef === "string" ? { headRef } : {}),
+          headRef,
           open: state === "open",
-          merged: typeof field(item, "merged_at") === "string",
+          merged: mergedAt !== null,
           headSha,
         };
       });
