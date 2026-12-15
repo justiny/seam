@@ -417,3 +417,60 @@ test("a forged status changes nothing: the merge is decided from the policy alon
   assert.equal(done.status, "refused");
   assert.equal(github.merges.length, 0);
 });
+
+test("a swap must affect the measured selector and property, with a matching binding", () => {
+  const swapFile = (before: string, after: string, path = CSS) =>
+    facts({ changedFiles: [path], files: [{ path, before, after }] });
+  const cases = [
+    swapFile(
+      faulty.replace(LITERAL, "  margin: 24px;"),
+      good.replace(TOKEN, "  margin: var(--space-6);"),
+    ),
+    swapFile(".price { padding: 24px; }", ".price { padding: var(--space-6); }"),
+    swapFile("/* padding: 24px; */", "/* padding: var(--space-6); */"),
+    swapFile(
+      'const label = "24px";',
+      'const label = "var(--space-6)";',
+      contract.source.code.split("#")[0],
+    ),
+    swapFile(
+      faulty.replace(LITERAL, "  padding: 24px 8px;"),
+      good.replace(TOKEN, "  padding: var(--space-6) 8px;"),
+    ),
+    facts({
+      contract: {
+        ...contract,
+        requirements: contract.requirements.map((r) =>
+          r.kind === "style-equals-token" ? { ...r, part: "title" } : r,
+        ),
+      },
+    }),
+  ];
+  for (const candidate of cases) {
+    assert.ok(ruleUnmet(rule, candidate).length > 0, candidate.files[0]?.after);
+  }
+});
+
+test("the rendered comparison needs one matching check from each scan", () => {
+  const repeated = scan(HEAD);
+  repeated.observations.push(...scan(HEAD, { outcome: "fail" }).observations);
+  for (const headScan of [scan(HEAD, { check: "manual" }), repeated]) {
+    assert.ok(ruleUnmet(rule, facts({ headScan })).length > 0);
+  }
+});
+
+test("an unknown target branch cannot establish that the rule applies", async () => {
+  const { github, detail } = pull();
+  delete detail.baseRef;
+  assert.equal((await decide(github, detail)).satisfied, false);
+});
+
+test("a conflicting required check leaves the merge to a person", async () => {
+  const { github, detail } = pull();
+  for (const state of ["failure", "pending"] as const) {
+    github.commitChecks.set(HEAD, [...green, { name: "seam/scan", state }]);
+    const result = await mergeUnderRule(github, detail, await decide(github, detail), rule.agent);
+    assert.equal(result.status, "refused");
+    assert.equal(github.merges.length, 0);
+  }
+});

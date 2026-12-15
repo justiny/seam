@@ -93,3 +93,23 @@ Three things the run showed:
 - The swap check reads lines of text. A stylesheet that splits a value across lines falls outside the rule and goes to a person.
 - A workflow started by hand can be started by anyone with push access. The delegate job always checks out the default branch, whichever branch it was started from, but the workflow file itself is read from the branch it is started on. This is the same exposure every bot workflow in the repo has.
 - The policy job now downloads an artifact, so it holds `actions: read` as well.
+
+## Follow-up review of the first live merge
+
+The original line comparison could use a passing padding measurement to support a
+change to a different property. To establish that the rendered check measures the
+actual change, the evaluator now matches the declaration to a binding and a rendered
+requirement with the same part, property and token.
+
+- PostCSS reads the base stylesheet. The evaluator reconstructs each allowed line by
+  replacing the complete literal value alone. It accepts a direct declaration under
+  the part's selector in a top-level rule. Code strings, comments, partial values,
+  conditional rules and other unmeasured changes go to an owner for review.
+- Each scenario needs exactly one observation for each rendered requirement in
+  each scan, with the expected check kind. A missing target branch also requires
+  human review. Conflicting results for a required check prevent a delegated merge.
+- Replaying pull request 48 with the deployed scan of `baf244a` and the original
+  scan artifact for `9fe5f5a` still satisfied the rule. This was a read-only replay.
+
+These checks narrow when the script can establish unchanged rendering. The signed
+rule and the files the implementation agent can propose changes to are unchanged.
