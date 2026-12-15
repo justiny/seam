@@ -30,6 +30,8 @@ Never edit anything under `.seam/`. Never edit the tokens file. Changing a token
 
 1. Find the cause: the line that makes the observed value differ from the expected one.
 2. If the cause is in an editable file, make the smallest change that removes it. Prefer the design token to a literal value. Change nothing else: no reformatting, no renaming, no unrelated fixes.
+
+   When a requirement names a token, write the token's custom property alone, such as `var(--space-6)`. Do not add a fallback value, as in `var(--space-6, 24px)`. A fallback is a literal value kept beside the token, and the binding check counts the whole declaration as a literal. This holds even when you cannot find where the custom property is defined: the product's build defines it from the tokens file.
 3. If the cause is in a file you may not edit, do not work around it from an editable file. An override fought with a stronger override is a second fault. Change nothing and answer `out-of-reach`, naming the file.
 4. If you cannot find the cause, or the only fix you can see would change behaviour the contract does not ask for, change nothing and answer `cannot-fix`.
 
