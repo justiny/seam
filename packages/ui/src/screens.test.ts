@@ -243,7 +243,7 @@ test("the padding finding shows its binding and rendered observations", async ()
 test("the detail shows expected, observed, scenario, build, state and evidence", async () => {
   const page = await drift(base, finding(RENDERED));
   const detail = page.locator(".seam-split-detail");
-  assert.equal(await detail.locator("h2").textContent(), "padding-rendered");
+  assert.equal(await detail.locator("h2").textContent(), "Plan card padding differs on screen");
   assert.deepEqual(await detail.locator(".seam-pair > div").allTextContents(), [
     `Expected24pxContract revision ${REVISION}`,
     "Observed20pxBuild 5a5a5a5",
@@ -332,9 +332,9 @@ test("with no scan at all, Drift says so", async () => {
 test('a finding with an open fix reads "change pending" and links the pull request', async () => {
   const page = await drift(base, finding(RENDERED));
   assert.deepEqual(await rows(page, "ul[aria-label=Findings]"), [
-    "padding-binding | plan-card · checkout-default | open",
-    "padding-rendered | plan-card · checkout-default | change-pending",
-    "target-size | plan-card · checkout-default | verified",
+    "Plan card padding uses a hardcoded value | plan-card · checkout-default | open",
+    "Plan card padding differs on screen | plan-card · checkout-default | change-pending",
+    "Action target size | plan-card · checkout-default | verified",
   ]);
   const row = page.locator("ul[aria-label=Findings] seam-row[current]");
   assert.equal(await row.locator("seam-status").textContent(), "Change pending");
@@ -383,7 +383,7 @@ test("with GitHub unreachable, Drift says a pending fix would read open", async 
   fake.openPullRequests = recover;
   await page.getByRole("button", { name: "Retry" }).click();
   await page.waitForSelector('seam-row[state="change-pending"][current]');
-  assert.equal(await page.locator("#finding").textContent(), "padding-rendered");
+  assert.equal(await page.locator("#finding").textContent(), "Plan card padding differs on screen");
   assert.equal(await page.getByRole("button", { name: "Retry" }).count(), 0);
   await page.close();
 });
@@ -648,7 +648,10 @@ test("both screens pass axe and keep every target at 44 by 44 px, wide and narro
 test("Drift works by keyboard: a finding is chosen with Tab and Enter", async () => {
   const page = await drift();
   // Without a choice the first finding, the open one, is shown.
-  assert.equal(await page.locator(".seam-split-detail h2").textContent(), "padding-binding");
+  assert.equal(
+    await page.locator(".seam-split-detail h2").textContent(),
+    "Plan card padding uses a hardcoded value",
+  );
   await page.locator('ul[aria-label=Findings] seam-row[state="open"] a').focus();
   await page.keyboard.press("Tab");
   assert.equal(
@@ -660,12 +663,15 @@ test("Drift works by keyboard: a finding is chosen with Tab and Enter", async ()
   await page.keyboard.press("Enter");
   await page.waitForURL(/finding=/);
   await page.waitForSelector("seam-drift[ready]");
-  assert.equal(await page.locator(".seam-split-detail h2").textContent(), "padding-rendered");
+  assert.equal(
+    await page.locator(".seam-split-detail h2").textContent(),
+    "Plan card padding differs on screen",
+  );
   assert.equal(
     await page
       .locator("ul[aria-label=Findings] a[aria-current=true] .seam-row-heading")
       .textContent(),
-    "padding-rendered",
+    "Plan card padding differs on screen",
   );
   await page.close();
 });
@@ -714,5 +720,146 @@ test("a stale finding link does not silently open an unrelated detail", async ()
   const page = await drift(base, finding("removed"));
   assert.equal(await page.locator("#finding").count(), 0);
   assert.ok(await page.locator("#missing:focus").isVisible());
+  await page.close();
+});
+
+async function overview(url: string, width = 1280) {
+  const page = await browser.newPage({ viewport: { width, height: 844 } });
+  await page.goto(url);
+  await page.waitForSelector("seam-overview[ready]");
+  return page;
+}
+
+test("Overview separates open, pending and verified work from incomplete coverage", async () => {
+  for (const width of [390, 1366]) {
+    const page = await overview(base, width);
+    const home = page.locator("seam-overview");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.deepEqual(await violations(page), []);
+    assert.deepEqual(await smallTargets(page), []);
+    assert.match(await home.innerText(), /1 scenario checked · 1 not checked/);
+    assert.ok(await home.getByText("fixture missing").isVisible());
+    assert.ok(await home.getByText("2 failing observations").isVisible());
+    for (const [state, key] of [
+      ["open", BINDING],
+      ["change-pending", RENDERED],
+      ["verified", SIZE],
+    ] as const) {
+      assert.equal(
+        await home.locator(`seam-row[state="${state}"] a`).getAttribute("href"),
+        `/drift.html${finding(key)}`,
+      );
+    }
+    await home.locator("seam-row[state=open] a").press("Enter");
+    await page.waitForSelector("#finding:focus");
+    assert.ok(
+      await page
+        .locator(".seam-split-detail")
+        .getByText("padding-binding", { exact: true })
+        .isVisible(),
+    );
+    await page.close();
+  }
+});
+
+test("empty, clean and disconnected queues give different explanations", async () => {
+  const empty = await overview(await serve(sampleRoot([]), new FakeGitHub([])));
+  assert.ok(await empty.getByText(/No scan yet. Run/).isVisible());
+  assert.equal(await empty.getByText(/0 failing/).count(), 0);
+  await empty.close();
+  const scan = bundle(RUN_1, BUILD_1, [observation("target-size", "min-size", "48x48", "48x48")]);
+  scan.coverage = { checked: ["checkout-default", "checkout-long-list"], notChecked: [] };
+  const root = sampleRoot([scan]);
+  const clean = await overview(await serve(root, new FakeGitHub([])));
+  assert.ok(await clean.getByText(/No open findings/).isVisible());
+  assert.ok(await clean.getByText(/No open pull requests/).isVisible());
+  assert.ok(await clean.getByText("0 failing observations").isVisible());
+  await clean.close();
+  const offline = await overview(await serve(root));
+  assert.ok(await offline.getByText(/GitHub reviews are unavailable/).isVisible());
+  assert.equal(await offline.getByText(/No open/).count(), 0);
+  assert.ok(await offline.getByText("0 failing observations").isVisible());
+  await offline.close();
+});
+
+test("related checks stay in their scenario and retain links, passes and signed exceptions", async () => {
+  const scan = bundle(RUN_2, BUILD_2, [
+    observation("padding-binding", "token-binding", "space.6", "literal 24px"),
+    observation("padding-rendered", "style-equals-token", "24px", "24px"),
+    ...padding.map((item) => ({ ...item, scenario: "checkout-long-list" })),
+    { ...observation("features-max", "max-count", "5", "7"), scenario: "checkout-long-list" },
+  ]);
+  scan.coverage = { checked: ["checkout-default", "checkout-long-list"], notChecked: [] };
+  const url = await serve(sampleRoot([scan]), new FakeGitHub([]));
+  const home = await overview(url);
+  const exception = home.locator("seam-row[state=excepted]");
+  assert.match(await exception.innerText(), /seven features on purpose/);
+  assert.equal(await home.locator("seam-row[state=open]").count(), 3);
+  assert.ok(await home.getByText("4 failing observations").isVisible());
+  assert.ok(await home.getByText("1 covered by signed exceptions").isVisible());
+  await home.close();
+  const page = await drift(url, finding(BINDING));
+  assert.equal((await observations(page)).length, 1);
+  assert.ok(await page.getByText("Rendered style · 24px · padding-rendered").isVisible());
+  const group = page.locator(".seam-finding-group").filter({ hasText: "Related checks" });
+  assert.equal(await group.count(), 1);
+  assert.deepEqual(
+    await group.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href"))),
+    [BINDING, RENDERED].map((key) =>
+      finding(key.replace("checkout-default", "checkout-long-list")),
+    ),
+  );
+  await group.locator("a").last().click();
+  await page.waitForSelector("#finding:focus");
+  assert.equal((await observations(page)).length, 2);
+  assert.equal(await page.getByText(/Passing checks/).count(), 0);
+  await page.close();
+});
+
+test("an outstanding hand test and a missing bundle never look like a successful check", async () => {
+  const scan = bundle(RUN_1, BUILD_1, [
+    {
+      ...observation("keyboard-and-screen-reader", "manual", "tested", "unknown"),
+      outcome: "needs-person",
+    },
+  ]);
+  const url = await serve(sampleRoot([scan]), new FakeGitHub([]));
+  const page = await overview(url, 390);
+  const hand = page.locator("seam-row[state=needs-person] a");
+  assert.equal(
+    await hand.getAttribute("href"),
+    "/lenses.html?component=plan-card&scenario=checkout-default&lens=structure",
+  );
+  assert.equal(await page.locator("seam-status[state=pass]").count(), 0);
+  await page.route("**/api/bundles/latest", (route) => route.abort());
+  await page.reload();
+  await page.waitForSelector("seam-overview[ready]");
+  assert.ok(await page.getByText("Results for this scan are unavailable.").isVisible());
+  assert.equal(await page.getByText(/0 failing/).count(), 0);
+  await page.locator("seam-row[state=not-checked] a").click();
+  await page.waitForSelector("seam-drift[ready]");
+  assert.ok(await page.locator("#not-checked:focus").isVisible());
+  await page.close();
+});
+
+test("different failing scans stay separate even for the same property and scenario", async () => {
+  const url = await serve(
+    sampleRoot([
+      bundle(RUN_1, BUILD_1, [
+        observation("padding-binding", "token-binding", "space.6", "not declared"),
+      ]),
+      bundle(RUN_2, BUILD_2, [
+        observation("padding-rendered", "style-equals-token", "24px", "20px"),
+      ]),
+    ]),
+    new FakeGitHub([]),
+  );
+  const page = await drift(url, finding(BINDING));
+  assert.equal(
+    await page.locator("#finding").textContent(),
+    "Plan card padding does not use the agreed token",
+  );
+  assert.equal((await observations(page)).length, 1);
+  assert.equal(await page.locator(".seam-finding-group").count(), 2);
   await page.close();
 });

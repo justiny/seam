@@ -7,28 +7,28 @@
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="seam.css" />
     <script type="module" src="elements.js"></script>
+    <script type="module" src="overview.js"></script>
   </head>
   <body>
-    <seam-shell active="home" counts>
+    <seam-shell active="home">
       <header class="seam-bar">
         <span data-breadcrumb></span>
         <seam-coverage src="/api/coverage"></seam-coverage>
       </header>
-      <div class="seam-page">
-        <section>
-          <h1>Overview</h1>
-          <p class="seam-muted">
-            Developer tools and read-only API responses
-          </p>
-        </section>
-        <div class="seam-inline">
-          <seam-button href="api/findings">Findings</seam-button>
-          <seam-button href="api/contracts">Contracts</seam-button>
-          <seam-button href="api/coverage">Coverage</seam-button>
-          <seam-button href="api/bundles/latest">Latest scan</seam-button>
-          <seam-button href="api/ledger">Ledger</seam-button>
-          <seam-button href="dev/components.html">UI examples</seam-button>
-        </div>
+      <div class="seam-page seam-overview">
+        <h1>Overview</h1>
+        <seam-overview></seam-overview>
+        <details class="seam-tools">
+          <summary>Developer tools</summary>
+          <div class="seam-inline">
+            <seam-button href="api/findings">Findings JSON</seam-button>
+            <seam-button href="api/contracts">Contracts JSON</seam-button>
+            <seam-button href="api/coverage">Coverage JSON</seam-button>
+            <seam-button href="api/bundles/latest">Latest scan JSON</seam-button>
+            <seam-button href="api/ledger">History JSON</seam-button>
+            <seam-button href="dev/components.html">UI examples</seam-button>
+          </div>
+        </details>
       </div>
     </seam-shell>
   </body>

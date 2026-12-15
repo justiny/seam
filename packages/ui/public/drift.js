@@ -3,6 +3,7 @@
 import { agreementLink } from "./agreement-links.js";
 import { dateTimeLabel, getData, plural, runTime, shortBuild } from "./api.js";
 import { el, retryRead } from "./elements.js";
+import { groups, property, sameProperty, title } from "./finding-view.js";
 
 /** @typedef {import("../../core/src/findings.ts").Finding} Finding */
 /** @typedef {import("../../core/src/contract.ts").Contract} Contract */
@@ -58,7 +59,15 @@ export class SeamDrift extends HTMLElement {
         getData("/api/coverage"),
         getData("/api/contracts"),
       ]);
-      this.#render(findings, coverage.data.scenarios, contracts.data);
+      const latest = findings.latestScan;
+      /** @type {import("./api.js").Envelope<import("../../core/src/bundle.ts").Bundle> | null} */
+      const bundle = latest ? await getData("/api/bundles/latest").catch(() => null) : null;
+      this.#render(
+        findings,
+        coverage.data.scenarios,
+        contracts.data,
+        bundle?.data.run === latest?.run ? (bundle?.data.observations ?? []) : [],
+      );
     } catch (error) {
       this.replaceChildren(
         el("div", { class: "seam-pad" }, [
@@ -73,12 +82,14 @@ export class SeamDrift extends HTMLElement {
    * @param {import("./api.js").Envelope<{ github: GitHubStatus, findings: Finding[] }>} envelope
    * @param {ScenarioCoverage[]} scenarios
    * @param {Contract[]} contracts
+   * @param {import("../../core/src/bundle.ts").Observation[]} observations
    */
-  #render(envelope, scenarios, contracts) {
+  #render(envelope, scenarios, contracts, observations) {
     const { github } = envelope.data;
     const findings = [...envelope.data.findings].sort(
       (a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.key.localeCompare(b.key),
     );
+    const grouped = groups(findings, contracts);
     const wanted = new URLSearchParams(location.search).get("finding");
     const selected =
       wanted === null ? findings[0] : findings.find((finding) => finding.key === wanted);
@@ -89,7 +100,7 @@ export class SeamDrift extends HTMLElement {
       el("div", {}, [
         el("h1", {}, ["Findings"]),
         el("p", { class: "seam-muted" }, [
-          "Places where the contract and the product disagree. Nothing syncs on its own. A finding is open, then change pending, then verified by a later scan.",
+          "Compare the agreement with what Seam observed. A later passing scan verifies a fix.",
         ]),
       ]),
     ]);
@@ -119,20 +130,28 @@ export class SeamDrift extends HTMLElement {
         el(
           "ul",
           { class: "seam-list", "aria-label": "Findings" },
-          findings.map((finding) => {
-            const row = el("seam-row", {
-              heading: finding.requirement,
-              detail: `${finding.contract} · ${finding.scenario}`,
-              state: finding.state,
-              href: `?finding=${encodeURIComponent(finding.key)}`,
+          grouped.map((items) => {
+            const rows = items.map((finding) => {
+              const row = el("seam-row", {
+                heading: title(finding, contracts),
+                detail: `${finding.contract} · ${finding.scenario}`,
+                state: finding.state,
+                href: `?finding=${encodeURIComponent(finding.key)}`,
+              });
+              row.addEventListener("click", (event) => {
+                if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                  history.replaceState({ row: finding.key, top: scrollY }, "");
+                }
+              });
+              if (finding === selected) row.setAttribute("current", "");
+              return row;
             });
-            row.addEventListener("click", (event) => {
-              if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-                history.replaceState({ row: finding.key, top: scrollY }, "");
-              }
-            });
-            if (finding === selected) row.setAttribute("current", "");
-            return el("li", {}, [row]);
+            return el("li", { class: "seam-finding-group" }, [
+              ...(items.length > 1
+                ? [el("span", { class: "seam-label" }, ["Related checks · same scan"])]
+                : []),
+              ...rows,
+            ]);
           }),
         ),
       );
@@ -160,7 +179,16 @@ export class SeamDrift extends HTMLElement {
     }
 
     const page = el("div", { class: "seam-split" }, [list]);
-    if (selected !== undefined) page.append(this.#detail(selected, findings, contracts, github));
+    if (selected !== undefined)
+      page.append(
+        this.#detail(
+          selected,
+          grouped.find((items) => items.includes(selected)) ?? [selected],
+          contracts,
+          github,
+          observations,
+        ),
+      );
     if (wanted !== null && !selected) {
       list.prepend(
         el("p", { class: "seam-notice", id: "missing", tabindex: "-1" }, [
@@ -181,6 +209,13 @@ export class SeamDrift extends HTMLElement {
     if (row) {
       scrollTo(0, history.state.top);
       row.querySelector("a")?.focus({ preventScroll: true });
+    } else if (location.hash === "#not-checked" && wanted === null) {
+      const missing = this.querySelector("h2#not-checked");
+      if (missing instanceof HTMLElement) {
+        missing.tabIndex = -1;
+        missing.focus();
+        missing.scrollIntoView();
+      }
     } else if (wanted !== null) {
       const heading = this.querySelector("#finding, #missing");
       if (heading instanceof HTMLElement) {
@@ -195,35 +230,25 @@ export class SeamDrift extends HTMLElement {
 
   /**
    * @param {Finding} finding
-   * @param {Finding[]} findings
+   * @param {Finding[]} related
    * @param {Contract[]} contracts
    * @param {GitHubStatus} github
+   * @param {import("../../core/src/bundle.ts").Observation[]} observations
    */
-  #detail(finding, findings, contracts, github) {
-    /** @param {Finding} f */
-    const requirement = (f) =>
-      contracts.find((c) => c.id === f.contract)?.requirements.find((r) => r.id === f.requirement);
-    /** @param {Finding} f */
-    const target = (f) => {
-      const r = requirement(f);
-      return r !== undefined && "part" in r && "property" in r ? `${r.part} ${r.property}` : null;
-    };
-    // The checks of the same part and property in the same scenario: one measures the
-    // source, another the rendered page. They are read together.
-    const mine = target(finding);
-    const related = findings.filter(
-      (other) =>
-        other === finding ||
-        (mine !== null &&
-          other.contract === finding.contract &&
-          other.scenario === finding.scenario &&
-          target(other) === mine),
+  #detail(finding, related, contracts, github, observations) {
+    const target = property(finding, contracts);
+    const mine = target ? `${target.part} ${target.property}` : null;
+    const passes = observations.filter(
+      (item) => item.outcome === "pass" && sameProperty(item, finding, contracts),
     );
 
     const detail = el("section", { class: "seam-split-detail", "aria-labelledby": "finding" }, [
       el("div", { class: "seam-stack-1" }, [
         el("span", { class: "seam-label" }, [`${finding.contract} · ${kindLabel(finding.check)}`]),
-        el("h2", { id: "finding", tabindex: "-1", class: "seam-title" }, [finding.requirement]),
+        el("h2", { id: "finding", tabindex: "-1", class: "seam-title" }, [
+          title(finding, contracts),
+        ]),
+        el("span", { class: "seam-mono" }, [finding.requirement]),
         el("seam-status", { state: finding.state }),
       ]),
       el("p", { class: "seam-why" }, this.#why(finding, github)),
@@ -299,6 +324,16 @@ export class SeamDrift extends HTMLElement {
       ]),
     );
 
+    if (passes.length) {
+      detail.append(
+        el("section", { class: "seam-stack-2" }, [
+          el("h3", { class: "seam-label" }, ["Passing checks in the latest scan"]),
+          ...passes.map((item) =>
+            el("p", {}, [`${kindLabel(item.check)} · ${item.observed} · ${item.requirement}`]),
+          ),
+        ]),
+      );
+    }
     const evidence = finding.failed.evidence;
     const figure = el("div", { class: "seam-stack-2" }, [
       el("span", { class: "seam-label" }, ["Evidence"]),
@@ -337,8 +372,8 @@ export class SeamDrift extends HTMLElement {
     switch (finding.state) {
       case "open":
         if (github.status !== "ok")
-          return ["The latest scan still fails. Seam could not check GitHub for a pending fix."];
-        return ["The latest scan still fails, and no open pull request names this finding."];
+          return ["The last check failed. Seam could not check GitHub for a pending fix."];
+        return ["The last check failed, and no open pull request names this finding."];
       case "change-pending":
         return [
           `Pull request #${finding.pullRequest?.number ?? "?"} names this finding. It is verified only when a later scan passes.`,
@@ -348,12 +383,10 @@ export class SeamDrift extends HTMLElement {
           `A later scan passed, on build ${shortBuild(finding.latest.build)}. The values below are from the scan that last failed.`,
         ];
       case "excepted":
-        return [
-          `The latest scan still fails. A signed exception covers it: ${finding.reason ?? ""}`,
-        ];
+        return [`The last check failed. A signed exception covers it: ${finding.reason ?? ""}`];
       case "dismissed":
         return [
-          `The latest scan still fails. It is signed off as a measurement error: ${finding.reason ?? ""}`,
+          `The last check failed. It is signed off as a measurement error: ${finding.reason ?? ""}`,
         ];
       default:
         return [];
