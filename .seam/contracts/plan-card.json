@@ -1,6 +1,6 @@
 {
   "id": "plan-card",
-  "revision": 5,
+  "revision": 6,
   "source": {
     "code": "examples/checkout/src/components/PlanCard.ts#createPlanCard",
     "tokens": "tokens/tokens.json",
@@ -48,8 +48,8 @@
       "id": "target-size",
       "kind": "min-size",
       "part": "action",
-      "width": 44,
-      "height": 44
+      "width": 48,
+      "height": 48
     },
     {
       "id": "keyboard-and-screen-reader",
