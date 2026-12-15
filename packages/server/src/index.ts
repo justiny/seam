@@ -104,7 +104,7 @@ export interface SourceFile {
   marks: { line: number; requirement: string }[];
 }
 
-/** Everything the Lenses screen shows for one component. */
+/** Everything the Components screen shows for one component. */
 export interface LensesData {
   contract: Contract;
   /** The address the latest scan measured, or null with no scan. */

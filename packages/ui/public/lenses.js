@@ -1,4 +1,4 @@
-// The Lenses screen: one component seen three ways. Canvas shows a scenario, Structure maps
+// The Components screen: one component seen three ways. Canvas shows a scenario, Structure maps
 // parts to requirements and tokens, Code shows the source with the lines a check pointed at.
 // Below them, a form drafts a change as a JSON Patch and saves it on this machine.
 

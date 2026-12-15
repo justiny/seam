@@ -1,4 +1,4 @@
-// The Contract screen: review a pull request that changes signed files, and sign or decline
+// The Reviews screen: review a pull request that changes signed files, and sign or decline
 // it, without opening GitHub. With no pull request chosen it lists the ones waiting, and the
 // proposals saved on this machine that can be published.
 
@@ -108,7 +108,7 @@ export class SeamContract extends HTMLElement {
       el("h2", { id: "saved", class: "seam-label" }, ["Proposals saved on this machine"]),
     ]);
     if (proposals.length === 0) {
-      saved.append(el("p", { class: "seam-muted" }, ["None yet. Draft one on the Lenses screen."]));
+      saved.append(el("p", { class: "seam-muted" }, ["None yet. Draft one in Components."]));
     } else {
       saved.append(
         el("p", { class: "seam-muted" }, [

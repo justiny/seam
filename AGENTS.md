@@ -138,8 +138,8 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `demo/run.sh ["<intent>"]` | Run the whole loop on the live repo: intent, signed requirement, agent fix, verified finding. It opens and merges real pull requests and waits for two signatures. A real write: ask first. `--check` only checks that the run can start, and writes nothing. |
 | `npx seam pull` | Fetch deployed-scan bundles from the `seam-bundles` branch into `seam-bundles/` and rebuild the index. |
 | `npx seam serve [--port <n>]` | Start the local read API and UI on `127.0.0.1:4174`. It answers this machine only. |
-| Open `http://127.0.0.1:4174/drift.html`, `/ledger.html` or `/lenses.html` | With `seam serve` running: the Drift, Activity and Lenses screens. Lenses saves proposals to `seam-proposals/`, which git ignores. |
-| Open `http://127.0.0.1:4174/contract.html` | With `seam serve` running: review a pull request that changes a signed file. Sign and Decline post a real review on GitHub as the token's owner, and Publish opens a real pull request. Do not press them in a check without asking first. |
+| Open `http://127.0.0.1:4174/drift.html`, `/ledger.html` or `/lenses.html` | With `seam serve` running: the Findings, History and Components screens. Components saves proposals to `seam-proposals/`, which git ignores. |
+| Open `http://127.0.0.1:4174/contract.html` | With `seam serve` running: the Reviews screen. Review a pull request that changes a signed file. Sign and Decline post a real review on GitHub as the token's owner, and Publish opens a real pull request. Do not press them in a check without asking first. |
 | Open `http://127.0.0.1:4174/dev/components.html` | With `seam serve` running: every base UI element in each state. |
 | `npx seam draft input <finding>` | Print what the model step reads about one open finding. |
 | `npx seam draft run <finding> --out <file>` | Run the model step through Claude Code and write its draft. Uses your Claude sign-in. The model gets no tools and no GitHub credential. |

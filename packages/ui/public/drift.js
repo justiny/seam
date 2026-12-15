@@ -1,4 +1,4 @@
-// The Drift screen: what disagrees, and why each finding is in the state it is in. Read only.
+// The Findings screen: what disagrees, and why each finding is in the state it is in. Read only.
 
 import { dateTimeLabel, getData, plural, runTime, shortBuild } from "./api.js";
 import { el, retryRead } from "./elements.js";

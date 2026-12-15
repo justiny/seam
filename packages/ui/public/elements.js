@@ -66,7 +66,7 @@ export class SeamShell extends HTMLElement {
       const open = data.findings.filter((finding) => finding.state === "open").length;
       this.setAttribute("drift-count", String(open));
     } catch {
-      // No count is shown when it cannot be read. The Drift screen says why.
+      // No count is shown when it cannot be read. The Findings screen says why.
     }
   }
 

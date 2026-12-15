@@ -1,4 +1,4 @@
-// The Activity screen: the ledger of signed changes, reviews and scans, newest first, so a
+// The History screen: the ledger of signed changes, reviews and scans, newest first, so a
 // person can see why the current state exists. Read only.
 
 import { dayLabel, getData, plural, shortBuild, timeLabel } from "./api.js";
