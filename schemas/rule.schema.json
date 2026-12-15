@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/justiny/seam/schemas/rule.schema.json",
+  "title": "Seam delegation rule",
+  "description": "A rule people sign once, under which a machine account may act without a signature each time. Stored at .seam/rules/<name>.json, changed only by a signed pull request, and read from the base branch. Deleting the file revokes the rule.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "agent", "action", "conditions", "signedBy"],
+  "properties": {
+    "name": {
+      "description": "The rule's name. It matches the file name.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "agent": {
+      "description": "GitHub login of the machine account the rule covers. It must be listed under agents in .seam/owners.json.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](-?[A-Za-z0-9])*$"
+    },
+    "action": {
+      "description": "What the agent may do without a signature. merge: merge its own pull request.",
+      "enum": ["merge"]
+    },
+    "conditions": {
+      "description": "What a pull request must be for the rule to cover it. Scripts check every condition.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract", "change", "rendered"],
+      "properties": {
+        "contract": {
+          "description": "The contract whose code and stylesheets the pull request may change. It may change nothing else.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "change": {
+          "description": "literal-to-token: every changed line replaces one literal value with a token that one of the contract's token-binding requirements names.",
+          "enum": ["literal-to-token"]
+        },
+        "rendered": {
+          "description": "unchanged: every style-equals-token observation for the contract passes in the newest deployed scan and in the pull request's scan, with equal observed values.",
+          "enum": ["unchanged"]
+        }
+      }
+    },
+    "signedBy": {
+      "description": "GitHub logins of the people who signed the rule. Each must sign the pull request that adds or changes it.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9](-?[A-Za-z0-9])*$"
+      }
+    }
+  }
+}

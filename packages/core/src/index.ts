@@ -142,6 +142,24 @@ export {
   sign,
 } from "./review.ts";
 export {
+  checkRules,
+  type Delegated,
+  deployedScan,
+  loadRule,
+  mergeUnderRule,
+  RULES_DIR,
+  type Rule,
+  type RuleBase,
+  type RuleFacts,
+  type RuleResult,
+  ruleInputs,
+  rulePaths,
+  ruleTrailer,
+  ruleTrailers,
+  ruleUnmet,
+  validateRule,
+} from "./rules.ts";
+export {
   loadScenarios,
   type Scenario,
   type ScenariosResult,
@@ -149,11 +167,13 @@ export {
   validateScenarios,
 } from "./scenarios.ts";
 export {
+  describeSignatures,
   evaluate,
   type GroupStatus,
   groupStatus,
   type Person,
   type Review,
+  type RuleCheck,
   type SignaturesInput,
   type SignaturesResult,
   type SigningRight,

@@ -1,18 +1,24 @@
 name: seam-signatures
 
 # Decides whether each open pull request's changes under .seam/ carry every signature they
-# need, and sets the seam/signatures status on its head commit.
+# need, and sets the seam/signatures status on its head commit. A machine account's code
+# change needs an owner's approval, or a signed rule on the default branch that covers it.
 #
 # A workflow_run workflow runs this file, and the checkout below, from the default branch.
 # Nothing from a pull request under review is checked out or run (INV-9). seam-review.yml
 # relays pull request and review events here. See ADR 0015.
+#
+# A rule compares two scans, so this also runs when a pull request's scan finishes. That
+# scan's bundle is downloaded as data and validated. It is never run. See ADR 0027.
 
 on:
   workflow_run:
-    workflows: [seam-review]
+    workflows: [seam-review, seam-pr]
     types: [completed]
 
 permissions:
+  # actions: read downloads the bundle a pull request's scan uploaded.
+  actions: read
   contents: read
   pull-requests: read
   statuses: write
@@ -30,6 +36,9 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: npm ci
+      # The deployed scans, which a rule compares a pull request's scan with.
+      - name: Fetch the scan bundles
+        run: npx seam pull
       # The relay does not say which pull request changed, so every open one is evaluated.
       - name: Evaluate and set the statuses
         env:

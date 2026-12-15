@@ -3,6 +3,7 @@
 // from the default branch, never from the pull request under review (INV-9), and the verdict
 // is `evaluate`'s, the same function CI runs (INV-8).
 
+import type { Bundle } from "./bundle.ts";
 import { type Contract, validateContract } from "./contract.ts";
 import { type ContractDiff, diffContracts } from "./contract-diff.ts";
 import { formatSigned } from "./format.ts";
@@ -16,6 +17,7 @@ import {
 import { type Owners, validateOwners } from "./owners.ts";
 import { applyPatch } from "./patch.ts";
 import { loadProposal, markPublished, type Proposal, type SavedProposal } from "./proposal.ts";
+import { type Rule, ruleInputs, validateRule } from "./rules.ts";
 import {
   evaluate,
   type GroupStatus,
@@ -31,6 +33,7 @@ import { contractReferenceErrors } from "./workspace.ts";
 
 const CONTRACTS = ".seam/contracts";
 const OWNERS = ".seam/owners.json";
+const RULES = ".seam/rules";
 
 /** A refusal a person should read. `status` is the HTTP status the server answers with. */
 export class ReviewError extends Error {
@@ -83,11 +86,11 @@ function parse(text: string): unknown {
   }
 }
 
-/** The contracts and owners on a branch. A file that is not valid there is left out. */
+/** The contracts, owners and rules on a branch. A file that is not valid there is left out. */
 async function baseState(
   github: GitHubPort,
   ref: string,
-): Promise<Pick<SignaturesInput, "baseContracts" | "baseOwners">> {
+): Promise<Pick<SignaturesInput, "baseContracts" | "baseOwners"> & { rules: Rule[] }> {
   const baseContracts: { path: string; contract: Contract }[] = [];
   for (const path of await github.filesAt(CONTRACTS, ref)) {
     if (!path.endsWith(".json")) continue;
@@ -101,16 +104,33 @@ async function baseState(
     const owners = validateOwners(parse(ownersFile.text));
     if (owners.ok) baseOwners = owners.owners;
   }
-  return { baseContracts, baseOwners };
+  const rules: Rule[] = [];
+  for (const path of await github.filesAt(RULES, ref)) {
+    if (!path.endsWith(".json")) continue;
+    const file = await github.fileAt(path, ref);
+    const loaded = file === undefined ? undefined : validateRule(parse(file.text));
+    if (loaded?.ok === true && path.endsWith(`/${loaded.rule.name}.json`)) rules.push(loaded.rule);
+  }
+  return { baseContracts, baseOwners, rules };
 }
 
 async function read(
   github: GitHubPort,
   number: number,
+  scan?: Bundle,
 ): Promise<{ review: PullReview; detail: PullRequestDetail }> {
   const detail = await github.pullRequest(number);
   const base = await github.defaultBranch();
-  const input: SignaturesInput = { ...(await baseState(github, base)), ...detail };
+  const { rules, ...state } = await baseState(github, base);
+  const input: SignaturesInput = {
+    ...state,
+    ...detail,
+    ...(await ruleInputs(
+      github,
+      { ref: base, contracts: state.baseContracts, rules, scan },
+      detail,
+    )),
+  };
 
   let viewer: Person | null = null;
   try {
@@ -169,9 +189,16 @@ async function read(
   };
 }
 
-/** Reads one pull request as the Contract screen shows it. */
-export async function readReview(github: GitHubPort, number: number): Promise<PullReview> {
-  return (await read(github, number)).review;
+/**
+ * Reads one pull request as the Contract screen shows it. `scan` is the newest deployed
+ * scan, which a delegation rule compares with. Without it no rule covers anything.
+ */
+export async function readReview(
+  github: GitHubPort,
+  number: number,
+  scan?: Bundle,
+): Promise<PullReview> {
+  return (await read(github, number, scan)).review;
 }
 
 /** Refuses unless this person may act on exactly the commit they looked at. */

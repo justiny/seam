@@ -204,6 +204,22 @@ export class SeamContract extends HTMLElement {
    */
   #review(review, said) {
     const waiting = review.signatures.missingGroups;
+    const { gate, rule, needsPerson } = review.signatures;
+    // A machine account's code change: one owner approves it, or a signed rule covers it.
+    const machine = gate === "machine-code";
+    const verdict = machine
+      ? review.signatures.satisfied
+        ? rule === undefined
+          ? "An owner approved this code change."
+          : `Covered by rule ${rule.name}, signed by ${rule.signedBy.join(" and ")}. Nobody signed this pull request.`
+        : needsPerson === undefined || needsPerson.length === 0
+          ? "Waiting for a person's approval."
+          : `Waiting for an approval from ${needsPerson.join(" or ")}.`
+      : review.signedFiles.length === 0
+        ? "No signature is needed."
+        : review.signatures.satisfied
+          ? "Every owner group has signed."
+          : `Waiting for ${waiting.join(", ")}.`;
     const header = el("div", { class: "seam-stack-2" }, [
       el("span", { class: "seam-label" }, [`Pull request #${review.number}`]),
       el("h1", {}, [review.title]),
@@ -212,11 +228,7 @@ export class SeamContract extends HTMLElement {
       ]),
       el("p", { class: "seam-verdict" }, [
         el("seam-status", { state: review.signatures.satisfied ? "signed" : "needs-person" }),
-        review.signedFiles.length === 0
-          ? "No signature is needed."
-          : review.signatures.satisfied
-            ? "Every owner group has signed."
-            : `Waiting for ${waiting.join(", ")}.`,
+        verdict,
       ]),
     ]);
     if (!review.open) header.append(notice("This pull request is no longer open."));
@@ -312,7 +324,21 @@ export class SeamContract extends HTMLElement {
         ]),
       );
     }
-    if (review.signedFiles.length === 0) {
+    if (machine) {
+      page.append(
+        el("section", { class: "seam-stack-2", "aria-labelledby": "machine" }, [
+          el("h2", { id: "machine", class: "seam-label" }, ["Code change by a machine account"]),
+          el("p", {}, [
+            `${review.author.login} wrote this change. It changes no signed file. One owner approves it, or a signed rule on ${review.base} covers it.`,
+          ]),
+          el(
+            "ul",
+            { class: "seam-reasons" },
+            review.signatures.reasons.map((reason) => el("li", {}, [reason])),
+          ),
+        ]),
+      );
+    } else if (review.signedFiles.length === 0) {
       page.append(
         notice("This pull request changes nothing under .seam/, so it needs no signature."),
       );

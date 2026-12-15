@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -20,7 +21,7 @@ import {
   rebuildIndex,
   unreachableGitHub,
 } from "@seam/core";
-import { type SignedChange, startServer } from "./index.ts";
+import { gitRuleMerges, type SignedChange, startServer } from "./index.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
 
@@ -787,4 +788,82 @@ test("the placeholder home page is served by default", async () => {
   const response = await fetch(`${base}/`);
   assert.equal(response.status, 200);
   assert.match(await response.text(), /<h1>Seam<\/h1>/);
+});
+
+// P22: a merge made under a rule is in the ledger, with the rule and who signed it.
+
+test("the ledger names the rule a merge was made under, and the person who signed it", async () => {
+  const merge = {
+    commit: "d".repeat(40),
+    time: "2026-12-15T09:00:00.000Z",
+    author: "seam-bot",
+    subject: "Merge pull request #7 under rule token-swap",
+    rule: "token-swap",
+    signedBy: ["justiny"],
+  };
+  const fake = github();
+  fake.commitPulls.set(merge.commit, [{ number: 7, url: "https://example.test/pull/7", body: "" }]);
+  const started = await startServer({
+    root: fixtureRoot(),
+    port: 0,
+    signedChanges: () => [],
+    ruleMerges: () => [merge],
+    contractVersions: () => [],
+    github: fake,
+  });
+  servers.push(started.server);
+  const { body } = await get(started.url, "/api/ledger");
+  const entries = at(body, "data", "entries");
+  assert.ok(Array.isArray(entries));
+  assert.deepEqual(
+    entries.find((entry) => at(entry, "kind") === "delegated"),
+    { kind: "delegated", ...merge, pullRequest: { number: 7, url: "https://example.test/pull/7" } },
+  );
+});
+
+test("the signer of a rule is read from the branch as it was, not from the merge's message", () => {
+  const root = mkdtempSync(join(tmpdir(), "seam-rule-merges-"));
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=seam-bot", "-c", "user.email=bot@example.test", ...args],
+      {
+        cwd: root,
+        encoding: "utf8",
+      },
+    );
+  const rule = {
+    name: "token-swap",
+    agent: "seam-bot",
+    action: "merge",
+    conditions: { contract: "plan-card", change: "literal-to-token", rendered: "unchanged" },
+    signedBy: ["justiny"],
+  };
+  git("init", "--quiet", "--initial-branch=main");
+  mkdirSync(join(root, ".seam", "rules"), { recursive: true });
+  writeFileSync(join(root, ".seam", "rules", "token-swap.json"), JSON.stringify(rule));
+  writeFileSync(join(root, "card.css"), "padding: 24px;\n");
+  git("add", ".");
+  git("commit", "--quiet", "-m", "Sign the rule");
+  const merge = (branch: string, message: string) => {
+    git("switch", "--quiet", "-c", branch);
+    writeFileSync(join(root, "card.css"), `/* ${branch} */\n`);
+    git("commit", "--quiet", "-am", "Fix");
+    git("switch", "--quiet", "main");
+    git("merge", "--quiet", "--no-ff", "-m", message, branch);
+  };
+  // The message claims another signer. The ledger does not repeat the claim.
+  merge("fix-1", "Merge under a rule\n\nSeam-Rule: token-swap\nSeam-Rule-Signed-By: mallory");
+  // A merge naming a rule the branch never held.
+  merge("fix-2", "Merge under a rule\n\nSeam-Rule: made-up");
+  // An ordinary merge is not listed.
+  merge("fix-3", "Merge by a person");
+
+  assert.deepEqual(
+    gitRuleMerges(root).map((entry) => [entry.rule, entry.signedBy, entry.author]),
+    [
+      ["made-up", null, "seam-bot"],
+      ["token-swap", ["justiny"], "seam-bot"],
+    ],
+  );
 });

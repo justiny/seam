@@ -19,6 +19,8 @@ export interface Owners {
   /** Whether one person can count for several owner groups (rule S7). */
   allowOverlap: boolean;
   owners: Record<OwnerGroup, string[]>;
+  /** Machine accounts. Each counts as a bot, whatever GitHub calls it. */
+  agents?: string[];
 }
 
 export type OwnersResult =

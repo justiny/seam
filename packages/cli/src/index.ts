@@ -18,6 +18,7 @@ import {
   ATTEMPT_LIMIT,
   attemptStatuses,
   BUNDLES_DIR,
+  type Bundle,
   buildDraftInput,
   buildImplementInput,
   buildIntentInput,
@@ -30,6 +31,8 @@ import {
   contractPaths,
   createGitHubClient,
   DB_FILE,
+  deployedScan,
+  describeSignatures,
   draftBody,
   evaluate,
   type Finding,
@@ -43,14 +46,22 @@ import {
   loadBundle,
   loadContract,
   loadOwners,
+  loadRule,
   loadTokens,
+  mergeUnderRule,
   OWNERS_PATH,
+  type Owners,
+  type PullRequestDetail,
   personToken,
   publishChange,
   publishDraft,
+  type Rule,
   readFindings,
   rebuildIndex,
   resolveToken,
+  ruleInputs,
+  rulePaths,
+  type SignaturesResult,
   type ValidationError,
   validateWorkspace,
 } from "@seam/core";
@@ -83,9 +94,14 @@ Commands:
       [--summary <file>]        no exception covers, or on any scenario not checked. With a
                                 directory, the newest bundle in it. --summary appends Markdown
   signatures [--pr <number>]    Decide whether a pull request's changes under .seam/ have one
-      [--post]                  named person from each owner group. Owners are read from this
+      [--post]                  named person from each owner group, and whether a machine
+                                account's code change has an owner's approval or a signed
+                                rule that covers it. Owners and rules are read from this
                                 checkout, which must be the base branch. With no --pr, every
                                 open pull request. --post sets the seam/signatures status
+  delegate --pr <number>        Merge a machine account's pull request when a signed rule
+                                covers it, with the bot token in SEAM_BOT_TOKEN. Decides
+                                again from this checkout and never reads the posted status
   index rebuild                 Rebuild seam.db from the bundle files
       [--bundles <dir>]         Defaults to seam-bundles
   findings [--json]             List findings and their state, from seam.db, open pull
@@ -401,6 +417,105 @@ function githubFor(cwd: string): GitHubPort | undefined {
   return createGitHubClient({ ...repo, ...(token ? { token } : {}) });
 }
 
+/** What the signatures policy reads from a checkout: contracts, owners, rules and a scan. */
+interface PolicyBase {
+  baseContracts: { path: string; contract: Contract }[];
+  baseOwners: Owners | undefined;
+  rules: Rule[];
+  scan: Bundle | undefined;
+}
+
+/** Reads the policy's inputs from this checkout. In CI that is the base branch (INV-9). */
+function policyBase(said: string, cwd: string): PolicyBase | CliResult {
+  const baseContracts: { path: string; contract: Contract }[] = [];
+  for (const file of contractPaths(cwd)) {
+    const loaded = loadContract(file);
+    const path = relative(cwd, file);
+    if (!loaded.ok) return printErrors(`${said}: ${path}`, loaded.errors);
+    baseContracts.push({ path, contract: loaded.contract });
+  }
+  const owners = loadOwners(resolve(cwd, OWNERS_PATH));
+  if (!owners.ok) return printErrors(`${said}: ${OWNERS_PATH}`, owners.errors);
+  const rules: Rule[] = [];
+  for (const file of rulePaths(cwd)) {
+    const loaded = loadRule(file);
+    if (!loaded.ok) return printErrors(`${said}: ${relative(cwd, file)}`, loaded.errors);
+    rules.push(loaded.rule);
+  }
+  return { baseContracts, baseOwners: owners.owners, rules, scan: deployedScan(cwd) };
+}
+
+/** The policy's answer for one pull request, with the rule checks scripts made for it. */
+async function decide(
+  github: GitHubPort,
+  base: PolicyBase,
+  number: number,
+): Promise<{ pull: PullRequestDetail; result: SignaturesResult }> {
+  const pull = await github.pullRequest(number);
+  const { baseContracts, baseOwners, rules, scan } = base;
+  const ruleBase = { ref: await github.defaultBranch(), contracts: baseContracts, rules, scan };
+  const result = evaluate({
+    baseContracts,
+    baseOwners,
+    ...pull,
+    ...(await ruleInputs(github, ruleBase, pull)),
+  });
+  return { pull, result };
+}
+
+/** Merges one pull request as the bot, when a signed rule on this checkout covers it. */
+async function delegateCommand(
+  args: readonly string[],
+  cwd: string,
+  deps: CliDeps,
+): Promise<CliResult> {
+  const usage = "Usage: seam delegate --pr <number>";
+  let pr: string | undefined;
+  try {
+    ({
+      values: { pr },
+    } = parseArgs({ args: [...args], options: { pr: { type: "string" } } }));
+  } catch (error) {
+    return fail(
+      2,
+      `seam delegate: ${error instanceof Error ? error.message : "bad arguments"}\n${usage}`,
+    );
+  }
+  if (pr === undefined || !/^[1-9][0-9]*$/.test(pr)) return fail(2, usage);
+
+  const base = policyBase("seam delegate", cwd);
+  if ("exitCode" in base) return base;
+  const env = deps.env ?? process.env;
+  const repo = checkoutRepo(cwd);
+  const token = env.SEAM_BOT_TOKEN;
+  const bot =
+    deps.bot ??
+    (repo !== undefined && token !== undefined && token !== ""
+      ? createGitHubClient({ ...repo, token })
+      : undefined);
+  if (bot === undefined) {
+    return fail(
+      1,
+      "seam delegate: merging needs a GitHub origin remote and a bot's token in SEAM_BOT_TOKEN",
+    );
+  }
+  try {
+    const { pull, result } = await decide(bot, base, Number(pr));
+    const agent = base.rules.find((rule) => rule.name === result.rule?.name)?.agent;
+    const done = await mergeUnderRule(bot, pull, result, agent);
+    if (done.status === "refused") {
+      return fail(1, [`seam delegate: #${pr} was not merged`, ...done.reasons].join("\n  "));
+    }
+    return {
+      exitCode: 0,
+      stdout: `merged #${pr} as ${done.commit} under rule ${done.rule}, signed by ${done.signedBy.join(" and ")}\n`,
+      stderr: "",
+    };
+  } catch (error) {
+    return fail(1, `seam delegate: ${error instanceof Error ? error.message : "GitHub failed"}`);
+  }
+}
+
 async function signaturesCommand(
   args: readonly string[],
   cwd: string,
@@ -421,16 +536,8 @@ async function signaturesCommand(
   }
   if (values.pr !== undefined && !/^[1-9][0-9]*$/.test(values.pr)) return fail(2, usage);
 
-  // The policy's inputs come from this checkout. In CI that is the base branch (INV-9).
-  const baseContracts: { path: string; contract: Contract }[] = [];
-  for (const file of contractPaths(cwd)) {
-    const loaded = loadContract(file);
-    const path = relative(cwd, file);
-    if (!loaded.ok) return printErrors(`seam signatures: ${path}`, loaded.errors);
-    baseContracts.push({ path, contract: loaded.contract });
-  }
-  const owners = loadOwners(resolve(cwd, OWNERS_PATH));
-  if (!owners.ok) return printErrors(`seam signatures: ${OWNERS_PATH}`, owners.errors);
+  const base = policyBase("seam signatures", cwd);
+  if ("exitCode" in base) return base;
 
   const github = deps.github ?? githubFor(cwd);
   if (github === undefined) return fail(1, "seam signatures: no GitHub origin remote");
@@ -443,18 +550,21 @@ async function signaturesCommand(
         ? (await github.openPullRequests()).map((pull) => pull.number)
         : [Number(values.pr)];
     for (const number of numbers) {
-      const pull = await github.pullRequest(number);
-      const result = evaluate({ baseContracts, baseOwners: owners.owners, ...pull });
+      const { pull, result } = await decide(github, base, number);
       if (!result.satisfied) unsigned += 1;
-      const verdict = result.satisfied ? "satisfied" : `missing ${result.missingGroups.join(", ")}`;
+      const verdict = result.satisfied
+        ? result.rule === undefined
+          ? "satisfied"
+          : `satisfied under rule ${result.rule.name}`
+        : result.missingGroups.length > 0
+          ? `missing ${result.missingGroups.join(", ")}`
+          : "waiting for a person";
       lines.push(`#${number}  ${verdict}`, ...result.reasons.map((reason) => `  ${reason}`));
       if (values.post === true) {
         await github.setStatus(pull.headSha, {
           state: result.satisfied ? "success" : "failure",
           context: "seam/signatures",
-          description: result.satisfied
-            ? (result.reasons.at(-1) ?? "Signed.")
-            : `Waiting for ${result.missingGroups.join(", ")}.`,
+          description: describeSignatures(result),
         });
       }
     }
@@ -1113,6 +1223,9 @@ export async function run(
   }
   if (first === "signatures") {
     return signaturesCommand(rest, cwd, deps);
+  }
+  if (first === "delegate") {
+    return delegateCommand(rest, cwd, deps);
   }
   if (first === "gate") {
     return gateCommand(rest, cwd);

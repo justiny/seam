@@ -1,4 +1,5 @@
 import type { Person, Review } from "./signatures.ts";
+import { zipEntries } from "./zip.ts";
 
 // Every GitHub call goes through GitHubPort. Core never talks to GitHub any other way,
 // so tests use a fake and the rest of core stays pure.
@@ -103,7 +104,24 @@ export interface GitHubPort {
   }): Promise<PullRequest>;
   /** Adds labels to a pull request. */
   addLabels(number: number, labels: string[]): Promise<void>;
+  /**
+   * The scan bundle the seam/scan job uploaded for a commit, as parsed JSON, or undefined
+   * when there is none. It is data a pull request produced, so the caller validates it.
+   */
+  pullRequestScan(sha: string): Promise<unknown>;
+  /** Merges a pull request as the token's owner. GitHub refuses when the head has moved. */
+  merge(
+    number: number,
+    merge: { sha: string; title: string; message: string },
+  ): Promise<{
+    sha: string;
+  }>;
 }
+
+/** The workflow whose scan job uploads the bundle, and the artifact it uploads. */
+const SCAN_WORKFLOW = ".github/workflows/seam-pr.yml";
+const SCAN_ARTIFACT = "seam-bundle";
+const MAX_ARTIFACT_BYTES = 16 * 1024 * 1024;
 
 /** A GitHubPort that answers from a list. For tests. */
 export class FakeGitHub implements GitHubPort {
@@ -277,6 +295,25 @@ export class FakeGitHub implements GitHubPort {
     if (detail !== undefined) detail.open = false;
   }
 
+  /** Scan bundles by commit. Tests fill it in. */
+  readonly scans = new Map<string, unknown>();
+  async pullRequestScan(sha: string): Promise<unknown> {
+    return this.scans.get(sha);
+  }
+
+  /** Every merge that was made, in order. */
+  readonly merges: { number: number; sha: string; title: string; message: string }[] = [];
+  async merge(
+    number: number,
+    merge: { sha: string; title: string; message: string },
+  ): Promise<{ sha: string }> {
+    const detail = this.details.get(number);
+    if (detail?.headSha !== merge.sha) throw new Error("GitHub answered HTTP 409");
+    this.merges.push({ number, ...merge });
+    this.close(number, true);
+    return { sha: `merge-${number}` };
+  }
+
   /** Labels by pull request number. */
   readonly labels = new Map<number, string[]>();
   async addLabels(number: number, labels: string[]): Promise<void> {
@@ -306,6 +343,8 @@ export function unreachableGitHub(message: string): GitHubPort {
     putFile: down,
     openPullRequest: down,
     addLabels: down,
+    pullRequestScan: down,
+    merge: down,
   };
 }
 
@@ -599,6 +638,58 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
     },
     async addLabels(number, labels) {
       await send("POST", `/issues/${number}/labels`, { labels });
+    },
+    async pullRequestScan(sha) {
+      const runs = field(
+        await get(`/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`),
+        "workflow_runs",
+      );
+      // Newest first. A run of another workflow, or for another commit, is never used.
+      const run = (Array.isArray(runs) ? (runs as unknown[]) : []).find(
+        (item) =>
+          field(item, "path") === SCAN_WORKFLOW &&
+          field(item, "head_sha") === sha &&
+          field(item, "status") === "completed",
+      );
+      const runId = field(run, "id");
+      if (typeof runId !== "number") return undefined;
+      const artifacts = field(
+        await get(`/actions/runs/${runId}/artifacts?per_page=100`),
+        "artifacts",
+      );
+      const artifact = (Array.isArray(artifacts) ? (artifacts as unknown[]) : []).find(
+        (item) => field(item, "name") === SCAN_ARTIFACT && field(item, "expired") === false,
+      );
+      const artifactId = field(artifact, "id");
+      if (typeof artifactId !== "number") return undefined;
+      // GitHub answers with a redirect to a short-lived link, which fetch follows.
+      const response = await request(`${base}/actions/artifacts/${artifactId}/zip`, {
+        headers,
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!response.ok) throw new Error(`GitHub answered HTTP ${response.status}`);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length > MAX_ARTIFACT_BYTES) throw new Error("the scan artifact is too large");
+      // The bundle is the one JSON file at the top. Screenshots sit in a folder beside it.
+      const bundles = zipEntries(bytes).filter(
+        (entry) => entry.name.endsWith(".json") && !entry.name.includes("/"),
+      );
+      const [bundle] = bundles;
+      if (bundle === undefined || bundles.length !== 1) return undefined;
+      return JSON.parse(bundle.read().toString("utf8")) as unknown;
+    },
+    async merge(number, merge) {
+      const merged = await send("PUT", `/pulls/${number}/merge`, {
+        sha: merge.sha,
+        merge_method: "merge",
+        commit_title: merge.title,
+        commit_message: merge.message,
+      });
+      const sha = field(merged, "sha");
+      if (field(merged, "merged") !== true || typeof sha !== "string") {
+        throw new Error("GitHub did not merge the pull request");
+      }
+      return { sha };
     },
   };
 }

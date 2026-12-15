@@ -15,6 +15,7 @@ import {
   checkProposal,
   DB_FILE,
   decline,
+  deployedScan,
   type GitHubPort,
   type GitHubStatus,
   isRecord,
@@ -37,12 +38,14 @@ import {
   readScans,
   requirementHistory,
   resolveToken,
+  ruleTrailer,
   runTime,
   SCENARIOS_PATH,
   type Scenario,
   saveProposal,
   scenarioUrl,
   sign,
+  validateRule,
 } from "@seam/core";
 
 export const HOST = "127.0.0.1";
@@ -58,6 +61,23 @@ export interface SignedChange {
   files: string[];
 }
 
+/** A merge an agent made under a signed rule, with the rule as the branch held it then. */
+export interface RuleMerge {
+  commit: string;
+  /** ISO time of the merge. */
+  time: string;
+  /** Who made the merge commit. */
+  author: string;
+  subject: string;
+  /** The rule the commit names. */
+  rule: string;
+  /**
+   * Who signed that rule, read from the rule file on the branch just before the merge. Null
+   * when the branch held no such rule then, so the commit's claim has nothing behind it.
+   */
+  signedBy: string[] | null;
+}
+
 export interface ServerOptions {
   /** Repo root holding `.seam/` and `seam.db`. */
   root: string;
@@ -67,6 +87,8 @@ export interface ServerOptions {
   uiDir?: string;
   /** Reads the git log of `.seam/`. Injected so tests need no repository. */
   signedChanges?: (root: string) => SignedChange[];
+  /** Reads the merges made under a rule. Injected so tests need no repository. */
+  ruleMerges?: (root: string) => RuleMerge[];
   /** Reads every version of one file from git. Injected so tests need no repository. */
   contractVersions?: (root: string, path: string) => ContractVersion[];
 }
@@ -101,6 +123,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 
 export type LedgerEntry =
   | ({ kind: "change"; pullRequest?: { number: number; url: string } } & SignedChange)
+  | ({ kind: "delegated"; pullRequest?: { number: number; url: string } } & RuleMerge)
   | {
       kind: "review";
       time: string;
@@ -165,6 +188,53 @@ export function gitSignedChanges(root: string): SignedChange[] {
     });
 }
 
+/**
+ * Every merge whose message names a rule, newest first. The signer is not taken from the
+ * message. It is read from the rule file the branch held when the merge was made.
+ */
+export function gitRuleMerges(root: string): RuleMerge[] {
+  const git = (args: string[]) =>
+    execFileSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: 2 ** 26,
+    });
+  let out: string;
+  try {
+    out = git(["log", "--grep=^Seam-Rule:", "--format=%x1e%H%x1f%aI%x1f%an%x1f%s%x1f%b"]);
+  } catch {
+    return [];
+  }
+  return out
+    .split("\x1e")
+    .slice(1)
+    .flatMap((record): RuleMerge[] => {
+      const [commit, time, author, subject, body] = record.split("\x1f");
+      const rule = ruleTrailer(body ?? "");
+      if (commit === undefined || time === undefined || rule === undefined) return [];
+      let signedBy: string[] | null = null;
+      try {
+        const held = validateRule(
+          JSON.parse(git(["show", `${commit}^1:.seam/rules/${rule}.json`])),
+        );
+        if (held.ok) signedBy = held.rule.signedBy;
+      } catch {
+        // The branch held no such rule. The entry says so.
+      }
+      return [
+        {
+          commit,
+          time: new Date(time).toISOString(),
+          author: author ?? "",
+          subject: subject ?? "",
+          rule,
+          signedBy,
+        },
+      ];
+    });
+}
+
 /** Every commit that touched one file, with the file as each left it. */
 export function gitContractVersions(root: string, path: string): ContractVersion[] {
   const git = (args: string[]) =>
@@ -216,6 +286,7 @@ export function createHandler(
   const { root } = options;
   const uiDir = options.uiDir ?? UI_DIR;
   const signedChanges = options.signedChanges ?? gitSignedChanges;
+  const ruleMerges = options.ruleMerges ?? gitRuleMerges;
   const contractVersions = options.contractVersions ?? gitContractVersions;
   const github: GitHubPort | undefined = options.github;
   // Merged history does not change, so what GitHub said about a commit is kept for the
@@ -232,7 +303,8 @@ export function createHandler(
         ? { status: "unavailable", reason: "no GitHub origin remote" }
         : { status: "ok" };
 
-    for (const change of changes) {
+    const merges = ruleMerges(root).map((merge) => ({ kind: "delegated" as const, ...merge }));
+    for (const change of [...changes.map((c) => ({ kind: "change" as const, ...c })), ...merges]) {
       let pull: PullRequest | undefined;
       if (github !== undefined && reviews.status === "ok") {
         try {
@@ -251,7 +323,6 @@ export function createHandler(
         }
       }
       entries.push({
-        kind: "change",
         ...change,
         ...(pull === undefined ? {} : { pullRequest: { number: pull.number, url: pull.url } }),
       });
@@ -474,7 +545,7 @@ export function createHandler(
     }
     if (/^\/api\/pulls\/[1-9]\d*$/.test(path)) {
       if (github === undefined) throw new NotFound("this repo has no GitHub origin remote");
-      return readReview(github, Number(path.slice("/api/pulls/".length)));
+      return readReview(github, Number(path.slice("/api/pulls/".length)), deployedScan(root));
     }
     throw new NotFound(`no endpoint ${path}`);
   }
