@@ -281,7 +281,7 @@ Each of these needs an account the repo does not have.
 - **"An approval from a bot account changes nothing."** The bot cannot approve its own pull request, and a pull request Justin opens is signed already. It needs a third author.
 - **Seam's bot rule itself.** Seam treats an account as a bot when GitHub's type is not `User`. `seam-bot` is a machine account, and GitHub's type for it is `User`. It counts for no group because it owns none, which is a different rule. The bot rule has only been tested against a stand-in.
 - **"A login outside the owners is refused in the UI."** That needs the app run with a non-owner's sign-in.
-- **A bot pull request merged after a signature.** The test proposal was signed and then closed, so nothing merged.
+- ~~A bot pull request merged after a signature.~~ Shown later the same day in P20's live run: pull request 35 was signed and merged, and the contract moved to revision 5. See ADR 0025.
 
 ## False alarms
 
@@ -349,7 +349,7 @@ Found in the live runs:
 10. **A planted fault cannot merge without an override.** The checks block it, as they should. A demo that needs a fault on the live site needs another way to get one there.
 11. **The Pages deploy failed after three of the day's merges** with the same missing-artifact error. A fresh run fixed it each time. A failed deploy silently skips the deployed scan.
 12. **A model reads its surroundings.** Wording such as "live check" in a title changed its answer. A commit message is evidence the model weighs, and anyone who can write one can lean on the draft.
-13. **A contract change can never pass the general `check`.** Two tests assert the contract is at revision 4. Any proposal raises the revision and breaks them. It does not block merging, because `check` is not a required check, but no contract proposal is ever fully green.
+13. **A contract change could never pass the general `check`.** Fixed the same day in two steps. Eighteen tests in five files assumed revision 4, not two as first written here; pull request 33 made them read the revision. Eight more assumed the feature limit of six, found only when a real proposal changed it; pull request 36 made them read the limit. Other contract values may still be assumed by tests.
 14. **An approval can follow a push that changes nothing.** See the third and fourth live runs. It did not follow a push that changed another file, or a merge commit that brought one in. A merge of `main` itself was not tested.
 15. **"Bot" means two things.** The machine account is a `User` to GitHub, so Seam's bot rule (S5) never fires for it. P22 lets "the bot" merge under a rule and needs to say which meaning it uses.
 

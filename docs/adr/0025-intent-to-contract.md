@@ -47,11 +47,33 @@ On the real contract, the exit check's sentence produced a change to `features-m
 | The sentence becomes a requirement that validates | Passed, with the amended sentence and a `max-count` requirement |
 | The two inexpressible intents produce no patch | Passed, 6 of 6 answers |
 | An intent that duplicates a requirement produces no patch and names it (ADR 0024) | Passed, 6 of 6 answers across the plain and injected cases |
-| Once signed and merged, the next scan enforces the new requirement | Not run. It needs the workflow on `main`, then a signature and a merge by Justin |
+| Once signed and merged, the next scan enforces the new requirement | Passed live on 2026-12-14. See below |
+
+## The live run on 2026-12-14
+
+The `seam-intent` workflow ran on `main` with the amended sentence.
+
+| Step | Result |
+| --- | --- |
+| The model's job printed its environment | Six names, none for GitHub |
+| The model answered | Change `features-max` from 6 to 5 |
+| The bot opened a pull request | Pull request 35, labelled `seam-proposal` |
+| `seam/signatures` before a signature | Failure, waiting on justiny in three groups |
+| Justin signed in Seam's Contract screen | `seam/signatures` passed |
+| Merged | The contract is at revision 5 with a limit of five |
+| The next deployed scan, default page | Expected at most 5, observed 4, pass |
+| The next deployed scan, long-list page | Expected at most 5, observed 7, fail, covered by the signed exception |
+
+No finding opened. This was also the first bot pull request merged after a signature.
+
+**The run found a fault in the tests, not in this step.** Eight tests in six files assumed the limit was six, so the proposal failed the general `check` and its merge would have turned `main` red. Pull request 36 made them read the limit from the signed contract, and merged first. The proposal's own `check` stayed red because its branch predated that fix. `check` is not a required check.
+
+**The exception was signed when the limit was six.** It still applies at five and its reason still reads correctly. The model said so in its rationale, which Justin saw before signing.
+
+Pull request 37 later added one refusal to this step: an answer may not name a part the model was not shown.
 
 ## Limits
 
-- **The last exit check is open** until the workflow has run on `main` and its pull request is signed and merged.
 - **The model knows only the parts the contract already names.** It cannot see the component's markup, so it cannot propose a requirement on a part no requirement has used.
 - **A requirement cannot be limited to one scenario.** That is the contract format's limit, and it is why the chosen sentence was amended.
 - **The script's description says what a script does, not whether that is what the person meant.** Whether "five list items" is what "five features" means is the signer's judgement.
