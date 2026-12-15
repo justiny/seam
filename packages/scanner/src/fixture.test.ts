@@ -127,7 +127,8 @@ test("a planted padding fault is measured and everything else passes", async () 
   for (const scenario of bundle.coverage.checked) {
     const size = find(bundle, "target-size", scenario);
     assert.equal(size.outcome, "pass", `${scenario}: ${size.observed}`);
-    assert.match(size.observed, /^\d+(\.\d+)?x44$/);
+    // The height is the signed minimum, which a contract change may raise.
+    assert.match(size.observed, /^\d+(\.\d+)?x\d+(\.\d+)?$/);
   }
 
   assert.equal(find(bundle, "price-largest", "checkout-default").outcome, "pass");

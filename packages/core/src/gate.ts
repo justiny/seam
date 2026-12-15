@@ -1,5 +1,9 @@
 // The gate: does a scan block a change? It blocks on a failing observation that no signed
 // exception covers, and on any scenario that was not checked. Needing a person does not block.
+//
+// One failure is not the code's doing: a pull request that changes only signed files, and
+// fails a requirement it changed itself. There the contract has moved ahead of the code. That
+// does not block. Once merged, the deployed scan opens a finding for it. See ADR 0028.
 
 import type { Bundle, NotChecked, Observation } from "./bundle.ts";
 import type { Contract, ContractException } from "./contract.ts";
@@ -18,11 +22,30 @@ export function coveringException(
     );
 }
 
+/**
+ * The requirements a contract change added or altered, by id. With no base contract, the
+ * contract is new and every requirement in it counts.
+ */
+export function changedRequirements(base: Contract | undefined, head: Contract): Set<string> {
+  const before = new Map((base?.requirements ?? []).map((r) => [r.id, JSON.stringify(r)]));
+  return new Set(
+    head.requirements.filter((r) => before.get(r.id) !== JSON.stringify(r)).map((r) => r.id),
+  );
+}
+
+/** Requirement ids by contract id: what a contract-only pull request changed. */
+export type AheadOfCode = ReadonlyMap<string, ReadonlySet<string>>;
+
 export interface GateResult {
   /** True when nothing blocks. */
   clear: boolean;
   /** Failing observations no exception covers. */
   failed: Observation[];
+  /**
+   * Failing observations on requirements that a contract-only pull request changed. The
+   * contract is ahead of the code. They do not block, and each becomes a finding once merged.
+   */
+  ahead: Observation[];
   /** Failing observations a signed exception covers, with its reason. */
   excepted: { observation: Observation; reason: string }[];
   /** Scenarios that did not run. A scan with any of these is never clear (INV-6). */
@@ -33,10 +56,15 @@ export interface GateResult {
 }
 
 /** Sorts a bundle's observations into what blocks and what does not. */
-export function gateBundle(bundle: Bundle, contracts: readonly Contract[]): GateResult {
+export function gateBundle(
+  bundle: Bundle,
+  contracts: readonly Contract[],
+  aheadOfCode: AheadOfCode = new Map(),
+): GateResult {
   const result: GateResult = {
     clear: false,
     failed: [],
+    ahead: [],
     excepted: [],
     notChecked: bundle.coverage.notChecked,
     needsPerson: [],
@@ -49,8 +77,13 @@ export function gateBundle(bundle: Bundle, contracts: readonly Contract[]): Gate
       result.needsPerson.push(observation);
     } else {
       const exception = coveringException(contracts, observation);
-      if (exception === undefined) result.failed.push(observation);
-      else result.excepted.push({ observation, reason: exception.reason });
+      if (exception !== undefined) {
+        result.excepted.push({ observation, reason: exception.reason });
+      } else if (aheadOfCode.get(observation.contract)?.has(observation.requirement) === true) {
+        result.ahead.push(observation);
+      } else {
+        result.failed.push(observation);
+      }
     }
   }
   // A scan that checked nothing proves nothing, so it cannot be clear either.
@@ -87,6 +120,16 @@ export function gateMarkdown(bundle: Bundle, gate: GateResult): string {
     "",
     `**${gate.failed.length} failed, ${gate.passed.length} passed, ${gate.notChecked.length} scenarios not checked.** ${gate.excepted.length} excepted, ${gate.needsPerson.length} need a person.`,
   ];
+  if (gate.ahead.length > 0) {
+    lines.push(
+      "",
+      "### Ahead of the code",
+      "",
+      "This pull request changes these requirements and no code, so the code does not meet them yet. They do not block here. Once merged, each opens a finding at the next deployed scan.",
+      "",
+      ...table(gate.ahead),
+    );
+  }
   if (gate.failed.length > 0) {
     lines.push("", "### Failed", "", ...table(gate.failed));
   }

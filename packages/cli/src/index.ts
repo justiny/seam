@@ -24,6 +24,7 @@ import {
   buildIntentInput,
   type ChangeSet,
   type Contract,
+  changedRequirements,
   checkChange,
   checkDraft,
   checkIntent,
@@ -63,6 +64,7 @@ import {
   rulePaths,
   type SignaturesResult,
   type ValidationError,
+  validateContract,
   validateWorkspace,
 } from "@seam/core";
 import { renderScenarios, scan, writeBundle } from "@seam/scanner";
@@ -93,6 +95,9 @@ Commands:
   gate <bundle.json | dir>      Decide whether a scan blocks. Exits 1 on a failing observation
       [--summary <file>]        no exception covers, or on any scenario not checked. With a
                                 directory, the newest bundle in it. --summary appends Markdown
+      [--ahead-of <ref>]        The branch a pull request merges into. When nothing outside
+                                .seam/ changed since it, a failure on a requirement the pull
+                                request changed does not block: the contract is ahead
   signatures [--pr <number>]    Decide whether a pull request's changes under .seam/ have one
       [--post]                  named person from each owner group, and whether a machine
                                 account's code change has an owner's approval or a signed
@@ -336,17 +341,86 @@ async function scanCommand(args: readonly string[], cwd: string): Promise<CliRes
   return { exitCode: 0, stdout: `${lines.join("\n")}\n`, stderr: "" };
 }
 
+/**
+ * What a pull request changed in its contracts, when it changed nothing else. `ref` is the
+ * branch it merges into. Git answers both questions: which files differ since the two
+ * branches parted, and what each contract held then. Any change outside `.seam/` means the
+ * code moved too, and then no failure is excused.
+ */
+function aheadOfCode(
+  cwd: string,
+  ref: string,
+  contracts: readonly Contract[],
+): { changed: Map<string, Set<string>>; note?: string } | CliResult {
+  const git = (...gitArgs: string[]) =>
+    execFileSync("git", gitArgs, {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 2 ** 26,
+    });
+  const changed = new Map<string, Set<string>>();
+  let parted: string;
+  let files: string[];
+  try {
+    parted = git("merge-base", ref, "HEAD").trim();
+    // Uncommitted work counts too, so a local run cannot hide a code change.
+    files = git("diff", "--name-only", parted)
+      .split("\n")
+      .filter((file) => file !== "");
+  } catch (error) {
+    const reason = error instanceof Error ? (error.message.split("\n")[1] ?? error.message) : "";
+    return fail(1, `seam gate: cannot compare with ${ref}: ${reason.trim()}`);
+  }
+  const code = files.filter((file) => !file.startsWith(".seam/"));
+  const [first] = code;
+  if (first !== undefined) {
+    return {
+      changed,
+      note: `This change also touches ${first}${code.length > 1 ? ` and ${code.length - 1} more outside .seam/` : ""}, so every failure blocks.`,
+    };
+  }
+  for (const file of contractPaths(cwd)) {
+    const head = loadContract(file);
+    if (!head.ok || !contracts.some((contract) => contract.id === head.contract.id)) continue;
+    const path = relative(cwd, file).replaceAll("\\", "/");
+    if (!files.includes(path)) continue;
+    let base: Contract | undefined;
+    let existed = true;
+    try {
+      const before = validateContract(JSON.parse(git("show", `${parted}:${path}`)));
+      // An old contract this code cannot read excuses nothing.
+      if (!before.ok) continue;
+      base = before.contract;
+    } catch {
+      existed = false;
+    }
+    if (!existed) {
+      try {
+        git("cat-file", "-e", `${parted}:${path}`);
+        // It was there and could not be parsed. That excuses nothing either.
+        continue;
+      } catch {
+        // The contract is new in this change.
+      }
+    }
+    changed.set(head.contract.id, changedRequirements(base, head.contract));
+  }
+  return { changed };
+}
+
 function gateCommand(args: readonly string[], cwd: string): CliResult {
-  const usage = "Usage: seam gate <bundle.json | dir> [--summary <file>]";
+  const usage = "Usage: seam gate <bundle.json | dir> [--summary <file>] [--ahead-of <ref>]";
   let summary: string | undefined;
+  let aheadOf: string | undefined;
   let positionals: string[];
   try {
     ({
-      values: { summary },
+      values: { summary, "ahead-of": aheadOf },
       positionals,
     } = parseArgs({
       args: [...args],
-      options: { summary: { type: "string" } },
+      options: { summary: { type: "string" }, "ahead-of": { type: "string" } },
       allowPositionals: true,
     }));
   } catch (error) {
@@ -357,6 +431,8 @@ function gateCommand(args: readonly string[], cwd: string): CliResult {
   }
   const [given, ...extra] = positionals;
   if (given === undefined || extra.length > 0) return fail(2, usage);
+  if (aheadOf !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(aheadOf))
+    return fail(2, usage);
 
   let path = resolve(cwd, given);
   if (existsSync(path) && statSync(path).isDirectory()) {
@@ -379,7 +455,9 @@ function gateCommand(args: readonly string[], cwd: string): CliResult {
   }
 
   const { bundle } = loaded;
-  const gate = gateBundle(bundle, contracts);
+  const ahead = aheadOf === undefined ? undefined : aheadOfCode(cwd, aheadOf, contracts);
+  if (ahead !== undefined && "exitCode" in ahead) return ahead;
+  const gate = gateBundle(bundle, contracts, ahead?.changed);
   if (summary !== undefined) appendFileSync(resolve(cwd, summary), gateMarkdown(bundle, gate));
 
   const row = (
@@ -390,6 +468,13 @@ function gateCommand(args: readonly string[], cwd: string): CliResult {
   const lines = [
     `${gate.clear ? "clear" : "blocked"}: ${gate.failed.length} failed, ${gate.passed.length} passed, ${gate.notChecked.length} scenarios not checked, ${gate.excepted.length} excepted, ${gate.needsPerson.length} need a person`,
     ...gate.failed.map((o) => row("fail", o)),
+    ...gate.ahead.map((o) => row("ahead", o)),
+    ...(gate.ahead.length > 0
+      ? [
+          "  The contract is ahead of the code: this change touches only signed files, and the rows marked ahead are requirements it changed. They do not block.",
+        ]
+      : []),
+    ...(ahead?.note === undefined ? [] : [`  ${ahead.note}`]),
     ...gate.notChecked.map((n) => `  ${"not checked".padEnd(12)}  ${n.scenario}  ${n.reason}`),
     ...gate.excepted.map((e) => `${row("excepted", e.observation)}  reason: ${e.reason}`),
     ...gate.needsPerson.map((o) => row("needs-person", o)),
