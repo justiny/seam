@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seam · Checkout demo</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="seam.css">
+  <link rel="stylesheet" href="demo.css">
+  <script type="module" src="demo.js"></script>
+</head>
+<body>
+<seam-shell>
+  <a class="seam-skip" href="#main">Skip to content</a>
+  <nav class="seam-rail" aria-label="Checkout demo">
+    <div class="seam-rail-name"><strong>Seam</strong><span>Checkout / Interactive demo</span></div>
+    <ul>
+      <li><a href="#overview">Overview</a></li>
+      <li><a href="#findings">Findings</a></li>
+      <li><a href="#components">Components</a></li>
+      <li><a href="#reviews">Reviews</a></li>
+      <li><a href="#history">History</a></li>
+      <li><a href="#research">Research</a></li>
+    </ul>
+  </nav>
+  <main class="seam-main" id="main" tabindex="-1">
+    <header class="seam-bar">
+      <span>Fictional data · Reviews stay in this tab</span>
+      <button type="button" class="seam-button" id="reset">Restart demo</button>
+    </header>
+    <noscript>Enable JavaScript to explore the simulated review.</noscript>
+    <div class="seam-page" data-screen="overview">
+      <section>
+        <p class="seam-label">Overview / Checkout</p>
+        <h1>Can shoppers choose the right plan?</h1>
+        <p>Play Maya, the appearance owner. Inspect a failed check, compare two fixes and decide what you would ask the team to change.</p>
+      </section>
+      <section class="panel">
+        <strong class="attention" data-state>Needs your review</strong>
+        <h2>Raise the minimum button height from 44 to 48px</h2>
+        <p>A larger target may prevent accidental taps. On a small screen, it could push the renewal price out of sight.</p>
+        <div class="seam-inline">
+          <a class="seam-button primary" href="#findings">Inspect the finding →</a>
+          <a class="seam-button" href="#reviews">Open review</a>
+        </div>
+      </section>
+      <section>
+        <h2>Scan coverage · Build c71a420</h2>
+        <p>One failed check on mobile. Desktop was skipped because its fixture was unavailable.</p>
+        <div class="seam-inline"><a href="#history">Trace the agreement →</a><a href="#research">Explore a separate study →</a></div>
+      </section>
+    </div>
+    <div class="seam-page" data-screen="findings" hidden>
+      <section>
+        <p class="seam-label">Findings / Plan card / Mobile</p>
+        <h1>The plan button is 4px too short</h1>
+        <p>Restoring the signed minimum would fix this failure. Raising the minimum is a separate decision.</p>
+      </section>
+      <div class="compare">
+        <section class="panel"><h2>Signed minimum</h2><strong>44px</strong><p>Agreement · Revision 3</p></section>
+        <section class="panel"><h2>Observed height</h2><strong>40px</strong><p>Failed · 320px viewport</p></section>
+      </div>
+      <section>
+        <h2>Simulated scan · May 9</h2>
+        <code>c71a420 / checkout-mobile / PlanCard / choose.height / rendered-size</code>
+        <p>The size check tells us how tall the control was. It cannot tell us why shoppers selected the wrong plan.</p>
+        <div class="seam-inline"><a class="seam-button primary" href="#components">Compare fixes →</a><a href="#history">Read the agreement</a></div>
+      </section>
+    </div>
+    <div class="seam-page" data-screen="components" hidden>
+      <section>
+        <p class="seam-label">Components / Plan card / Mobile</p>
+        <h1>What happens to the renewal price?</h1>
+        <p>Switch between illustrative layouts for the same checkout. The dashed line marks the bottom of the visible area.</p>
+        <div class="seam-inline" data-options>
+          <a class="seam-button" href="#components">Observed</a>
+          <a class="seam-button" href="#components/signed">Signed fix</a>
+          <a class="seam-button" href="#components/proposed">Proposed</a>
+          <a class="seam-button" href="#components/compact">Less spacing</a>
+        </div>
+      </section>
+      <div class="compare">
+        <div class="preview">
+          <strong>Starter</strong><p>$12 for the first month</p>
+          <div class="sample">Choose Starter</div>
+          <p class="renewal">Renews at $24 per month</p>
+        </div>
+        <section aria-live="polite">
+          <h2 id="layout">Layout</h2>
+          <p id="result"></p>
+          <code id="code"></code>
+          <p class="seam-muted">PlanCard.css · Illustration only</p>
+        </section>
+      </div>
+      <div class="seam-inline"><a class="seam-button primary" href="#reviews">Review the proposal →</a><a href="#findings">Check evidence</a></div>
+    </div>
+    <div class="seam-page" data-screen="reviews" hidden>
+      <section>
+        <p class="seam-label">Reviews / Proposal 12 / d203f18</p>
+        <h1>Should 48px become the minimum?</h1>
+        <p>Review as Maya for appearance. Luis supports the behavior change. Noor is waiting for a small-screen check before signing for accessibility.</p>
+        <div class="seam-inline"><a href="#components/proposed">Inspect proposed layout →</a><a href="#history">Signed agreement →</a></div>
+      </section>
+      <section class="panel">
+        <h2>Luis · Behavior</h2>
+        <p>“I saw shoppers hit the adjacent button. I want more room to tap.”</p>
+        <h2>Noor · Accessibility</h2>
+        <p>“Can we keep the full renewal price visible at the same time?”</p>
+        <details><summary>Show simulated agent synthesis</summary>
+          <p>Both concerns involve the same screen. Compare 48px with reduced spacing against the 44px fix. The scan has no evidence about mistaken taps after either change.</p>
+        </details>
+      </section>
+      <section>
+        <h2>Your review · Simulation</h2>
+        <p>Choose a response to add it to this tab’s history. Neither option signs, publishes or merges anything. Reload to clear.</p>
+        <p>Approval supports the larger target. A change request asks for a new layout with the price fully visible.</p>
+        <div class="seam-inline">
+          <button type="button" class="seam-button primary" id="approve">Simulate approval</button>
+          <button type="button" class="seam-button" id="challenge">Request layout changes</button>
+        </div>
+        <strong data-state>Needs your review</strong>
+      </section>
+    </div>
+    <div class="seam-page" data-screen="history" hidden>
+      <section>
+        <p class="seam-label">History / Plan card / choose.height</p>
+        <h1>How the agreement changed</h1>
+        <p>Revision 3 remains in effect. The team has no evidence yet that a larger target reduces selection errors.</p>
+      </section>
+      <section class="panel">
+        <h2>Proposal 12 · 48px minimum</h2>
+        <p data-state>Needs your review</p>
+        <ol id="trail"></ol>
+        <p>Noor’s accessibility review is still pending. Luis will repeat the mobile check after a layout change and reopen the discussion if the renewal price is clipped.</p>
+        <a href="#reviews">Return to review →</a>
+      </section>
+      <section>
+        <h2>May 9 · Scan failed</h2>
+        <p>Build c71a420 rendered a 40px button on mobile.</p>
+        <a href="#findings">Inspect failed check →</a>
+        <h2>May 2 · Revision 3 signed</h2>
+        <p>Maya, Luis and Noor agreed that the plan selection button must be at least 44px tall. No exceptions or delegated changes apply.</p>
+        <code>PlanCard / choose.height / min-height ≥ 44px</code>
+      </section>
+    </div>
+    <div class="seam-page" data-screen="research" hidden>
+      <section>
+        <p class="seam-label">Research / Fictional pilot</p>
+        <h1>Did the summary help people decide?</h1>
+        <p>Six fictional pairs tried usual discussion, a worksheet and the worksheet with an agent summary. Compare their median within-pair differences. This example is independent of your review.</p>
+        <div class="seam-inline" data-options>
+          <a href="#research" class="seam-button">Agent vs worksheet</a>
+          <a href="#research/worksheet" class="seam-button">Worksheet vs usual</a>
+        </div>
+      </section>
+      <section class="panel" aria-live="polite">
+        <h2 id="contrast">Comparison</h2>
+        <p id="outcome"></p>
+        <p id="caution"></p>
+      </section>
+      <p>Human reviewers checked whether both partners could explain the same choice, reason, tradeoff, commitment and review trigger. Recall alone cannot establish customer impact.</p>
+      <div><a href="#overview">Return to overview →</a></div>
+    </div>
+  </main>
+</seam-shell>
+</body>
+</html>
