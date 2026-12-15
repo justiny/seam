@@ -25,7 +25,7 @@ const REVIEWS = {
 
 /** @param {LedgerEntry} entry */
 function automated(entry) {
-  if (entry.kind === "scan") return true;
+  if (entry.kind === "scan" || entry.kind === "delegated") return true;
   if (entry.kind === "review") return entry.bot;
   return entry.author.endsWith("[bot]");
 }
@@ -92,6 +92,8 @@ export class SeamLedger extends HTMLElement {
     // A scan checks every contract, so it belongs to each component.
     if (entry.kind === "scan") return "every";
     if (entry.kind === "change") return scopesOfFiles(entry.files);
+    // A merge under a rule changes code, never a signed file.
+    if (entry.kind === "delegated") return new Set([SHARED]);
     return this.#pullScopes.get(entry.pullRequest.number) ?? new Set([SHARED]);
   }
 
@@ -145,7 +147,7 @@ export class SeamLedger extends HTMLElement {
       el("div", { class: "seam-stack-2" }, [
         el("h1", {}, ["Activity"]),
         el("p", { class: "seam-muted" }, [
-          "Every signed change, review and scan, newest first. This is why the current state exists.",
+          "Every signed change, review, scan and merge under a rule, newest first. This is why the current state exists.",
         ]),
       ]),
       el("div", { class: "seam-stack-2" }, [
@@ -252,6 +254,14 @@ export class SeamLedger extends HTMLElement {
         : `Left a review (${entry.state.toLowerCase()}) on`;
       text = `${verb} pull request #${entry.pullRequest.number}.`;
       detail = entry.commit === null ? "" : `At commit ${shortBuild(entry.commit)}.`;
+      pull = entry.pullRequest;
+    } else if (entry.kind === "delegated") {
+      actor = entry.author;
+      text =
+        entry.signedBy === null
+          ? `Merged naming rule ${entry.rule}. The branch held no such rule then.`
+          : `Merged under rule ${entry.rule}, signed by ${entry.signedBy.join(" and ")}.`;
+      detail = `Commit ${shortBuild(entry.commit)}. Nobody signed this merge itself.`;
       pull = entry.pullRequest;
     } else {
       actor = entry.author;

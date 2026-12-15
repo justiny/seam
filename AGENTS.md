@@ -107,7 +107,8 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `schemas/` | JSON Schemas |
 | `.seam/contracts/` | Signed contracts. Change them only by pull request (INV-2). |
 | `.seam/scenarios.json` | The scenario list. The same rule applies. |
-| `.seam/owners.json` | Who signs signed files that no contract owns, and whether one person may count for several groups. The same rule applies. |
+| `.seam/owners.json` | Who signs signed files that no contract owns, and whether one person may count for several groups. It also lists machine accounts under `agents`. The same rule applies. |
+| `.seam/rules/` | Delegation rules: what a machine account may do without a signature each time. Signed by the people each file names. Deleting a file revokes it. The same rule applies. |
 | `.seam/attestations/` | A person's record of a hand test, per manual requirement. The same rule applies. Never write one on a person's behalf. |
 | `.seam/agents/draft-proposal/` | The model step's prompt, output schema and tool allowlist. The same rule applies. |
 | `.seam/agents/intent-to-contract/` | The intent step's prompt, output schema and tool allowlist. The same rule applies. |
@@ -128,7 +129,8 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npx seam index rebuild` | Rebuild `seam.db` from the bundle files in `seam-bundles/`. Both are ignored by git. |
 | `npx seam findings [--json]` | List findings and their derived state. `--offline` skips GitHub. |
 | `npx seam gate <bundle or dir> [--summary <file>]` | Decide whether a scan blocks. Exits 1 on a failure no exception covers, or on a scenario not checked. |
-| `npx seam signatures [--pr <n>] [--post]` | Decide whether a pull request has every signature its `.seam/` changes need. Owners are read from the checkout. `--post` sets the `seam/signatures` status. |
+| `npx seam signatures [--pr <n>] [--post]` | Decide whether a pull request has every signature its `.seam/` changes need, and whether a machine account's code change has an owner's approval or a signed rule. Owners and rules are read from the checkout. `--post` sets the `seam/signatures` status. |
+| `npx seam delegate --pr <n>` | Merge a machine account's pull request when a signed rule covers it, with the bot token in `SEAM_BOT_TOKEN`. Decides again from the checkout. A real write: ask first. |
 | `npx seam pull` | Fetch deployed-scan bundles from the `seam-bundles` branch into `seam-bundles/` and rebuild the index. |
 | `npx seam serve [--port <n>]` | Start the local read API and UI on `127.0.0.1:4174`. It answers this machine only. |
 | Open `http://127.0.0.1:4174/drift.html`, `/ledger.html` or `/lenses.html` | With `seam serve` running: the Drift, Activity and Lenses screens. Lenses saves proposals to `seam-proposals/`, which git ignores. |

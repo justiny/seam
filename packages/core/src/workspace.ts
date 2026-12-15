@@ -7,6 +7,7 @@ import { attestationFiles, loadAttestation } from "./attestation.ts";
 import { type Contract, loadContract } from "./contract.ts";
 import { loadDismissed } from "./dismissed.ts";
 import { loadOwners, OWNERS_PATH } from "./owners.ts";
+import { loadRule, rulePaths } from "./rules.ts";
 import { loadScenarios } from "./scenarios.ts";
 import { loadTokens, resolveToken, type TokensResult } from "./tokens.ts";
 import type { ValidationError } from "./validation.ts";
@@ -201,6 +202,53 @@ export function validateWorkspace(root: string, files: readonly string[] = []): 
               errors: [],
             }
           : { path: file.path, errors: [{ ...problem, pointer: "" }] },
+      );
+    }
+
+    // A rule must name a contract here, a listed machine account, and owners as signers.
+    const owners = loadOwners(join(root, OWNERS_PATH));
+    const named = owners.ok ? owners.owners : undefined;
+    const people = Object.values(named?.owners ?? {}).flat();
+    const is = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+    for (const path of rulePaths(root)) {
+      const name = relative(root, path);
+      const loaded = loadRule(path);
+      if (!loaded.ok) {
+        reports.push({ path: name, errors: loaded.errors });
+        continue;
+      }
+      const { rule } = loaded;
+      const errors: ValidationError[] = [];
+      if (!known.has(rule.conditions.contract)) {
+        errors.push({
+          code: "rule/unknown-contract",
+          pointer: "/conditions/contract",
+          message: `no contract "${rule.conditions.contract}"`,
+        });
+      }
+      if (!(named?.agents ?? []).some((agent) => is(agent, rule.agent))) {
+        errors.push({
+          code: "rule/unknown-agent",
+          pointer: "/agent",
+          message: `"${rule.agent}" is not listed under agents in ${OWNERS_PATH}`,
+        });
+      }
+      rule.signedBy.forEach((login, index) => {
+        if (people.some((owner) => is(owner, login))) return;
+        errors.push({
+          code: "rule/signer-not-owner",
+          pointer: `/signedBy/${index}`,
+          message: `"${login}" is not an owner in ${OWNERS_PATH}`,
+        });
+      });
+      reports.push(
+        errors.length > 0
+          ? { path: name, errors }
+          : {
+              path: name,
+              summary: `${rule.agent} may ${rule.action} under it, signed by ${rule.signedBy.join(", ")}`,
+              errors: [],
+            },
       );
     }
   }

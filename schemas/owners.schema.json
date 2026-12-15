@@ -27,6 +27,15 @@
           "$ref": "#/$defs/ownerGroup"
         }
       }
+    },
+    "agents": {
+      "description": "GitHub logins of machine accounts, such as the account that opens Seam's pull requests. An account listed here counts as a bot: it signs for no group, and its code changes need a person's approval or a signed rule.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9](-?[A-Za-z0-9])*$"
+      }
     }
   },
   "$defs": {

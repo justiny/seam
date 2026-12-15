@@ -1,0 +1,42 @@
+name: seam-delegate
+
+# Delegation: the bot merges one of its own pull requests under a signed rule, with no
+# person signing that pull request. A person starts this by hand with the number.
+#
+# The job decides again from the default branch: the rules, owners and contracts are read
+# from this checkout (INV-9), and the posted seam/signatures status is never read. It merges
+# only when a rule on the default branch covers the pull request and names this bot as its
+# agent. Nothing from the pull request is checked out or run. No model runs here. See ADR 0027.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The pull request number
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      # Always the default branch, whichever branch the run was started from.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - name: Fetch the scan bundles
+        run: npx seam pull
+      - name: Merge under a rule, or say why not
+        env:
+          SEAM_BOT_TOKEN: ${{ secrets.SEAM_BOT_TOKEN }}
+          PR: ${{ inputs.pr }}
+        run: npx seam delegate --pr "$PR"

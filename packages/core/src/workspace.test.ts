@@ -106,3 +106,43 @@ test("a contract naming a stylesheet that does not exist fails", () => {
     `${fixtures}/unknown-stylesheet.json contract/unknown-stylesheet /source/styles/0`,
   ]);
 });
+
+// P22: rule files are validated with the other signed files.
+
+test("a rule must name a contract here, a listed machine account and owners as signers", () => {
+  const root = copyOfRepo();
+  const owners = JSON.parse(readFileSync(join(root, ".seam", "owners.json"), "utf8"));
+  writeFileSync(
+    join(root, ".seam", "owners.json"),
+    JSON.stringify({ ...owners, agents: ["seam-bot"] }),
+  );
+  const rule = {
+    name: "token-swap",
+    agent: "seam-bot",
+    action: "merge",
+    conditions: { contract: "plan-card", change: "literal-to-token", rendered: "unchanged" },
+    signedBy: ["justiny"],
+  };
+  mkdirSync(join(root, ".seam", "rules"));
+  const write = (name: string, value: unknown) =>
+    writeFileSync(join(root, ".seam", "rules", name), JSON.stringify(value));
+  const rules = () => summary(root).filter((line) => line.includes(".seam/rules/"));
+
+  write("token-swap.json", rule);
+  assert.deepEqual(rules(), ["ok .seam/rules/token-swap.json"]);
+
+  write("token-swap.json", {
+    ...rule,
+    agent: "other-bot",
+    conditions: { ...rule.conditions, contract: "nope" },
+    signedBy: ["justiny", "mallory"],
+  });
+  assert.deepEqual(rules(), [
+    ".seam/rules/token-swap.json rule/unknown-contract /conditions/contract",
+    ".seam/rules/token-swap.json rule/unknown-agent /agent",
+    ".seam/rules/token-swap.json rule/signer-not-owner /signedBy/1",
+  ]);
+
+  write("renamed.json", rule);
+  assert.ok(rules().includes(".seam/rules/renamed.json rule/name-mismatch /name"));
+});

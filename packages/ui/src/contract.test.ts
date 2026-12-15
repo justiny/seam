@@ -465,3 +465,31 @@ test("a review is chosen and signed by keyboard alone", async () => {
   assert.equal(fake.posted.length, 1);
   await page.close();
 });
+
+// P22: a machine account's code change is approved by one owner, in the same screen.
+test("a machine account's code change waits for an owner, who can approve it here", async () => {
+  const fake = github("ana");
+  const owners = { appearance: ["ana"], behavior: ["ana"], accessibility: ["ana"] };
+  fake.files.set(
+    "main:.seam/owners.json",
+    JSON.stringify({ allowOverlap: true, owners, agents: ["seam-bot"] }),
+  );
+  const detail = fake.details.get(7);
+  assert.ok(detail);
+  detail.author = { login: "seam-bot", bot: false };
+  detail.changedFiles = ["examples/checkout/src/components/plan-card.css"];
+  const { page } = await open(await serve(fake), "?pull=7");
+  assert.equal(
+    await page.locator(".seam-verdict").textContent(),
+    "Needs a personWaiting for an approval from ana.",
+  );
+  assert.equal(await page.locator("[data-group]").count(), 0);
+  assert.match(
+    (await page.locator("section[aria-labelledby=machine]").textContent()) ?? "",
+    /seam-bot wrote this change.*No rule on the base branch names seam-bot as its agent\./,
+  );
+  await page.getByRole("button", { name: "Sign" }).click();
+  await page.locator(".seam-verdict", { hasText: "An owner approved this code change." }).waitFor();
+  assert.equal(fake.posted[0]?.review.event, "APPROVE");
+  await page.close();
+});

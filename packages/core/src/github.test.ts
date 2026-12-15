@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { zipOf } from "./fixtures/zip-of.ts";
 import { createGitHubClient, FakeGitHub } from "./github.ts";
 
 function fakeFetch(status: number, body: unknown, seen: { url: string; headers: Headers }[] = []) {
@@ -294,4 +295,61 @@ test("a refused write carries GitHub's own reason", async () => {
     client.review(7, { commitId: "abc", event: "APPROVE" }),
     /HTTP 422: Can not approve your own pull request/,
   );
+});
+
+test("the client reads the bundle a pull request's scan uploaded, from that workflow only", async () => {
+  const sha = "c".repeat(40);
+  const bundle = { run: "20261215T010000000Z-hosted-ccccccc", observations: [] };
+  const zip = zipOf([
+    { name: "20261215T010000000Z-hosted-ccccccc.json", text: JSON.stringify(bundle) },
+    { name: "20261215T010000000Z-hosted-ccccccc/shot.json", text: "{}" },
+  ]);
+  const runs = (path: string) => ({
+    workflow_runs: [
+      // Another workflow's run for the same commit is never the scan.
+      { id: 1, path: ".github/workflows/check.yml", head_sha: sha, status: "completed" },
+      { id: 2, path, head_sha: sha, status: "completed" },
+    ],
+  });
+  const fetchFor = (path: string, artifacts: unknown[]): typeof fetch => {
+    return async (input) => {
+      const url = String(input).replace("https://api.github.com/repos/o/r", "");
+      if (url.startsWith("/actions/runs?head_sha=")) return Response.json(runs(path));
+      if (url === "/actions/runs/2/artifacts?per_page=100") return Response.json({ artifacts });
+      if (url === "/actions/artifacts/9/zip") return new Response(new Uint8Array(zip));
+      return new Response("{}", { status: 404 });
+    };
+  };
+  const artifact = { id: 9, name: "seam-bundle", expired: false };
+  const read = (path: string, artifacts: unknown[]) =>
+    createGitHubClient({ owner: "o", repo: "r", fetch: fetchFor(path, artifacts) }).pullRequestScan(
+      sha,
+    );
+  assert.deepEqual(await read(".github/workflows/seam-pr.yml", [artifact]), bundle);
+  assert.equal(await read(".github/workflows/other.yml", [artifact]), undefined);
+  assert.equal(
+    await read(".github/workflows/seam-pr.yml", [{ ...artifact, expired: true }]),
+    undefined,
+  );
+  assert.equal(
+    await read(".github/workflows/seam-pr.yml", [{ ...artifact, name: "else" }]),
+    undefined,
+  );
+});
+
+test("the client merges at one commit, and reports a refusal with GitHub's reason", async () => {
+  const { impl, seen } = routed({
+    "PUT /repos/o/r/pulls/7/merge": { body: { sha: "m".repeat(40), merged: true, message: "ok" } },
+    "PUT /repos/o/r/pulls/8/merge": { status: 409, body: { message: "Head branch was modified" } },
+  });
+  const client = createGitHubClient({ owner: "o", repo: "r", token: "t", fetch: impl });
+  const merge = { sha: "h".repeat(40), title: "Merge", message: "Seam-Rule: token-swap" };
+  assert.deepEqual(await client.merge(7, merge), { sha: "m".repeat(40) });
+  assert.deepEqual(seen[0]?.body, {
+    sha: "h".repeat(40),
+    merge_method: "merge",
+    commit_title: "Merge",
+    commit_message: "Seam-Rule: token-swap",
+  });
+  await assert.rejects(client.merge(8, merge), /HTTP 409: Head branch was modified/);
 });

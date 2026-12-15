@@ -358,3 +358,125 @@ test("only an owner who is a person and not the author may sign", () => {
   assert.match(reason({ author: person("ana") }, person("ana")), /^ana opened this pull request\./);
   assert.match(reason({ changedFiles: ["README.md"] }, person("ana")), /\.seam/);
 });
+
+// P22: a machine account's code change, and the agents list that marks the account.
+
+const withAgent: Owners = { ...teamOwners, agents: ["seam-bot"] };
+const covered = { name: "token-swap", agent: "seam-bot", signedBy: ["ana"], unmet: [] };
+const machineTable: [string, Partial<SignaturesInput>, string][] = [
+  ["a person's code change needs nothing", { author: person("dev") }, "satisfied"],
+  ["a machine's code change waits for an owner", {}, "waiting: ana or ben or cy"],
+  [
+    "GitHub's own bot type is gated without the list",
+    { baseOwners: teamOwners, author: person("app[bot]", true) },
+    "waiting: ana or ben or cy",
+  ],
+  [
+    "a listed account is matched whatever its case",
+    { author: person("Seam-Bot") },
+    "waiting: ana or ben or cy",
+  ],
+  ["an unlisted user account is a person", { baseOwners: teamOwners }, "satisfied"],
+  ["any one owner's approval is enough", { reviews: [approve("ben")] }, "satisfied"],
+  [
+    "an approval from someone else is not",
+    { reviews: [approve("dev")] },
+    "waiting: ana or ben or cy",
+  ],
+  ["a stale approval is not", { reviews: [approve("ben", OLD)] }, "waiting: ana or ben or cy"],
+  [
+    "another machine's approval is not",
+    { baseOwners: { ...withAgent, agents: ["seam-bot", "ben"] }, reviews: [approve("ben")] },
+    "waiting: ana or ben or cy",
+  ],
+  ["a rule that covers it satisfies it", { ruleChecks: [covered] }, "satisfied under token-swap"],
+  [
+    "a rule with an unmet condition does not",
+    { ruleChecks: [{ ...covered, unmet: ["It adds a.css."] }] },
+    "waiting: ana or ben or cy",
+  ],
+  [
+    "a rule for another agent does not",
+    { ruleChecks: [{ ...covered, agent: "other" }] },
+    "waiting: ana or ben or cy",
+  ],
+  [
+    "an approval is cited before a rule",
+    { reviews: [approve("cy")], ruleChecks: [covered] },
+    "satisfied",
+  ],
+  [
+    "with no owners file nobody can approve",
+    { baseOwners: undefined, author: person("app[bot]", true) },
+    "waiting: ",
+  ],
+  ["a machine's change with no files needs nothing", { changedFiles: [] }, "satisfied"],
+];
+
+for (const [name, input, expected] of machineTable) {
+  test(`machine code: ${name}`, () => {
+    const result = evaluate({
+      baseContracts: [{ path: CONTRACT, contract: contract(team) }],
+      baseOwners: withAgent,
+      changedFiles: ["src/card.css"],
+      reviews: [],
+      author: person("seam-bot"),
+      headSha: HEAD,
+      ...input,
+    });
+    const said = result.satisfied
+      ? result.rule === undefined
+        ? "satisfied"
+        : `satisfied under ${result.rule.name}`
+      : `waiting: ${(result.needsPerson ?? []).join(" or ")}`;
+    assert.equal(said, expected);
+  });
+}
+
+test("a rule never covers a change to a signed file, whoever the agent is", () => {
+  const result = evaluate({
+    baseContracts: [{ path: CONTRACT, contract: contract(team) }],
+    baseOwners: withAgent,
+    changedFiles: ["src/card.css", CONTRACT],
+    reviews: [],
+    author: person("seam-bot"),
+    headSha: HEAD,
+    ruleChecks: [covered],
+  });
+  assert.equal(result.satisfied, false);
+  assert.equal(result.rule, undefined);
+  assert.deepEqual(result.missingGroups, ["appearance", "behavior", "accessibility"]);
+});
+
+test("a listed machine account signs for no group, even when it is named an owner", () => {
+  const owners = { appearance: ["seam-bot"], behavior: ["seam-bot"], accessibility: ["seam-bot"] };
+  const input = {
+    baseContracts: [{ path: CONTRACT, contract: contract(owners) }],
+    baseOwners: { allowOverlap: true, owners, agents: ["seam-bot"] },
+    changedFiles: [CONTRACT],
+    reviews: [approve("seam-bot")],
+    author: person("dev"),
+    headSha: HEAD,
+  };
+  assert.equal(evaluate(input).satisfied, false);
+  assert.deepEqual(signingRight(input, person("seam-bot")), {
+    allowed: false,
+    reason: "seam-bot is a bot account, and a bot signs for no group.",
+  });
+});
+
+test("an owner may sign a machine's code change, and nobody else may", () => {
+  const input = {
+    baseContracts: [{ path: CONTRACT, contract: contract(team) }],
+    baseOwners: withAgent,
+    changedFiles: ["src/card.css"],
+    author: person("seam-bot"),
+  };
+  assert.deepEqual(signingRight(input, person("ben")), { allowed: true, groups: ["behavior"] });
+  assert.equal(signingRight(input, person("dev")).allowed, false);
+  // A person's code change still has nothing to sign.
+  assert.deepEqual(signingRight({ ...input, author: person("dev") }, person("ben")), {
+    allowed: false,
+    reason: "This pull request changes nothing under .seam/.",
+  });
+});
