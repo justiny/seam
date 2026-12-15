@@ -1,7 +1,7 @@
 name: deploy
 
-# Builds the fixture app and deploys it to GitHub Pages on each merge to main. The build
-# reports its commit at seam-build.json, which is how a scan knows what it is looking at.
+# Keep the checkout fixture at the root and the interactive demo under demo/.
+# Scans identify the deployed commit through seam-build.json.
 
 on:
   push:
@@ -34,7 +34,7 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: npm ci
-      - run: npm run build --workspace seam-example-checkout
+      - run: npm run build:pages
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
