@@ -1,0 +1,11 @@
+{
+  "name": "token-swap",
+  "agent": "seam-bot",
+  "action": "merge",
+  "conditions": {
+    "contract": "plan-card",
+    "change": "literal-to-token",
+    "rendered": "unchanged"
+  },
+  "signedBy": ["justiny"]
+}

@@ -33,9 +33,12 @@ test("a missing owners file is not an error", () => {
 test("the pilot's owners file lets its one owner count for every group", () => {
   const loaded = loadOwners(join(repoRoot, OWNERS_PATH));
   assert.ok(loaded.ok);
-  assert.deepEqual(loaded.owners, {
-    allowOverlap: true,
-    owners: { appearance: ["justiny"], behavior: ["justiny"], accessibility: ["justiny"] },
+  // The agents list changes by signed pull request, so it is not pinned here.
+  assert.equal(loaded.owners?.allowOverlap, true);
+  assert.deepEqual(loaded.owners?.owners, {
+    appearance: ["justiny"],
+    behavior: ["justiny"],
+    accessibility: ["justiny"],
   });
   const report = validateWorkspace(repoRoot).find((file) => file.path === OWNERS_PATH);
   assert.deepEqual(report, { path: OWNERS_PATH, summary: "allowOverlap true", errors: [] });

@@ -54,13 +54,14 @@ const REVISION: number = JSON.parse(
 test("validate accepts the scenario list and the pilot contract", async () => {
   const result = await run(["validate"], repoRoot);
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(result.stdout.split("\n"), [
+  // Rules come and go by signed pull request, so this test does not count them.
+  const lines = result.stdout.split("\n");
+  assert.deepEqual(lines.filter((line) => !line.includes(".seam/rules/")).slice(0, 3), [
     "ok    .seam/scenarios.json  2 scenarios",
     "ok    .seam/owners.json  allowOverlap true",
     `ok    .seam/contracts/plan-card.json  plan-card revision ${REVISION}, 8 requirements`,
-    "3 valid, 0 invalid",
-    "",
   ]);
+  assert.match(lines.at(-2) ?? "", /^[0-9]+ valid, 0 invalid$/);
 });
 
 test("validate prints the code and pointer for a broken contract and exits 1", async () => {
