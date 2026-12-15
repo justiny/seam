@@ -103,6 +103,10 @@ function saved(root: string, draft: unknown): string {
 function botGitHub(): FakeGitHub {
   const bot = new FakeGitHub([]);
   bot.viewerPerson = { login: "seam-bot", bot: true };
+  bot.files.set(
+    "main:.seam/owners.json",
+    readFileSync(join(repoRoot, ".seam/owners.json"), "utf8"),
+  );
   bot.files.set(`main:${PATH}`, signed);
   return bot;
 }

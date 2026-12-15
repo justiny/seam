@@ -115,6 +115,14 @@ const fixIt = (dir: string) => {
 function botGitHub(root: string, head: string): FakeGitHub {
   const bot = new FakeGitHub([]);
   bot.viewerPerson = { login: "seam-bot", bot: false };
+  bot.files.set(
+    "main:.seam/owners.json",
+    readFileSync(join(repoRoot, ".seam/owners.json"), "utf8"),
+  );
+  bot.files.set(
+    "main:.seam/contracts/plan-card.json",
+    readFileSync(join(repoRoot, ".seam/contracts/plan-card.json"), "utf8"),
+  );
   bot.branches.set("main", head);
   bot.files.set(`main:${CSS}`, readFileSync(join(root, CSS), "utf8"));
   return bot;

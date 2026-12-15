@@ -3,6 +3,7 @@
 // from the default branch, never from the pull request under review (INV-9), and the verdict
 // is `evaluate`'s, the same function CI runs (INV-8).
 
+import { automationHistory } from "./automation.ts";
 import type { Bundle } from "./bundle.ts";
 import { type Contract, validateContract } from "./contract.ts";
 import { type ContractDiff, diffContracts } from "./contract-diff.ts";
@@ -91,12 +92,15 @@ function parse(text: string): unknown {
 async function baseState(
   github: GitHubPort,
   ref: string,
+  strict = false,
 ): Promise<Pick<SignaturesInput, "baseContracts" | "baseOwners"> & { rules: Rule[] }> {
   const baseContracts: { path: string; contract: Contract }[] = [];
   for (const path of await github.filesAt(CONTRACTS, ref)) {
     if (!path.endsWith(".json")) continue;
     const file = await github.fileAt(path, ref);
     const loaded = file === undefined ? undefined : validateContract(parse(file.text));
+    if (strict && !loaded?.ok)
+      throw new Error("Automation paused. Cannot verify contract owners on the base branch.");
     if (loaded?.ok === true) baseContracts.push({ path, contract: loaded.contract });
   }
   const ownersFile = await github.fileAt(OWNERS, ref);
@@ -373,7 +377,7 @@ export interface DraftPublishing {
 /** A model-assisted change must be published by an account outside every owner group. */
 export async function requireNonOwner(bot: GitHubPort): Promise<void> {
   const author = await bot.viewer();
-  const base = await baseState(bot, await bot.defaultBranch());
+  const base = await baseState(bot, await bot.defaultBranch(), true);
   const owners = [
     ...base.baseContracts.flatMap(({ contract }) => Object.values(contract.owners).flat()),
     ...Object.values(base.baseOwners?.owners ?? {}).flat(),
@@ -385,6 +389,18 @@ export async function requireNonOwner(bot: GitHubPort): Promise<void> {
       `The bot token belongs to ${author.login}, who is an owner here. A draft is published by an account that owns no group, so its author never counts as a signature.`,
     );
   }
+  if (
+    !base.baseOwners?.agents?.some((login) => login.toLowerCase() === author.login.toLowerCase()) ||
+    author.login === "ghost"
+  ) {
+    throw new ReviewError(
+      "proposal/unlisted-agent",
+      403,
+      "Automation paused. The authenticated account must be listed under agents in the default branch owners file.",
+    );
+  }
+  if (!base.baseContracts.length)
+    throw new Error("Automation paused. No base contracts available to verify ownership.");
 }
 
 /**
@@ -401,15 +417,16 @@ export async function publishDraft(
   how: DraftPublishing = {},
 ): Promise<PublishedDraft> {
   const now = how.now ?? new Date();
+  await requireNonOwner(bot);
+  const history = await automationHistory(bot, root);
   if (findingKey !== undefined) {
-    const open = (await bot.openPullRequests()).find((pull) =>
-      findingTrailers(pull.body).includes(findingKey),
+    const open = history.find(
+      (pull) => pull.open && findingTrailers(pull.body).includes(findingKey),
     );
     if (open !== undefined) {
       return { pullRequest: { number: open.number, url: open.url }, reused: true };
     }
   }
-  await requireNonOwner(bot);
   const stamp = now.toISOString().replace(/[-:.]/g, "");
   const pull = await publishPatch(
     bot,

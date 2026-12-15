@@ -97,6 +97,10 @@ const answering =
 function botGitHub(root: string): FakeGitHub {
   const bot = new FakeGitHub([]);
   bot.viewerPerson = { login: "seam-bot", bot: false };
+  bot.files.set(
+    "main:.seam/owners.json",
+    readFileSync(join(repoRoot, ".seam/owners.json"), "utf8"),
+  );
   bot.files.set(`main:${PATH}`, readFileSync(join(root, PATH), "utf8"));
   return bot;
 }

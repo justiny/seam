@@ -17,6 +17,7 @@ import {
   AGENT_DIR,
   ATTEMPT_LIMIT,
   attemptStatuses,
+  automationClient,
   BUNDLES_DIR,
   type Bundle,
   buildDraftInput,
@@ -571,13 +572,7 @@ async function delegateCommand(
   const base = policyBase("seam delegate", cwd);
   if ("exitCode" in base) return base;
   const env = deps.env ?? process.env;
-  const repo = checkoutRepo(cwd);
-  const token = env.SEAM_BOT_TOKEN;
-  const bot =
-    deps.bot ??
-    (repo !== undefined && token !== undefined && token !== ""
-      ? createGitHubClient({ ...repo, token })
-      : undefined);
+  const bot = deps.bot ?? automationClient(checkoutRepo(cwd), env);
   if (bot === undefined) {
     return fail(
       1,
@@ -587,7 +582,7 @@ async function delegateCommand(
   try {
     const { pull, result } = await decide(bot, base, Number(pr));
     const agent = base.rules.find((rule) => rule.name === result.rule?.name)?.agent;
-    const done = await mergeUnderRule(bot, pull, result, agent);
+    const done = await mergeUnderRule(bot, pull, result, agent, cwd);
     if (done.status === "refused") {
       return fail(1, [`seam delegate: #${pr} was not merged`, ...done.reasons].join("\n  "));
     }
@@ -998,13 +993,7 @@ async function implementCommand(
     return { exitCode: 0, stdout: `ok    changes ${where}\n${claim}\n`, stderr: "" };
   }
 
-  const repo = checkoutRepo(cwd);
-  const token = env.SEAM_BOT_TOKEN;
-  const bot =
-    deps.bot ??
-    (repo === undefined || token === undefined || token === ""
-      ? undefined
-      : createGitHubClient({ ...repo, token }));
+  const bot = deps.bot ?? automationClient(checkoutRepo(cwd), env);
   if (bot === undefined) {
     return fail(
       1,
@@ -1120,13 +1109,7 @@ async function draftCommand(
       stderr: "",
     };
   }
-  const repo = checkoutRepo(cwd);
-  const token = env.SEAM_BOT_TOKEN;
-  const bot =
-    deps.bot ??
-    (repo === undefined || token === undefined || token === ""
-      ? undefined
-      : createGitHubClient({ ...repo, token }));
+  const bot = deps.bot ?? automationClient(checkoutRepo(cwd), env);
   if (bot === undefined) {
     return fail(
       1,
@@ -1251,13 +1234,7 @@ async function intentCommand(
     // Nothing is proposed, so there is nothing for a pull request to hold.
     return { exitCode: 0, stdout: `no pull request: ${verdict}.\n\n${body}\n`, stderr: "" };
   }
-  const repo = checkoutRepo(cwd);
-  const token = env.SEAM_BOT_TOKEN;
-  const bot =
-    deps.bot ??
-    (repo === undefined || token === undefined || token === ""
-      ? undefined
-      : createGitHubClient({ ...repo, token }));
+  const bot = deps.bot ?? automationClient(checkoutRepo(cwd), env);
   if (bot === undefined) {
     return fail(
       1,

@@ -285,6 +285,10 @@ test("an agent's draft is published by a bot, once per finding, and never by an 
   const signed = readFileSync(join(repoRoot, PATH), "utf8");
   const bot = new FakeGitHub([]);
   bot.viewerPerson = { login: "seam-bot", bot: true };
+  bot.files.set(
+    "main:.seam/owners.json",
+    readFileSync(join(repoRoot, ".seam/owners.json"), "utf8"),
+  );
   bot.files.set(`main:${PATH}`, signed);
 
   const now = new Date("2026-12-14T10:00:00.000Z");
@@ -310,4 +314,28 @@ test("an agent's draft is published by a bot, once per finding, and never by an 
     refused("proposal/author-is-owner", 403),
   );
   assert.deepEqual([owner.opened.length, owner.puts.length], [0, 0]);
+});
+
+test("drafts require a listed agent and live history, even if the token belongs to a non-owner", async () => {
+  const { root, id } = rootWithProposal();
+  const proposal = loadProposal(root, id);
+  assert.ok(proposal);
+  const github = new FakeGitHub();
+  github.viewerPerson = { login: "outsider", bot: true };
+  github.files.set(`main:${PATH}`, readFileSync(join(repoRoot, PATH), "utf8"));
+  github.files.set(
+    "main:.seam/owners.json",
+    readFileSync(join(repoRoot, ".seam/owners.json"), "utf8"),
+  );
+  await assert.rejects(
+    publishDraft(github, root, proposal),
+    refused("proposal/unlisted-agent", 403),
+  );
+  github.viewerPerson = { login: "seam-bot", bot: false };
+  github.recentPullRequests = async () => {
+    throw new Error("history unavailable");
+  };
+  await assert.rejects(publishDraft(github, root, proposal), /history unavailable/);
+  assert.deepEqual([...github.branches.keys()], ["main"]);
+  assert.equal(github.opened.length, 0);
 });

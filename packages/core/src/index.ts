@@ -9,6 +9,7 @@ export {
   loadAttestation,
   validateAttestation,
 } from "./attestation.ts";
+export { automationClient, automationHistory } from "./automation.ts";
 export {
   type Bundle,
   type BundleContract,

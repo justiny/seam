@@ -16,6 +16,7 @@ export interface PullRequest {
 
 /** A pull request in any state, for counting what was tried before. */
 export interface PastPullRequest extends PullRequest {
+  headRef?: string;
   open: boolean;
   merged: boolean;
   /** Its head commit, where its checks are. */
@@ -480,15 +481,30 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
     async recentPullRequests() {
       const path = "/pulls?state=all&sort=created&direction=desc";
       const items = await all(path, "pull requests");
-      return items.flatMap((item) => {
+      return items.map((item) => {
         const headSha = field(field(item, "head"), "sha");
-        if (typeof headSha !== "string") return [];
-        return pull(item).map((found) => ({
+        const headRef = field(field(item, "head"), "ref");
+        const state = field(item, "state");
+        const body = field(item, "body");
+        const [found] = pull(item);
+        if (
+          !found ||
+          !Number.isSafeInteger(found.number) ||
+          found.number < 1 ||
+          !found.url ||
+          typeof headSha !== "string" ||
+          !headSha ||
+          (state !== "open" && state !== "closed") ||
+          (body !== null && typeof body !== "string")
+        )
+          throw new Error("Incomplete history: GitHub returned an unreadable pull request.");
+        return {
           ...found,
-          open: field(item, "state") === "open",
+          ...(typeof headRef === "string" ? { headRef } : {}),
+          open: state === "open",
           merged: typeof field(item, "merged_at") === "string",
           headSha,
-        }));
+        };
       });
     },
 
