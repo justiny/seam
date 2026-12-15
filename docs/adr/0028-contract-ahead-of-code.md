@@ -46,6 +46,7 @@ The gate could not tell two things apart: the code broke the contract, and the c
 ## Limits
 
 - **`check` goes red while the contract is ahead.** Three fixture tests assert that the fixture meets its signed contract. They fail on the contract's pull request and on `main` until the code catches up. `check` is not a required check. It is the same signal as the open finding, shown a second way.
+- **A branch cut while a contract is ahead inherits a failing scan.** The gate excuses only the pull request that changed the requirement. Any other branch cut from `main` before the fix lands carries the new requirement without the code that meets it, and fails `seam/scan` and `check`. This happened within the hour: [pull request 55](https://github.com/justiny/seam/pull/55), two documents, was cut during the demo's 25-minute gap on 2026-12-15 and failed both. Updating the branch from `main` once the fix had merged turned every check green. The cost grows with how long the contract stays ahead and how many people branch in that time.
 - **`seam/scan` on a pull request runs the pull request's own copy of the gate.** That was already true. This ADR adds no new trust in it.
 - **The comparison is with where the branch parted from its base.** A branch far behind its base is still judged by its own changes.
 - **One fixture test pinned the button's height at 44.** It now accepts whatever the signed minimum yields.

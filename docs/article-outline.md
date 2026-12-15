@@ -79,6 +79,7 @@ These are the part of the article worth the reader's time.
 
 0. **The demo took 33 minutes, not five.** See the live run above. The people were the slow part, and one of the two waits was an agent correctly refusing to sign.
 1. **The loop could not run in the order it is described in.** A signed requirement the code did not yet meet was blocked by Seam's own scan check. The gate could not tell "the code broke the contract" from "the contract moved ahead of the code". It took a change to the gate to make intent-first possible, found only when the demo was planned. *ADR 0028.*
+   The fix had a cost of its own, seen the same day. While the contract is ahead, `main` fails its own scan. An unrelated pull request cut in that window failed two checks until its branch was updated. *ADR 0028, limits.*
 2. **Nothing required a signature on an agent's code.** The delegation phase was designed to waive a gate that did not exist. The agent's first live fix merged with no one signing. *ADR 0027, context.*
 3. **The first delegation rule had a hole, found in review an hour after it went live.** It would have let the bot merge a change to a property no check measured. One pull request merged under the rule in that hour, and it was a measured one. *ADR 0027, follow-up review.*
 4. **"Bot" meant two things.** The machine account was an ordinary user to GitHub, so the rule that a bot signs for nothing never applied to it. *Pilot report, item 15. ADR 0027.*
