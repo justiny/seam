@@ -737,7 +737,14 @@ async function implementCommand(
       });
       if (!result.ok) return { exitCode: 1, stdout: shown, stderr: `${said}: ${result.message}\n` };
       const changes = collectChanges(before, workdir);
-      const record: ChangeSet = { findingKey: key, base: head, answer: result.output, ...changes };
+      const record: ChangeSet = {
+        findingKey: key,
+        base: head,
+        failedRun: built.input.finding.lastFailedRun,
+        contractRevision: built.input.contract.revision,
+        answer: result.output,
+        ...changes,
+      };
       try {
         writeFileSync(resolve(cwd, rest[1]), `${JSON.stringify(record, null, 2)}\n`);
       } catch {
@@ -764,7 +771,18 @@ async function implementCommand(
   } catch {
     return fail(1, `${said}: ${file} is not readable JSON`);
   }
-  const checked = checkChange(cwd, key, head, value);
+  // Compare against the exact commit handed to the agent, even in a dirty checkout.
+  const checked = checkChange(cwd, key, head, value, (path) => {
+    try {
+      return execFileSync("git", ["show", `${head}:${path}`], {
+        cwd,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      return undefined;
+    }
+  });
   if (!checked.ok) return printErrors(said, checked.errors);
   const { answer, files } = checked;
   // The agent's words are printed as its claim. Nothing here says the finding is fixed.

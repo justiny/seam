@@ -75,13 +75,19 @@ A status message read oddly once the finding was verified, and was reworded afte
 ## Limits
 
 - **Attempts that never open a pull request are not counted.** A refused change, an out-of-reach answer and a failed run leave their record in the workflow's run history only. The workflow is started by hand, so a person sees each one.
-- **Only the hundred most recent pull requests are searched** for earlier attempts.
+- **Attempt history is paginated.** Checking old attempts may take multiple GitHub requests.
 - **`out-of-reach` is the agent's claim.** The script checks that the named file exists and is not editable. It does not check that the cause is there.
 - **The path check says where the agent wrote, not what.** A change inside the stylesheet can be wrong, or can fight an outside rule with a stronger one. The scan catches a change that does not work. Only a person's review catches one that works for the wrong reason.
 - **A person merges.** The exit check's "reaches `verified` after the deploy" has a person's review and merge in the middle, as ADR 0024 says.
 - **The agent can put any text it has read into an editable file.** It can read only its copy, which holds what the public repo holds.
-- **There are no evals for this step.** Two hand runs stand in for them. A prompt change has nothing to be regression-tested against except the tests of the scripts around it.
+- **The automated evaluations use reference edits by default.** Live model behavior still needs an explicit run. See [the evaluation guide](../../evals/implement/README.md).
 - The repository's files reach the agent as data, and a file could carry an instruction. The limits above are what hold if it is obeyed.
+
+## Follow-up validation
+
+A change record carries the latest failing run and contract revision from the input. The run identifies the particular failure within its streak. Even another failure of the same check requires a fresh record. Older records without these fields must be regenerated. The CLI compares each unique file against the recorded commit. The same owner check applies to draft and implementation publishers.
+
+Only the default scenario state is currently established by the browser. Other states are reported as `notChecked` until the scanner can apply them.
 
 ## Out of scope
 

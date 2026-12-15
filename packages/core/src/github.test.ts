@@ -97,6 +97,24 @@ test("the client reads a pull request's author, head, files and reviews", async 
   });
 });
 
+test("implementation history includes attempts older than the first page", async () => {
+  const path = "/pulls?state=all&sort=created&direction=desc&per_page=100&page=";
+  const item = (number: number) => ({
+    number,
+    html_url: `https://example.test/pull/${number}`,
+    head: { sha: "abc" },
+    state: "open",
+  });
+  const { impl } = routedFetch({
+    [`${path}1`]: Array.from({ length: 100 }, (_, i) => item(101 - i)),
+    [`${path}2`]: [item(1)],
+  });
+  const client = createGitHubClient({ owner: "o", repo: "r", fetch: impl });
+  const pulls = await client.recentPullRequests();
+  assert.equal(pulls.length, 101);
+  assert.equal(pulls.at(-1)?.number, 1);
+});
+
 test("the client reads every page of files", async () => {
   const page = (from: number, count: number) =>
     Array.from({ length: count }, (_, i) => ({ filename: `f${from + i}` }));

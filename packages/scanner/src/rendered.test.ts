@@ -99,6 +99,16 @@ function scenario(fixture: string, overrides: Partial<Scenario> = {}): Scenario 
   };
 }
 
+test("unsupported states never count as coverage of the default page", async () => {
+  const hover = scenario("good", { state: "hover" });
+  const result = await render([hover]);
+  assert.deepEqual(result.checked, []);
+  assert.deepEqual(result.observations, []);
+  assert.deepEqual(result.notChecked, [
+    { scenario: hover.id, reason: "unsupported scenario state: hover" },
+  ]);
+});
+
 function contract(scenarios: Scenario[], list: Requirement[] = requirements): Contract {
   return {
     id: "card",

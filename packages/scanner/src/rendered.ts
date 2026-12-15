@@ -288,6 +288,14 @@ async function checkScenario(
   scenario: Scenario,
   result: RenderResult,
 ): Promise<void> {
+  // Only the default state is established by navigation today.
+  if (scenario.state !== "default") {
+    result.notChecked.push({
+      scenario: scenario.id,
+      reason: `unsupported scenario state: ${scenario.state}`,
+    });
+    return;
+  }
   const context = await browser.newContext({
     viewport: viewport(scenario),
     deviceScaleFactor: 1,

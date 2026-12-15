@@ -64,7 +64,7 @@ export interface CommitStatus {
 export interface GitHubPort {
   /** Pull requests that are open right now. */
   openPullRequests(): Promise<PullRequest[]>;
-  /** The hundred most recently created pull requests, open, closed or merged. */
+  /** All pull requests, newest first, including closed and merged attempts. */
   recentPullRequests(): Promise<PastPullRequest[]>;
   pullRequest(number: number): Promise<PullRequestDetail>;
   /** The pull requests a commit belongs to. */
@@ -419,7 +419,8 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
   const all = async (path: string, what: string): Promise<unknown[]> => {
     const items: unknown[] = [];
     for (let page = 1; ; page += 1) {
-      const batch = await list(`${path}?per_page=100&page=${page}`, what);
+      const separator = path.includes("?") ? "&" : "?";
+      const batch = await list(`${path}${separator}per_page=100&page=${page}`, what);
       items.push(...batch);
       if (batch.length < 100) return items;
     }
@@ -431,10 +432,8 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
     },
 
     async recentPullRequests() {
-      const items = await list(
-        "/pulls?state=all&sort=created&direction=desc&per_page=100",
-        "pull requests",
-      );
+      const path = "/pulls?state=all&sort=created&direction=desc";
+      const items = await all(path, "pull requests");
       return items.flatMap((item) => {
         const headSha = field(field(item, "head"), "sha");
         if (typeof headSha !== "string") return [];

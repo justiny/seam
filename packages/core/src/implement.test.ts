@@ -27,6 +27,8 @@ const CSS = "examples/checkout/src/components/plan-card.css";
 const CODE = "examples/checkout/src/components/PlanCard.ts";
 const PAGE = "examples/checkout/src/checkout.css";
 const HEAD = "base-sha";
+const signed = readFileSync(join(repoRoot, ".seam/contracts/plan-card.json"), "utf8");
+const revision: number = JSON.parse(signed).revision;
 const css = readFileSync(join(repoRoot, CSS), "utf8");
 const runAt = (minute: number) =>
   `20261214T22${String(minute).padStart(2, "0")}00000Z-hosted-5a5a5a5`;
@@ -89,6 +91,8 @@ const fixed = { path: CSS, text: css.replace("var(--space-6)", "var(--space-6) "
 const change = (rest: Partial<ChangeSet> = {}): ChangeSet => ({
   findingKey: KEY,
   base: HEAD,
+  failedRun: runAt(0),
+  contractRevision: revision,
   answer: answer(),
   files: [fixed],
   removed: [],
@@ -253,7 +257,8 @@ test("every way a change can go wrong is refused with its own code", () => {
 test("a failing streak starts at the first failure after the last pass", () => {
   const since = (outcomes: ("pass" | "fail")[]) => {
     const root = fixtureRoot(outcomes);
-    const checked = checkChange(root, KEY, HEAD, change());
+    const record = change({ failedRun: runAt(outcomes.length - 1) });
+    const checked = checkChange(root, KEY, HEAD, record);
     assert.ok(checked.ok, JSON.stringify(checked));
     return failingSince(root, checked.finding);
   };
@@ -261,6 +266,39 @@ test("a failing streak starts at the first failure after the last pass", () => {
   assert.equal(since(["fail", "fail", "fail"]), runAt(0));
   assert.equal(since(["fail", "pass", "fail", "fail"]), runAt(2));
   assert.equal(since(["pass", "fail"]), runAt(1));
+});
+
+test("changes must match the current failure and revision", () => {
+  assert.deepEqual(codes(fixtureRoot(["fail", "fail"]), change()), ["implement/stale-finding"]);
+  const stale = change({ contractRevision: revision - 1 });
+  assert.deepEqual(codes(fixtureRoot(), stale), ["implement/stale-finding"]);
+});
+
+test("a change cannot repeat a file or submit its original contents", () => {
+  const root = fixtureRoot();
+  const same = change({ files: [{ path: CSS, text: css }] });
+  assert.deepEqual(codes(root, same), ["implement/no-change"]);
+  assert.deepEqual(codes(root, change({ files: [fixed, fixed] })), ["implement/duplicate-file"]);
+});
+
+test("aliases of editable files and directories cannot explain an out-of-reach result", () => {
+  const root = fixtureRoot();
+  const outside = (causeFile: string) =>
+    change({ files: [], answer: answer({ outcome: "out-of-reach", causeFile }) });
+  assert.deepEqual(codes(root, outside(`./${CSS}`)), ["implement/cause-in-reach"]);
+  assert.deepEqual(codes(root, outside("examples/checkout/src")), ["implement/unknown-cause"]);
+});
+
+test("an owner cannot publish an implementation with the bot token", async () => {
+  const root = fixtureRoot();
+  const checked = checkChange(root, KEY, HEAD, change());
+  assert.ok(checked.ok);
+  const github = bot();
+  github.files.set("main:.seam/contracts/plan-card.json", signed);
+  github.viewerPerson = { login: "JustinY", bot: false };
+  await assert.rejects(publishChange(github, root, HEAD, checked), /is an owner/);
+  assert.equal(github.puts.length, 0);
+  assert.equal(github.opened.length, 0);
 });
 
 function bot(): FakeGitHub {
@@ -371,7 +409,8 @@ test("a finding gets two attempts in one failing streak, and they are counted fr
 
   // The same finding, fixed and failing again later, starts a new count.
   const later = fixtureRoot(["fail", "pass", "fail"]);
-  const again = checkChange(later, KEY, HEAD, change());
+  assert.deepEqual(codes(later, change()), ["implement/stale-finding"]);
+  const again = checkChange(later, KEY, HEAD, change({ failedRun: runAt(2) }));
   assert.ok(again.ok);
   const fresh = await publishChange(github, later, HEAD, again, new Date("2026-12-14T23:30:00Z"));
   assert.deepEqual(fresh.kind === "opened" && fresh.attempt, 1);
