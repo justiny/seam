@@ -63,7 +63,14 @@ export {
   summariseFindings,
 } from "./findings.ts";
 export { formatSigned } from "./format.ts";
-export { coveringException, type GateResult, gateBundle, gateMarkdown } from "./gate.ts";
+export {
+  type AheadOfCode,
+  changedRequirements,
+  coveringException,
+  type GateResult,
+  gateBundle,
+  gateMarkdown,
+} from "./gate.ts";
 export {
   type Check,
   type CommitStatus,

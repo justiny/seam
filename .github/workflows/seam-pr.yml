@@ -30,9 +30,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # The pull request's head, not GitHub's merge commit, so the bundle names a real build.
+      # Full history, so the gate can find where this branch parted from its base.
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -57,11 +59,14 @@ jobs:
           name: seam-bundle
           path: seam-bundles/
           if-no-files-found: warn
+      # A pull request that changes only signed files may put the contract ahead of the code.
+      # A failure on a requirement it changed does not block then. See ADR 0028.
       - name: Decide whether the scan blocks
         env:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           status=0
-          npx seam gate seam-bundles --summary "$GITHUB_STEP_SUMMARY" || status=$?
+          npx seam gate seam-bundles --summary "$GITHUB_STEP_SUMMARY" --ahead-of "origin/$BASE_REF" || status=$?
           printf '\nThe bundle and its screenshots: %s\n' "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
