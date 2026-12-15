@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -14,10 +15,15 @@ import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   AGENT_DIR,
+  ATTEMPT_LIMIT,
+  attemptStatuses,
   BUNDLES_DIR,
   buildDraftInput,
+  buildImplementInput,
   buildIntentInput,
+  type ChangeSet,
   type Contract,
+  checkChange,
   checkDraft,
   checkIntent,
   checkoutRepo,
@@ -30,6 +36,7 @@ import {
   type GitHubPort,
   gateBundle,
   gateMarkdown,
+  IMPLEMENT_AGENT_DIR,
   INTENT_AGENT_DIR,
   intentBody,
   isRecord,
@@ -39,6 +46,7 @@ import {
   loadTokens,
   OWNERS_PATH,
   personToken,
+  publishChange,
   publishDraft,
   readFindings,
   rebuildIndex,
@@ -50,6 +58,7 @@ import { renderScenarios, scan, writeBundle } from "@seam/scanner";
 import { DEFAULT_PORT, startServer } from "@seam/server";
 import manifest from "../package.json" with { type: "json" };
 import { evalReport, runEvals } from "./eval.ts";
+import { collectChanges, copyOfCommit } from "./implement.ts";
 import { runIntentEvals } from "./intent-eval.ts";
 import { type ModelOptions, type ModelResult, maskedEnv, modelEnv, runModel } from "./model.ts";
 
@@ -89,6 +98,16 @@ Commands:
   draft publish <finding> <file>
                                 Check a draft, then open a pull request for it with the bot
                                 token in SEAM_BOT_TOKEN. Runs no model
+  implement input <finding>     Print what the coding agent reads about one finding, as JSON
+  implement run <finding>       Let the coding agent edit a copy of this commit, and write
+      --out <file>              down every file that differs. It gets no GitHub credentials
+  implement check <finding> <file>
+                                Check a change: it may touch only the contract's code and
+                                stylesheets, and nothing under .seam/
+  implement publish <finding> <file>
+                                Check a change, then open a pull request for it with the bot
+                                token in SEAM_BOT_TOKEN. Two attempts per finding. No model
+  implement status <finding>    Where each attempt stands, from the scan's check on it
   intent input <component> "<sentence>"
                                 Print what the model reads for one sentence of intent
   intent run <component> "<sentence>" --out <file>
@@ -623,6 +642,191 @@ async function findingsCommand(
 /** Runs the CLI on already-split arguments and returns what to print. */
 const KEY = /^[a-z0-9-]+(\/[A-Za-z0-9._-]+){3}$/;
 
+/**
+ * Reads commit messages from the checkout: the build's commit, then whatever it merged. A
+ * merge commit's own message is only the pull request's title, and the reason for a change
+ * is in the commits behind it.
+ */
+const commitMessagesIn = (cwd: string) => (sha: string) => {
+  try {
+    const git = (...range: string[]) =>
+      execFileSync("git", ["log", "-n", "21", "--format=%B%x1e", ...range], {
+        cwd,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      })
+        .split("\x1e")
+        .map((message) => message.trim())
+        .filter((message) => message !== "");
+    try {
+      return git(`${sha}^1..${sha}`);
+    } catch {
+      // A commit with no parent.
+      return git("-1", sha);
+    }
+  } catch {
+    // The commit is not in this checkout. The model is told there is no message.
+    return undefined;
+  }
+};
+
+/**
+ * Contract to code. `run` lets a coding agent edit a copy of this commit and writes down
+ * every file that differs. `check` and `publish` judge that record with no model: a change
+ * under `.seam/` or outside the contract's code and stylesheets is refused before anything
+ * is opened. `status` says where each attempt stands, from the scan's check on it.
+ */
+async function implementCommand(
+  args: readonly string[],
+  cwd: string,
+  deps: CliDeps,
+): Promise<CliResult> {
+  const usage =
+    "Usage: seam implement input <finding> | run <finding> --out <file> | check <finding> <file> | publish <finding> <file> | status <finding>";
+  const env = deps.env ?? process.env;
+  const [action, key, ...rest] = args;
+  if (key === undefined || !KEY.test(key)) return fail(2, usage);
+  const said = `seam implement ${action}`;
+
+  if (action === "status") {
+    if (rest.length > 0) return fail(2, usage);
+    const github = deps.github ?? githubFor(cwd);
+    if (github === undefined) return fail(1, `${said}: needs a GitHub origin remote`);
+    const read = await readFindings(cwd, github);
+    if (!read.ok) return printErrors(said, read.errors);
+    const finding = read.state.findings.find((each) => each.key === key);
+    if (finding === undefined) return fail(1, `${said}: no finding "${key}"`);
+    try {
+      const statuses = await attemptStatuses(github, cwd, finding);
+      const lines = statuses.map(
+        (each) => `attempt ${each.attempt}  #${each.number}  ${each.verdict}: ${each.detail}`,
+      );
+      return {
+        // A failed attempt is a failure of this command too, so a script cannot miss it.
+        exitCode: statuses.some((each) => each.verdict === "failed") ? 1 : 0,
+        stdout: `finding ${finding.key} is ${finding.state}\n${lines.length === 0 ? "no attempts in this failing streak" : lines.join("\n")}\n`,
+        stderr: "",
+      };
+    } catch (error) {
+      return fail(1, `${said}: ${error instanceof Error ? error.message : "GitHub failed"}`);
+    }
+  }
+
+  const head = headCommit(cwd);
+  if (head === undefined) return fail(1, `${said}: not inside a git commit`);
+
+  if (action === "input" || action === "run") {
+    const built = await buildImplementInput(cwd, key, commitMessagesIn(cwd));
+    if (!built.ok) return printErrors(said, built.errors);
+    if (action === "input") {
+      if (rest.length > 0) return fail(2, usage);
+      return { exitCode: 0, stdout: `${JSON.stringify(built.input, null, 2)}\n`, stderr: "" };
+    }
+    if (rest.length !== 2 || rest[0] !== "--out" || rest[1] === undefined) return fail(2, usage);
+    // Two copies of the commit: one for the agent to edit, one to compare it with.
+    const before = copyOfCommit(cwd, head);
+    const workdir = copyOfCommit(cwd, head);
+    try {
+      const shown = `agent environment, values masked:\n${maskedEnv(modelEnv(env))}\n`;
+      const result = await (deps.model ?? runModel)({
+        root: cwd,
+        agentDir: IMPLEMENT_AGENT_DIR,
+        input: built.input,
+        env,
+        workdir,
+      });
+      if (!result.ok) return { exitCode: 1, stdout: shown, stderr: `${said}: ${result.message}\n` };
+      const changes = collectChanges(before, workdir);
+      const record: ChangeSet = { findingKey: key, base: head, answer: result.output, ...changes };
+      try {
+        writeFileSync(resolve(cwd, rest[1]), `${JSON.stringify(record, null, 2)}\n`);
+      } catch {
+        return fail(1, `${said}: cannot write ${rest[1]}`);
+      }
+      const touched = [...changes.files.map((file) => file.path), ...changes.removed];
+      return {
+        exitCode: 0,
+        stdout: `${shown}wrote ${rest[1]} (model ${result.model}${result.costUsd === undefined ? "" : `, about ${result.costUsd.toFixed(3)} USD`})\nfiles that differ: ${touched.length === 0 ? "none" : touched.join(", ")}\nIt is unchecked until \`seam implement check\` passes.\n`,
+        stderr: "",
+      };
+    } finally {
+      rmSync(before, { recursive: true, force: true });
+      rmSync(workdir, { recursive: true, force: true });
+    }
+  }
+
+  if (action !== "check" && action !== "publish") return fail(2, usage);
+  const [file, ...extra] = rest;
+  if (file === undefined || extra.length > 0) return fail(2, usage);
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(resolve(cwd, file), "utf8"));
+  } catch {
+    return fail(1, `${said}: ${file} is not readable JSON`);
+  }
+  const checked = checkChange(cwd, key, head, value);
+  if (!checked.ok) return printErrors(said, checked.errors);
+  const { answer, files } = checked;
+  // The agent's words are printed as its claim. Nothing here says the finding is fixed.
+  const claim = `The agent says: ${answer.summary.trim()}`;
+  if (answer.outcome !== "changed") {
+    const why =
+      answer.outcome === "out-of-reach"
+        ? `out of reach. The agent places the cause in ${answer.causeFile}, which is outside this contract's code and stylesheets.`
+        : "the agent could not fix it.";
+    return {
+      exitCode: 0,
+      stdout: `${action === "check" ? "ok    " : ""}no pull request: ${why}\n${claim}\n`,
+      stderr: "",
+    };
+  }
+  const where = files.map((each) => each.path).join(", ");
+  if (action === "check") {
+    return { exitCode: 0, stdout: `ok    changes ${where}\n${claim}\n`, stderr: "" };
+  }
+
+  const repo = checkoutRepo(cwd);
+  const token = env.SEAM_BOT_TOKEN;
+  const bot =
+    deps.bot ??
+    (repo === undefined || token === undefined || token === ""
+      ? undefined
+      : createGitHubClient({ ...repo, token }));
+  if (bot === undefined) {
+    return fail(
+      1,
+      `${said}: publishing needs a GitHub origin remote and a bot's token in SEAM_BOT_TOKEN`,
+    );
+  }
+  try {
+    const published = await publishChange(bot, cwd, head, checked);
+    if (published.kind === "pending") {
+      return {
+        exitCode: 0,
+        stdout: `no new pull request: #${published.pullRequest.number} is open and already names this finding. ${published.pullRequest.url}\n`,
+        stderr: "",
+      };
+    }
+    if (published.kind === "attempts-used") {
+      const earlier = published.attempts.map((each) => `#${each.number}`).join(" and ");
+      return fail(
+        1,
+        `${said}: both attempts for this finding are used (${earlier}). A person takes it from here.`,
+      );
+    }
+    return {
+      exitCode: 0,
+      stdout: `opened #${published.pullRequest.number} ${published.pullRequest.url}\nattempt ${published.attempt} of ${ATTEMPT_LIMIT}, changing ${where}\nThe scan on it decides whether it works.\n`,
+      stderr:
+        published.unlabelled === undefined
+          ? ""
+          : `${said}: the label could not be added: ${published.unlabelled}\n`,
+    };
+  } catch (error) {
+    return fail(1, `${said}: ${error instanceof Error ? error.message : "GitHub failed"}`);
+  }
+}
+
 async function draftCommand(
   args: readonly string[],
   cwd: string,
@@ -650,30 +854,7 @@ async function draftCommand(
   if (key === undefined || !KEY.test(key)) return fail(2, usage);
 
   if (action === "input" || action === "run") {
-    const built = await buildDraftInput(cwd, key, (sha) => {
-      try {
-        // The build's commit, then whatever it merged: a merge commit's own message is only
-        // the pull request's title, and the reason for a change is in the commits behind it.
-        const git = (...range: string[]) =>
-          execFileSync("git", ["log", "-n", "21", "--format=%B%x1e", ...range], {
-            cwd,
-            encoding: "utf8",
-            stdio: ["ignore", "pipe", "ignore"],
-          })
-            .split("\x1e")
-            .map((message) => message.trim())
-            .filter((message) => message !== "");
-        try {
-          return git(`${sha}^1..${sha}`);
-        } catch {
-          // A commit with no parent.
-          return git("-1", sha);
-        }
-      } catch {
-        // The commit is not in this checkout. The model is told there is no message.
-        return undefined;
-      }
-    });
+    const built = await buildDraftInput(cwd, key, commitMessagesIn(cwd));
     if (!built.ok) return printErrors(`seam draft ${action}`, built.errors);
     if (action === "input") {
       if (rest.length > 0) return fail(2, usage);
@@ -926,6 +1107,9 @@ export async function run(
   }
   if (first === "intent") {
     return intentCommand(rest, cwd, deps);
+  }
+  if (first === "implement") {
+    return implementCommand(rest, cwd, deps);
   }
   if (first === "draft") {
     return draftCommand(rest, cwd, deps);

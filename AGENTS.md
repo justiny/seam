@@ -112,6 +112,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `.seam/agents/draft-proposal/` | The model step's prompt, output schema and tool allowlist. The same rule applies. |
 | `.seam/agents/intent-to-contract/` | The intent step's prompt, output schema and tool allowlist. The same rule applies. |
 | `evals/intent-to-contract/` | Eight sentences for the intent step, and the pinned contract they run against. |
+| `.seam/agents/implement/` | The coding agent's prompt, output schema and tool allowlist. The same rule applies. |
 | `evals/draft-proposal/` | Six cases for the model step, run with `npx seam draft eval`. |
 | `docs/adr/` | Decision records, numbered in order |
 
@@ -143,6 +144,11 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npx seam intent check <component> <file>` | Check the answer: it may add or change exactly one requirement, of a kind a script can check. No model. |
 | `npx seam intent publish <component> <file>` | Check the answer, then open a pull request with the bot token in `SEAM_BOT_TOKEN`. A real write: ask first. |
 | `npx seam intent eval [--runs <n>]` | Run the eight cases in `evals/intent-to-contract` against the real model: eight calls per run. |
+| `npx seam implement input <finding>` | Print what the coding agent reads about one finding. |
+| `npx seam implement run <finding> --out <file>` | Let the coding agent edit a copy of this commit, and write down every file that differs. Uses your Claude sign-in. No GitHub credential. |
+| `npx seam implement check <finding> <file>` | Check a change: only the contract's code and stylesheets, nothing under `.seam/`. No model. |
+| `npx seam implement publish <finding> <file>` | Check a change, then open a pull request with the bot token in `SEAM_BOT_TOKEN`. Two attempts per finding. A real write: ask first. |
+| `npx seam implement status <finding>` | Where each attempt stands, from the scan's check on it. Exits 1 when an attempt failed. |
 | `npx seam-mcp` | Start the MCP server for the checkout in the current folder, over stdio. Four tools: `get_contract`, `list_drift`, `list_usages`, `draft_proposal`. Publishing a draft needs a bot's token in `SEAM_BOT_TOKEN` and opens a real pull request. |
 | `npx seam tokens resolve <name>` | Print a token's value and the tokens revision |
 | `npm run build --workspace seam-example-checkout` | Build the fixture into `examples/checkout/dist` |

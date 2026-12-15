@@ -11,6 +11,14 @@ export interface PullRequest {
   title?: string;
 }
 
+/** A pull request in any state, for counting what was tried before. */
+export interface PastPullRequest extends PullRequest {
+  open: boolean;
+  merged: boolean;
+  /** Its head commit, where its checks are. */
+  headSha: string;
+}
+
 /** What the signatures policy needs to know about one pull request. */
 export interface PullRequestDetail {
   number: number;
@@ -56,6 +64,8 @@ export interface CommitStatus {
 export interface GitHubPort {
   /** Pull requests that are open right now. */
   openPullRequests(): Promise<PullRequest[]>;
+  /** The hundred most recently created pull requests, open, closed or merged. */
+  recentPullRequests(): Promise<PastPullRequest[]>;
   pullRequest(number: number): Promise<PullRequestDetail>;
   /** The pull requests a commit belongs to. */
   pullRequestsForCommit(sha: string): Promise<PullRequest[]>;
@@ -110,6 +120,20 @@ export class FakeGitHub implements GitHubPort {
 
   async openPullRequests(): Promise<PullRequest[]> {
     return this.#open;
+  }
+
+  /** Pull requests that are no longer open. Tests fill it in. */
+  readonly past: PastPullRequest[] = [];
+  async recentPullRequests(): Promise<PastPullRequest[]> {
+    return [
+      ...this.past,
+      ...this.#open.map((pull) => ({
+        ...pull,
+        open: true,
+        merged: false,
+        headSha: this.details.get(pull.number)?.headSha ?? `head-${pull.number}`,
+      })),
+    ];
   }
 
   async pullRequest(number: number): Promise<PullRequestDetail> {
@@ -242,8 +266,12 @@ export class FakeGitHub implements GitHubPort {
     return created;
   }
 
-  /** Closes a pull request without merging it, as declining does. */
-  close(number: number): void {
+  /** Closes a pull request, without merging it unless told otherwise. It stays in the past. */
+  close(number: number, merged = false): void {
+    for (const pull of this.#open.filter((each) => each.number === number)) {
+      const headSha = this.details.get(number)?.headSha ?? `head-${number}`;
+      this.past.push({ ...pull, open: false, merged, headSha });
+    }
     this.#open = this.#open.filter((pull) => pull.number !== number);
     const detail = this.details.get(number);
     if (detail !== undefined) detail.open = false;
@@ -271,6 +299,7 @@ export function unreachableGitHub(message: string): GitHubPort {
     filesAt: down,
     checks: down,
     review: down,
+    recentPullRequests: down,
     defaultBranch: down,
     branchHead: down,
     createBranch: down,
@@ -399,6 +428,23 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
   return {
     async openPullRequests() {
       return (await list("/pulls?state=open&per_page=100", "pull requests")).flatMap(pull);
+    },
+
+    async recentPullRequests() {
+      const items = await list(
+        "/pulls?state=all&sort=created&direction=desc&per_page=100",
+        "pull requests",
+      );
+      return items.flatMap((item) => {
+        const headSha = field(field(item, "head"), "sha");
+        if (typeof headSha !== "string") return [];
+        return pull(item).map((found) => ({
+          ...found,
+          open: field(item, "state") === "open",
+          merged: typeof field(item, "merged_at") === "string",
+          headSha,
+        }));
+      });
     },
 
     async pullRequestsForCommit(sha) {

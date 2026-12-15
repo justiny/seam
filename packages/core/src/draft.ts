@@ -89,7 +89,8 @@ function excerpt(root: string, evidence: string): string | undefined {
     .join("\n");
 }
 
-function openFinding(root: string, findingKey: string) {
+/** The finding, its contract and its requirement, when the finding is open in the local index. */
+export function openFinding(root: string, findingKey: string) {
   const read = readLocalFindings(root);
   if (!read.ok) return { ok: false as const, errors: read.errors };
   const finding = read.state.findings.find((each) => each.key === findingKey);

@@ -1,0 +1,86 @@
+name: seam-implement
+
+# Contract to code: a coding agent tries to fix one open finding, and the scan on its pull
+# request decides whether it worked. Started by hand with a finding key. Nothing starts it
+# automatically, which also caps cost.
+#
+# Two jobs, kept apart on purpose (INV-1). The first runs the agent on a copy of the commit
+# and holds no GitHub credential. The second runs a script and no agent: it refuses any
+# change under .seam/ or outside the contract's code and stylesheets, then opens the pull
+# request with a bot's token. A person reviews and merges it. See ADR 0026.
+
+on:
+  workflow_dispatch:
+    inputs:
+      finding:
+        description: "Finding key: <contract>/<requirement>/<scenario>/<check>"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: seam-implement-${{ inputs.finding }}
+  cancel-in-progress: false
+
+jobs:
+  # Job A. The agent edits a copy of the commit. A script writes down every file that differs.
+  change:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Full history, so the commit a scan looked at can be read for its message.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.346
+      - name: Fetch the scan bundles
+        run: npx seam pull
+      # The only secret in this job is the agent's sign-in. The agent can read and edit files
+      # inside its copy and nothing else: it cannot run commands or reach the network.
+      - name: Run the agent
+        env:
+          FINDING: ${{ inputs.finding }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: npx seam implement run "$FINDING" --out change.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: change
+          path: change.json
+          if-no-files-found: error
+
+  # Job B. No agent. The record is untrusted data until `seam implement publish` has checked it.
+  publish:
+    needs: change
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - name: Fetch the scan bundles
+        run: npx seam pull
+      - uses: actions/download-artifact@v8
+        with:
+          name: change
+      - name: Check the change and open the pull request
+        # With an explicit shell a failed check fails the step, even through the pipe.
+        shell: bash
+        env:
+          FINDING: ${{ inputs.finding }}
+          SEAM_BOT_TOKEN: ${{ secrets.SEAM_BOT_TOKEN }}
+        run: npx seam implement publish "$FINDING" change.json | tee -a "$GITHUB_STEP_SUMMARY"
