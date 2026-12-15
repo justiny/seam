@@ -128,7 +128,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npx playwright install --only-shell chromium` | One-time browser download the scanner and its tests need |
 | `npx seam index rebuild` | Rebuild `seam.db` from the bundle files in `seam-bundles/`. Both are ignored by git. |
 | `npx seam findings [--json]` | List findings and their derived state. `--offline` skips GitHub. |
-| `npx seam gate <bundle or dir> [--summary <file>]` | Decide whether a scan blocks. Exits 1 on a failure no exception covers, or on a scenario not checked. With `--ahead-of <ref>`, a change that touches only `.seam/` does not block on a requirement it changed: the contract is ahead of the code. |
+| `npx seam gate <bundle or dir> [--summary <file>] [--ahead-of <ref>]` | Decide whether a scan blocks. Exits 1 on a failure no exception covers, or on a scenario not checked. With `--ahead-of <ref>`, a change that touches only `.seam/` does not block on a requirement it changed: the contract is ahead of the code. |
 | `npx seam signatures [--pr <n>] [--post]` | Decide whether a pull request has every signature its `.seam/` changes need, and whether a machine account's code change has an owner's approval or a signed rule. Owners and rules are read from the checkout. `--post` sets the `seam/signatures` status. |
 | `npx seam delegate --pr <n>` | Merge a machine account's pull request when a signed rule covers it, with the bot token in `SEAM_BOT_TOKEN`. Decides again from the checkout. A real write: ask first. |
 | `npx seam pull` | Fetch deployed-scan bundles from the `seam-bundles` branch into `seam-bundles/` and rebuild the index. |
