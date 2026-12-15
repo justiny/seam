@@ -4,6 +4,8 @@ Seam is a personal experiment. It is a thin layer that keeps design and code in 
 
 Read [the project vision](VISION.md) when proposing future work. It explains the focus on shared decisions, human accountability, and how to evaluate whether Seam helps a team. The build plan governs implementation.
 
+Before proposing or changing Seam’s UI, read the [experience principles](docs/design/experience-principles.md), [product experience](docs/design/product-experience.md) and [implementation roadmap](docs/design/implementation-roadmap.md). Use them to explain whose decision the change helps and how to test it. Layouts are examples. The roadmap does not authorize additional phases or change the build plan, signing policy or research protocol.
+
 The plan lives in `docs/plan/`:
 
 - `docs/plan/technical-approach.md` — architecture and reasons
