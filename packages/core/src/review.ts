@@ -60,6 +60,7 @@ export interface PullReview {
   number: number;
   url: string | null;
   title: string;
+  description: string;
   author: Person;
   headSha: string;
   /** The branch the policy's inputs were read from. */
@@ -167,6 +168,7 @@ async function read(
       number,
       url: detail.url ?? null,
       title: detail.title ?? `Pull request #${number}`,
+      description: detail.body?.trim() ?? "",
       author: detail.author,
       headSha: detail.headSha,
       base,
@@ -202,7 +204,12 @@ export async function readReview(
 }
 
 /** Refuses unless this person may act on exactly the commit they looked at. */
-async function mayAct(github: GitHubPort, number: number, headSha: string): Promise<PullReview> {
+async function mayAct(
+  github: GitHubPort,
+  number: number,
+  headSha: string,
+  viewer?: string,
+): Promise<PullReview> {
   const { review } = await read(github, number);
   if (!review.open) {
     throw new ReviewError("review/closed", 409, "This pull request is no longer open.");
@@ -217,6 +224,13 @@ async function mayAct(github: GitHubPort, number: number, headSha: string): Prom
   if (!review.canSign.allowed) {
     throw new ReviewError("review/not-allowed", 403, review.canSign.reason);
   }
+  if (viewer && review.viewer?.login.toLowerCase() !== viewer.toLowerCase()) {
+    throw new ReviewError(
+      "review/account-changed",
+      409,
+      "The GitHub account changed. Reload and check your identity before reviewing.",
+    );
+  }
   return review;
 }
 
@@ -225,9 +239,15 @@ export async function sign(
   github: GitHubPort,
   number: number,
   headSha: string,
+  comment = "",
+  viewer?: string,
 ): Promise<PullReview> {
-  await mayAct(github, number, headSha);
-  await github.review(number, { commitId: headSha, event: "APPROVE" });
+  await mayAct(github, number, headSha, viewer);
+  await github.review(number, {
+    commitId: headSha,
+    event: "APPROVE",
+    ...(comment.trim() ? { body: comment.trim() } : {}),
+  });
   return readReview(github, number);
 }
 
@@ -237,11 +257,12 @@ export async function decline(
   number: number,
   headSha: string,
   reason: string,
+  viewer?: string,
 ): Promise<PullReview> {
   if (reason.trim() === "") {
     throw new ReviewError("review/no-reason", 422, "Declining needs a reason.");
   }
-  await mayAct(github, number, headSha);
+  await mayAct(github, number, headSha, viewer);
   await github.review(number, { commitId: headSha, event: "REQUEST_CHANGES", body: reason.trim() });
   return readReview(github, number);
 }

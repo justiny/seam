@@ -31,6 +31,7 @@ export interface PullRequestDetail {
   /** Every review, oldest first. */
   reviews: Review[];
   title?: string;
+  body?: string;
   url?: string;
   /** The branch it would merge into. */
   baseRef?: string;
@@ -273,6 +274,7 @@ export class FakeGitHub implements GitHubPort {
     this.details.set(number, {
       number,
       title: pull.title,
+      body: pull.body,
       url: created.url,
       author: this.viewerPerson,
       headSha,
@@ -494,6 +496,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
       const headSha = field(field(pull, "head"), "sha");
       if (typeof headSha !== "string") throw new Error("GitHub did not return a pull request");
       const title = field(pull, "title");
+      const body = field(pull, "body");
       const htmlUrl = field(pull, "html_url");
       const baseRef = field(field(pull, "base"), "ref");
       const files = await all(`/pulls/${number}/files`, "files");
@@ -503,6 +506,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
         author: person(field(pull, "user")),
         headSha,
         ...(typeof title === "string" ? { title } : {}),
+        ...(typeof body === "string" ? { body } : {}),
         ...(typeof htmlUrl === "string" ? { url: htmlUrl } : {}),
         ...(typeof baseRef === "string" ? { baseRef } : {}),
         open: field(pull, "state") === "open",

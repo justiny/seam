@@ -61,7 +61,7 @@ export const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 
  * @template T
  * @param {string} path
  * @param {unknown} value
- * @returns {Promise<{ ok: boolean, body: Envelope<T> & { error?: { message: string, errors?: { code: string, pointer: string, message: string }[] } } }>}
+ * @returns {Promise<{ ok: boolean, body: Envelope<T> & { error?: { code?: string, message: string, errors?: { code: string, pointer: string, message: string }[] } } }>}
  */
 export async function postData(path, value) {
   const response = await fetch(path, {

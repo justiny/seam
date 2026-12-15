@@ -31,6 +31,114 @@ function fieldLines(requirement, only) {
     .join("\n");
 }
 
+/** @param {string | null | undefined} address */
+function evidenceUrl(address) {
+  if (!address || !URL.canParse(address)) return null;
+  const url = new URL(address);
+  return url.protocol === "https:" ? url.href : null;
+}
+
+/** Summarize a single change without guessing its motivation or customer impact.
+ * @param {PullReview} review */
+function effect(review) {
+  const changes = review.contracts.flatMap((file) => file.diff.requirements);
+  const [change] = changes;
+  if (!change || changes.length !== 1)
+    return changes.length ? `${plural(changes.length, "requirement")} affected` : "Proposed change";
+  const { before, after } = change;
+  if (
+    before &&
+    after &&
+    before.kind === after.kind &&
+    before.part === after.part &&
+    typeof after.part === "string"
+  ) {
+    if (
+      after.kind === "max-count" &&
+      typeof before.max === "number" &&
+      typeof after.max === "number" &&
+      before.max !== after.max
+    )
+      return `Maximum ${after.part} · ${before.max} → ${after.max}`;
+    if (
+      after.kind === "min-size" &&
+      [before.width, before.height, after.width, after.height].every(
+        (value) => typeof value === "number",
+      ) &&
+      (before.width !== after.width || before.height !== after.height)
+    )
+      return `Minimum ${after.part} size · ${before.width} × ${before.height} → ${after.width} × ${after.height} px`;
+  }
+  return `${change.id} · ${change.change}`;
+}
+
+/** @param {PullReview} review */
+function proposal(review) {
+  const source = evidenceUrl(review.url);
+  const agent =
+    review.author.bot ||
+    review.signatures.gate === "machine-code" ||
+    /^(Drafted|Written) by an agent through Seam\.$/m.test(review.description);
+  const context = el("section", { class: "seam-stack-2" }, [
+    el("h2", { class: "seam-review-heading" }, [effect(review)]),
+    el("span", { class: "seam-label" }, [
+      agent
+        ? `Agent proposal · ${review.author.login}`
+        : `Pull request description · ${review.author.login}`,
+    ]),
+  ]);
+  if (review.description) {
+    const lead = review.description.split(/\r?\n\s*\r?\n/, 1)[0] ?? "";
+    context.append(
+      el("p", { class: "seam-pre" }, [lead.length > 360 ? `${lead.slice(0, 360)}…` : lead]),
+    );
+    if (lead.length > 360 || lead !== review.description)
+      context.append(
+        el("details", { class: "seam-explanation" }, [
+          el("summary", {}, ["Full description"]),
+          el("p", { class: "seam-pre" }, [review.description]),
+        ]),
+      );
+  } else
+    context.append(
+      notice("No description was supplied. Ask the author why this change is needed."),
+    );
+  if (source) context.append(el("seam-button", { href: source }, ["View proposal on GitHub"]));
+  else
+    context.append(
+      el("p", { class: "seam-muted" }, ["The original pull request link is unavailable."]),
+    );
+  return context;
+}
+
+/** @param {PullReview} review */
+function responsibility(review) {
+  if (!review.open) return "This pull request is closed.";
+  if (!review.canSign.allowed) return review.canSign.reason;
+  if (review.signatures.rule) return "No personal approval is required under this rule.";
+  if (review.signatures.gate === "machine-code")
+    return `You are ${review.viewer?.login}. You can review this code as an owner.`;
+  return `You are ${review.viewer?.login}. You sign for ${review.canSign.groups.join(", ")}.`;
+}
+
+/** @param {PullReview["signatures"]} policy */
+function verdict(policy) {
+  const { gate, rule, needsPerson, missingGroups } = policy;
+  if (rule)
+    return `${rule.signedBy.join(" and ")} signed the rule ${rule.name}. This change is covered without an individual approval.`;
+  if (gate === "none") return "No signature is needed.";
+  if (gate === "machine-code") {
+    if (policy.satisfied) return "An owner approved this code change.";
+    return needsPerson?.length
+      ? `Waiting for an approval from ${needsPerson.join(" or ")}.`
+      : "Waiting for a person's approval.";
+  }
+  if (policy.satisfied) return "Every owner group has signed.";
+  return missingGroups.length
+    ? `Waiting for ${plural(missingGroups.length, "owner group")}.`
+    : "Additional signatures are required.";
+}
+
 /** `<seam-contract>`: the pull request named by `?pull=<number>`, or the list of what waits. */
 export class SeamContract extends HTMLElement {
   connectedCallback() {
@@ -207,37 +315,36 @@ export class SeamContract extends HTMLElement {
    * @param {string} said What the last action did, announced once.
    */
   #review(review, said) {
-    const waiting = review.signatures.missingGroups;
-    const { gate, rule, needsPerson } = review.signatures;
-    // A machine account's code change: one owner approves it, or a signed rule covers it.
+    const { gate, rule } = review.signatures;
     const machine = gate === "machine-code";
-    const verdict = machine
-      ? review.signatures.satisfied
-        ? rule === undefined
-          ? "An owner approved this code change."
-          : `Covered by rule ${rule.name}, signed by ${rule.signedBy.join(" and ")}. Nobody signed this pull request.`
-        : needsPerson === undefined || needsPerson.length === 0
-          ? "Waiting for a person's approval."
-          : `Waiting for an approval from ${needsPerson.join(" or ")}.`
-      : review.signedFiles.length === 0
-        ? "No signature is needed."
-        : review.signatures.satisfied
-          ? "Every owner group has signed."
-          : `Waiting for ${waiting.join(", ")}.`;
     const header = el("div", { class: "seam-stack-2" }, [
       el("span", { class: "seam-label" }, [`Pull request #${review.number}`]),
       el("h1", {}, [review.title]),
       el("p", { class: "seam-muted" }, [
         `Opened by ${review.author.login} · into ${review.base} · at commit ${shortBuild(review.headSha)}`,
       ]),
+      el("p", { class: "seam-review-role" }, [responsibility(review)]),
       el("p", { class: "seam-verdict" }, [
-        el("seam-status", { state: review.signatures.satisfied ? "signed" : "needs-person" }),
-        verdict,
+        el("seam-status", {
+          state: rule
+            ? "Delegated"
+            : gate === "none"
+              ? "Not required"
+              : review.signatures.satisfied
+                ? "signed"
+                : "needs-person",
+        }),
+        verdict(review.signatures),
       ]),
     ]);
-    if (!review.open) header.append(notice("This pull request is no longer open."));
-
-    const page = el("div", { class: "seam-stack-6" }, [header]);
+    if (!review.canSign.allowed || !review.open)
+      header.querySelector(".seam-review-role")?.setAttribute("id", "why-not");
+    const changes = el("div", { class: "seam-stack-6" }, [proposal(review)]);
+    const evidence = el("div", { class: "seam-stack-6" });
+    const page = el("div", { class: "seam-stack-6" }, [
+      header,
+      el("div", { class: "seam-review-grid" }, [changes, evidence]),
+    ]);
 
     for (const file of review.contracts) {
       const { diff } = file;
@@ -314,14 +421,14 @@ export class SeamContract extends HTMLElement {
           `${plural(diff.unchanged, "requirement is", "requirements are")} unchanged.`,
         ]),
       );
-      page.append(section);
+      changes.append(section);
     }
 
     const others = review.signedFiles.filter(
       (path) => !review.contracts.some((file) => file.path === path),
     );
     if (others.length > 0) {
-      page.append(
+      changes.append(
         el("section", { class: "seam-stack-2" }, [
           el("h2", { class: "seam-label" }, ["Other signed files changed"]),
           el("p", { class: "seam-mono" }, [others.join(", ")]),
@@ -329,7 +436,7 @@ export class SeamContract extends HTMLElement {
       );
     }
     if (machine) {
-      page.append(
+      changes.append(
         el("section", { class: "seam-stack-2", "aria-labelledby": "machine" }, [
           el("h2", { id: "machine", class: "seam-label" }, ["Code change by a machine account"]),
           el("p", {}, [
@@ -343,45 +450,56 @@ export class SeamContract extends HTMLElement {
         ]),
       );
     } else if (review.signedFiles.length === 0) {
-      page.append(
+      changes.append(
         notice("This pull request changes nothing under .seam/, so it needs no signature."),
       );
     }
 
-    const groups = review.signedFiles.length === 0 ? el("div", { hidden: "" }) : page;
-    groups.append(
-      el("section", { class: "seam-stack-2", "aria-labelledby": "groups" }, [
-        el("h2", { id: "groups", class: "seam-label" }, ["Owner groups"]),
-        el(
-          "ul",
-          { class: "seam-list" },
-          review.groups.map((group) =>
-            el("li", { class: "seam-group", "data-group": group.group }, [
-              el("span", { class: "seam-concern", "data-concern": group.group }, [
-                group.group[0]?.toUpperCase() + group.group.slice(1),
+    const owners = el("div");
+    if (review.signedFiles.length)
+      owners.append(
+        el("section", { class: "seam-stack-2", "aria-labelledby": "groups" }, [
+          el("h2", { id: "groups", class: "seam-label" }, ["Owner groups"]),
+          el(
+            "ul",
+            { class: "seam-list" },
+            review.groups.map((group) =>
+              el("li", { class: "seam-group", "data-group": group.group }, [
+                el("span", { class: "seam-concern", "data-concern": group.group }, [
+                  group.group[0]?.toUpperCase() + group.group.slice(1),
+                ]),
+                el("span", { class: "seam-row-detail" }, [
+                  group.missing
+                    ? group.owners.length === 0
+                      ? "No owner is named for this group."
+                      : `Waiting for ${group.owners.join(" or ")}`
+                    : `Signed by ${group.signedBy.join(", ")}`,
+                ]),
+                el("seam-status", { state: group.missing ? "needs-person" : "signed" }),
               ]),
-              el("span", { class: "seam-row-detail" }, [
-                group.missing
-                  ? group.owners.length === 0
-                    ? "No owner is named for this group."
-                    : `Waiting for ${group.owners.join(" or ")}`
-                  : `Signed by ${group.signedBy.join(", ")}`,
-              ]),
-              el("seam-status", { state: group.missing ? "needs-person" : "signed" }),
-            ]),
+            ),
           ),
-        ),
-        el(
-          "ul",
-          { class: "seam-reasons" },
-          review.signatures.reasons.map((reason) => el("li", {}, [reason])),
-        ),
-      ]),
-    );
+          el("details", { class: "seam-explanation" }, [
+            el("summary", {}, ["How signatures are counted"]),
+            el(
+              "ul",
+              { class: "seam-reasons" },
+              review.signatures.reasons.map((reason) => el("li", {}, [reason])),
+            ),
+          ]),
+        ]),
+      );
 
     const checks = el("section", { class: "seam-stack-2", "aria-labelledby": "checks" }, [
       el("h2", { id: "checks", class: "seam-label" }, ["Checks on this commit"]),
     ]);
+    const failures = review.checks?.filter((check) => check.state === "failure") ?? [];
+    if (failures.length)
+      header.append(
+        notice(
+          `${failures.map((check) => check.name).join(", ")} failed. Approval does not clear a failed check. GitHub may block the merge.`,
+        ),
+      );
     if (review.checks === null) checks.append(notice("The checks could not be read."));
     else if (review.checks.length === 0) {
       checks.append(el("p", { class: "seam-muted" }, ["No check has reported yet."]));
@@ -390,28 +508,37 @@ export class SeamContract extends HTMLElement {
         el(
           "ul",
           { class: "seam-list" },
-          review.checks.map((check) =>
-            el("li", { class: "seam-group", "data-check": check.name }, [
-              el("span", { class: "seam-mono" }, [check.name]),
-              el("span", {}),
+          review.checks.map((check) => {
+            const url = evidenceUrl(check.url);
+            return el("li", { class: "seam-check", "data-check": check.name }, [
+              url
+                ? el("a", { class: "seam-mono seam-check-link", href: url }, [check.name])
+                : el("span", { class: "seam-mono" }, [check.name]),
               el("seam-status", { state: CHECK_STATES[check.state] }),
-            ]),
-          ),
+            ]);
+          }),
         ),
       );
     }
-    page.append(checks);
-    page.append(this.#actions(review, said));
+    if (failures.some((check) => !evidenceUrl(check.url)))
+      checks.append(el("p", { class: "seam-muted" }, ["Some failed checks have no details link."]));
+    evidence.append(checks, owners);
+    if (said)
+      page.append(el("p", { class: "seam-notice", role: "status", tabindex: "-1" }, [said]));
+    else page.append(this.#actions(review));
     page.append(
       el("div", {}, [el("seam-button", { href: "/contract.html" }, ["Back to the list"])]),
     );
     this.replaceChildren(page);
-    if (!review.canSign.allowed) {
-      // The reason is read out with each button, not only shown beside it. The buttons exist
-      // only once they are on the page.
-      for (const button of this.querySelectorAll("[data-signs] button")) {
-        button.setAttribute("aria-describedby", "why-not");
-      }
+    if (said) {
+      const status = this.querySelector("[role=status]");
+      if (status instanceof HTMLElement) status.focus();
+    }
+    for (const button of this.querySelectorAll("[data-signs] button")) {
+      button.setAttribute(
+        "aria-describedby",
+        review.canSign.allowed && review.open ? "review-effects" : "why-not",
+      );
     }
     this.setAttribute("ready", "");
   }
@@ -419,98 +546,113 @@ export class SeamContract extends HTMLElement {
   /**
    * Sign and decline. Someone who may not sign sees why, and the buttons do nothing.
    * @param {PullReview} review
-   * @param {string} said
    */
-  #actions(review, said) {
-    const status = el("p", { role: "status" }, [said]);
+  #actions(review) {
+    const status = el("p", { role: "status" });
     const errors = el("ul", { class: "seam-errors" });
-    const { canSign } = review;
-    const allowed = canSign.allowed && review.open;
-    const section = el("section", { class: "seam-form", "aria-labelledby": "signature" }, [
-      el("h2", { id: "signature", class: "seam-section" }, ["Your signature"]),
-      el("p", {}, [
-        review.viewer === null
-          ? "GitHub did not say who you are."
-          : canSign.allowed
-            ? `You are ${review.viewer.login}. You sign for ${canSign.groups.join(", ")}.`
-            : `You are ${review.viewer.login}.`,
-      ]),
-    ]);
-    if (!canSign.allowed)
-      section.append(el("p", { class: "seam-notice", id: "why-not" }, [canSign.reason]));
-    else if (!review.open) section.append(notice("A closed pull request cannot be signed."));
+    const account = review.viewer?.login ?? "";
+    const section = el(
+      "section",
+      { class: "seam-form seam-decision", "aria-labelledby": "signature" },
+      [
+        el("h2", { id: "signature", class: "seam-section" }, ["Your decision"]),
+        el("p", {}, [`GitHub account · ${account || "Unknown"}`]),
+        el("p", { class: "seam-mono" }, [`Commit ${review.headSha}`]),
+      ],
+    );
+    const sign = el("seam-button", { variant: "primary", "data-signs": "" }, ["Sign"]);
+    const decline = el("seam-button", { "data-signs": "" }, ["Decline"]);
+    const comment = /** @type {HTMLTextAreaElement} */ (
+      el("textarea", {
+        id: "review-comment",
+        class: "seam-input",
+        rows: "3",
+        "aria-describedby": "review-effects",
+      })
+    );
+    let locked = false;
+    /** @param {boolean} value */
+    function lock(value) {
+      locked = value;
+      for (const control of [sign, decline]) control.toggleAttribute("disabled", value);
+      comment.readOnly = value;
+    }
+    lock(!review.canSign.allowed || !review.open || !account);
 
-    /**
-     * @param {string} path
-     * @param {Record<string, string>} body
-     * @param {(after: PullReview) => string} done
-     */
-    const act = async (path, body, done) => {
-      status.textContent = "";
+    /** @param {"sign"|"decline"} path */
+    const act = async (path) => {
+      if (locked) return;
+      const text = comment.value.trim();
+      if (path === "decline" && !text) {
+        errors.replaceChildren(el("li", {}, ["Say why you are declining."]));
+        comment.focus();
+        return;
+      }
+      lock(true);
       errors.replaceChildren();
+      section.setAttribute("aria-busy", "true");
       try {
         /** @type {Awaited<ReturnType<typeof postData<PullReview>>>} */
         const result = await postData(`/api/pulls/${review.number}/${path}`, {
           headSha: review.headSha,
-          ...body,
+          viewer: account,
+          ...(path === "sign" ? { comment: text } : { reason: text }),
         });
-        if (result.ok) {
-          this.#review(result.body.data, done(result.body.data));
+        if (!result.ok) {
+          const error = result.body.error;
+          errors.append(el("li", {}, [error?.message ?? "GitHub refused the review."]));
+          if (
+            error?.code === "review/moved" ||
+            error?.code === "review/account-changed" ||
+            error?.code === "review/closed"
+          ) {
+            section.append(el("seam-button", { href: location.href }, ["Reload review"]));
+          } else if (error?.code === "server/github-failed") {
+            errors.append(
+              el("li", {}, [
+                "Check GitHub before reloading. The review may already have been posted.",
+              ]),
+            );
+          } else lock(false);
           return;
         }
-        errors.replaceChildren(
-          el("li", {}, [result.body.error?.message ?? "GitHub refused the review."]),
+        const after = result.body.data;
+        const remaining = after.signatures.missingGroups;
+        const outcome =
+          after.headSha !== review.headSha
+            ? "The head changed. Review the new commit separately."
+            : after.signatures.gate === "machine-code"
+              ? "Owner approval recorded."
+              : after.signatures.satisfied
+                ? "Every owner group has now signed."
+                : remaining.length
+                  ? `Still waiting for ${remaining.join(", ")}.`
+                  : "Additional signatures are required.";
+        this.#review(
+          after,
+          path === "sign"
+            ? `Signed as ${account} at commit ${shortBuild(review.headSha)}. ${outcome}`
+            : `Declined as ${account}, with your reason.`,
         );
-      } catch (error) {
-        errors.replaceChildren(
-          el("li", {}, [
-            `The review could not be sent: ${error instanceof Error ? error.message : error}`,
-          ]),
+      } catch {
+        errors.append(
+          el("li", {}, ["The review could not be confirmed. Check GitHub before reloading."]),
         );
+      } finally {
+        section.removeAttribute("aria-busy");
       }
     };
-
-    const sign = el("seam-button", { variant: "primary", "data-signs": "" }, ["Sign"]);
-    const reasonId = "decline-reason";
-    const reason = /** @type {HTMLTextAreaElement} */ (
-      el("textarea", { id: reasonId, class: "seam-input", rows: "3" })
-    );
-    const decline = el("seam-button", { "data-signs": "" }, ["Decline"]);
-    if (!allowed) {
-      sign.setAttribute("disabled", "");
-      decline.setAttribute("disabled", "");
-      reason.setAttribute("readonly", "");
-    }
-    sign.addEventListener("click", () =>
-      act("sign", {}, (after) =>
-        after.signatures.satisfied
-          ? `Signed as ${review.viewer?.login} at commit ${shortBuild(review.headSha)}. Every owner group has now signed.`
-          : `Signed as ${review.viewer?.login} at commit ${shortBuild(review.headSha)}. Still waiting for ${after.signatures.missingGroups.join(", ")}.`,
-      ),
-    );
-    decline.addEventListener("click", () => {
-      if (reason.value.trim() === "") {
-        status.textContent = "";
-        errors.replaceChildren(el("li", {}, ["Say why you are declining."]));
-        return;
-      }
-      void act(
-        "decline",
-        { reason: reason.value },
-        () => `Declined as ${review.viewer?.login}, with your reason.`,
-      );
-    });
-
+    sign.addEventListener("click", () => void act("sign"));
+    decline.addEventListener("click", () => void act("decline"));
     section.append(
-      el("p", { class: "seam-muted" }, [
-        "Signing posts an approving review on GitHub in your name, for this exact commit. Declining posts a review requesting changes, with your reason.",
-      ]),
-      el("div", {}, [sign]),
       el("div", { class: "seam-field" }, [
-        el("label", { for: reasonId }, ["Reason for declining"]),
-        reason,
+        el("label", { for: "review-comment" }, ["Review comment"]),
+        comment,
       ]),
-      el("div", {}, [decline]),
+      el("p", { class: "seam-muted", id: "review-effects" }, [
+        "Sign posts an approval on this commit with your optional comment. Decline requests changes and requires a reason. Both post to GitHub in your name.",
+      ]),
+      el("div", { class: "seam-inline" }, [sign, decline]),
       status,
       el("div", { role: "alert" }, [errors]),
     );

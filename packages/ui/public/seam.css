@@ -912,6 +912,88 @@ seam-drift {
   font-size: var(--seam-text-detail);
 }
 
+.seam-review-role {
+  font-weight: var(--seam-weight-strong);
+  padding-top: var(--seam-space-2);
+}
+
+.seam-review-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr);
+  gap: var(--seam-space-8);
+  align-items: start;
+}
+
+.seam-review-grid section {
+  align-items: stretch;
+}
+
+.seam-review-grid seam-button {
+  align-self: flex-start;
+}
+
+.seam-review-heading {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.seam-review-grid .seam-pre {
+  overflow-wrap: anywhere;
+}
+
+.seam-explanation summary {
+  cursor: pointer;
+  padding-block: var(--seam-space-3);
+  min-height: var(--seam-target);
+  font-size: var(--seam-text-detail);
+}
+
+.seam-check {
+  display: flex;
+  gap: var(--seam-space-3);
+  justify-content: space-between;
+  align-items: center;
+  min-height: var(--seam-target);
+  border-bottom: 1px solid var(--seam-color-border-soft);
+}
+
+.seam-check-link {
+  display: flex;
+  align-items: center;
+  color: inherit;
+  min-width: var(--seam-target);
+  min-height: var(--seam-target);
+  text-underline-offset: 3px;
+}
+
+.seam-review-grid .seam-group {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--seam-space-1);
+  padding: var(--seam-space-2) 0;
+}
+
+.seam-review-grid .seam-row-detail {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+.seam-decision {
+  max-width: none;
+  padding-top: var(--seam-space-5);
+  gap: var(--seam-space-2);
+}
+
+.seam-decision textarea {
+  resize: vertical;
+}
+
+@media (max-width: 1070px) {
+  .seam-review-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--seam-space-6);
+  }
+}
+
 .seam-proposal {
   display: flex;
   flex-wrap: wrap;
