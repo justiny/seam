@@ -25,13 +25,14 @@ export async function buildCloudflare(root: string) {
   const checkout = join(output, "checkout");
   buildDemo(checkout);
   const path = join(checkout, "index.html");
-  writeFileSync(
-    path,
-    readFileSync(path, "utf8").replace(
-      '<header class="seam-bar">',
-      '<header class="seam-bar"><a class="seam-button" href="/">Carbon pilot</a>',
-    ),
-  );
+  const anchor = '<li><a href="#history">History</a></li>';
+  const demo = readFileSync(path, "utf8");
+  if (!demo.includes(anchor)) {
+    throw new Error(
+      "The checkout demo's navigation changed: the Carbon pilot link has nowhere to go.",
+    );
+  }
+  writeFileSync(path, demo.replace(anchor, `${anchor}<li><a href="/">Carbon pilot</a></li>`));
   writeFileSync(
     join(output, "404.html"),
     '<!doctype html><html lang="en"><title>Seam · Page missing</title><a href="/">Return to the Carbon pilot</a></html>',

@@ -1,6 +1,6 @@
 # 0046 · Serve the public demo at the root of Cloudflare Pages
 
-See [0054](0054-cloudflare-carbon.md) for the current Carbon routes and build requirements.
+See [0056](0056-cloudflare-carbon.md) for the current Carbon routes and build requirements.
 
 Use [Pages Git integration](https://developers.cloudflare.com/pages/configuration/git-integration/github-integration/) for production from `main` and preview deployments from branches. Cloudflare assigns the default `pages.dev` hostname. The [GitHub Pages demo](https://justiny.github.io/seam/demo/) and the checkout fixture used by the deployment scanner stay where they are.
 

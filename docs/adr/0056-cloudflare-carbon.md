@@ -1,6 +1,6 @@
-# 0054 · Publish a common Carbon review on Cloudflare Pages
+# 0056 · Publish a common Carbon review on Cloudflare Pages
 
-[Desktop review](0054/review.png) · [Phone follow-through](0054/phone.png) · [Try the pilot](https://seam-demo.pages.dev/)
+[Desktop review](0056/review.png) · [Phone follow-through](0056/phone.png) · [Try the pilot](https://seam-demo.pages.dev/)
 
 This supersedes the Cloudflare root and build instructions in [0046](0046-cloudflare-pages.md). GitHub Pages continues to serve the checkout fixture and its separate demo.
 
