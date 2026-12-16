@@ -347,7 +347,7 @@ function Decision({ pair, sample }: { pair: Pair; sample: boolean }) {
               <p>
                 Keep the downloaded file. Open it in{" "}
                 <a
-                  href={hosted ? "/follow-through/" : "./index.html#history"}
+                  href={hosted ? "/pilot/follow-through/" : "./index.html#history"}
                   target="_blank"
                   rel="noreferrer"
                 >

@@ -6,10 +6,10 @@ export function PilotNav({ sample = false }: { sample?: boolean }) {
         <span>{sample ? "Fictional example" : "Carbon pilot · Fictional data"}</span>
         <nav aria-label="Decision pilot">
           {[
-            ["/", "1. Review"],
-            ["/compare/", "2. Compare responses"],
-            ["/follow-through/", "3. Follow-through"],
-            ["/checkout/", "Checkout demo"],
+            ["/pilot/", "1. Review"],
+            ["/pilot/compare/", "2. Compare responses"],
+            ["/pilot/follow-through/", "3. Follow-through"],
+            ["/", "Seam demo"],
           ].map(([href, label]) =>
             location.pathname === href ? (
               <b aria-current="page" key={href}>

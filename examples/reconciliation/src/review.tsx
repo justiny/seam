@@ -330,14 +330,14 @@ function Review() {
             <strong>Seam</strong>
             <span>Local pilot · Fictional team</span>
             <a
-              href={hosted ? "/follow-through/" : "./index.html#history"}
+              href={hosted ? "/pilot/follow-through/" : "./index.html#history"}
               target="_blank"
               rel="noreferrer"
             >
               Follow-through →
             </a>
             <a
-              href={hosted ? "/compare/" : "./index.html#together"}
+              href={hosted ? "/pilot/compare/" : "./index.html#together"}
               target="_blank"
               rel="noreferrer"
             >
@@ -449,7 +449,7 @@ function Review() {
           </p>
           <a
             className="launch"
-            href={hosted ? "/compare/" : "./index.html#together"}
+            href={hosted ? "/pilot/compare/" : "./index.html#together"}
             target="_blank"
             rel="noreferrer"
           >
@@ -461,17 +461,11 @@ function Review() {
   );
 }
 const root = document.getElementById("root");
-if (
-  hosted &&
-  location.pathname === "/" &&
-  /^#(overview|findings|components|reviews|history|research)(\/|$)/.test(location.hash)
-) {
-  location.replace("/checkout/" + location.hash);
-} else if (root)
+if (root)
   createRoot(root).render(
-    (hosted ? location.pathname === "/follow-through/" : location.hash === "#history") ? (
+    (hosted ? location.pathname === "/pilot/follow-through/" : location.hash === "#history") ? (
       <History />
-    ) : (hosted ? location.pathname === "/compare/" : location.hash === "#together") ? (
+    ) : (hosted ? location.pathname === "/pilot/compare/" : location.hash === "#together") ? (
       <Together />
     ) : (
       <Review />
