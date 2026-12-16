@@ -1,0 +1,22 @@
+# Northline Finance · Payment reconciliation
+
+A practice batch with four invoices and twelve incoming payments, built with IBM Carbon React. All records are fictional. The app has no bank connection, sign-in, analytics or shared history. Reloading clears your session.
+
+From the repository root with Node 26 and npm 11.19 or newer, run `npm ci` and then `npm run pilot`. Open [the local workspace](http://127.0.0.1:4174/). The offline bundle also works directly from its extracted `index.html`.
+
+## Try it before reading the implementation
+
+1. Find the payment for Atlas Supply North. Check what distinguishes it from the others for the same amount. Click a row or tab to the payer and press Enter.
+2. Switch between Standard and Compact. Does the same evidence remain visible? Try a narrow window. Decide whether to match or hold the transfer.
+3. For Keystone Freight, compare the two payments. If you hold one, leave a note that would help a colleague resolve the question.
+4. Finish the batch, inspect the history and undo the last action. Reset to try the other layout first.
+
+The invoice queue advances in order. A match requires agreement on payer, reference and amount. Even when all three agree, you can hold the transfer. Both actions reserve it for that invoice. Undo works back through the batch in reverse order. Eight other payments can remain when all four invoices have been reviewed.
+
+## Bring the decision back to the team
+
+Operations wants more transfers visible. Finance controls wants reviewers to catch similar names and incomplete references. An agent can deliver a denser table exactly as requested while missing the second priority.
+
+Ask each reviewer which details they used, which ones they nearly missed and where they would allow Compact. Keep their reasons separate. Switching density here only changes this view. Neither layout has been adopted as policy.
+
+[Selection and measurements](../../docs/adr/0047-reference-system.md) · [Scope and screenshots](../../docs/adr/0048-reconciliation.md)

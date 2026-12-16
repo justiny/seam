@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "jsx": "react-jsx", "allowImportingTsExtensions": true },
+  "include": ["*.ts", "src/**/*.tsx", "src/**/*.ts"]
+}
