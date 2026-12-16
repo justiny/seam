@@ -1050,7 +1050,7 @@ seam-agreement .seam-input {
 
 .seam-review-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr);
+  grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr);
   gap: var(--seam-space-8);
   align-items: start;
 }
@@ -1064,10 +1064,41 @@ seam-agreement .seam-input {
 }
 
 .seam-review-heading {
-  font-size: 20px;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.seam-review-heading .seam-mono {
+  color: var(--seam-color-text-muted);
+}
+.seam-owner-progress {
+  display: flex;
+  gap: 4px;
+}
+.seam-owner-progress span {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--seam-radius-pill);
+  background: var(--seam-color-pass);
+}
+.seam-owner-progress [data-state="needs-person"] {
+  background: var(--seam-color-needs-person);
+}
+.seam-review-page {
+  max-width: none;
+}
+.seam-review-page h2 {
+  font-size: 22px;
   letter-spacing: -0.02em;
 }
-
+.seam-review-grid .seam-stack-6 {
+  min-width: 0;
+}
+.seam-review-grid .seam-list {
+  min-width: 0;
+}
 .seam-review-grid .seam-pre {
   overflow-wrap: anywhere;
 }
@@ -1081,6 +1112,7 @@ seam-agreement .seam-input {
 
 .seam-check {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--seam-space-3);
   justify-content: space-between;
   align-items: center;
@@ -1097,12 +1129,6 @@ seam-agreement .seam-input {
 .seam-review-grid .seam-row-detail {
   grid-row: 2;
   grid-column: 1 / -1;
-}
-
-.seam-decision {
-  max-width: none;
-  padding-top: var(--seam-space-5);
-  gap: var(--seam-space-2);
 }
 
 .seam-decision textarea {
@@ -1366,4 +1392,75 @@ seam-status[badge] {
 }
 .seam-split-detail .seam-facts dd {
   font-size: var(--seam-text-detail);
+}
+
+.seam-hero.seam-review-header p {
+  margin: 0;
+  font-size: var(--seam-text-detail);
+}
+.seam-hero.seam-review-header .seam-review-role {
+  max-width: 68ch;
+  font-size: clamp(16px, 1.5vw, 20px);
+}
+.seam-hero.seam-review-header h1 {
+  margin-top: 12px;
+  max-width: 30ch;
+}
+.seam-hero.seam-review-header .seam-notice {
+  margin-top: 8px;
+}
+.seam-review-header .seam-verdict {
+  padding-block: 4px;
+}
+
+.seam-comparison dl {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 8px 0 0;
+}
+.seam-comparison .seam-stat {
+  min-width: 0;
+  max-width: 100%;
+}
+.seam-comparison .seam-stat:first-child {
+  color: var(--seam-color-text-muted);
+}
+.seam-comparison .seam-stat:first-child dd::after {
+  content: " →" / "";
+  font-size: 0.7em;
+}
+.seam-changes [data-contract] {
+  border-top: 1px solid var(--seam-color-border);
+  padding-top: 16px;
+}
+.seam-review-grid [data-contract] h3 {
+  font-size: var(--seam-text-detail);
+  color: var(--seam-color-text-soft);
+}
+.seam-review-grid .seam-rationale {
+  background: var(--seam-color-surface);
+}
+.seam-rationale .seam-link {
+  align-self: flex-start;
+}
+.seam-review-grid .seam-decision[data-state="needs-person"] {
+  border-color: color-mix(in srgb, var(--seam-color-needs-person) 36%, transparent);
+}
+.seam-review-grid .seam-decision .seam-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.seam-rationale .seam-link::after {
+  content: "→" / "";
+  transform: rotate(-45deg);
+}
+.seam-decision textarea::placeholder {
+  color: var(--seam-color-text-muted);
+  opacity: 1;
+}
+.seam-review-grid .seam-card .seam-muted {
+  color: var(--seam-color-text-muted);
 }

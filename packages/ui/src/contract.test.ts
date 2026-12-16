@@ -158,7 +158,11 @@ test("the reviewer sees scope, source, failed checks and exact account before ac
     const role = await page.locator(".seam-review-role").boundingBox();
     assert.ok(role && role.y + role.height < 844);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-    assert.ok(await page.getByText(`Maximum features · ${LIMIT} → 8`).isVisible());
+    assert.ok(await page.getByText("Maximum features", { exact: true }).isVisible());
+    assert.deepEqual(await page.locator(".seam-comparison dd").allTextContents(), [
+      String(LIMIT),
+      "8",
+    ]);
     assert.ok(
       await page.getByText("Keep all eight features visible.", { exact: true }).isVisible(),
     );
@@ -684,5 +688,77 @@ test("Overview offers only the viewer's outstanding concern and falls back to te
   assert.ok(await home.getByText("Team reviews").isVisible());
   await home.getByRole("link", { name: /Raise the feature limit/ }).click();
   await page.waitForURL(/contract.html\?pull=7/);
+  await page.close();
+});
+
+test("the decision follows the evidence and owner progress stays independent of checks", async () => {
+  const fake = github("ana");
+  const detail = fake.details.get(7);
+  assert.ok(detail);
+  detail.reviews.push({
+    login: "ben",
+    bot: false,
+    state: "APPROVED",
+    commitId: HEAD,
+    submittedAt: "2026-12-14T00:00:00Z",
+  });
+  const url = await serve(fake);
+  for (const width of [320, 390, 768, 1360]) {
+    const { page } = await open(url, "?pull=7", { width, height: 844 });
+    assert.ok(await page.getByText("1 of 3 signed").isVisible());
+    assert.ok(await page.getByText("1 of 3 passed").isVisible());
+    assert.deepEqual(
+      await page
+        .locator(".seam-owner-progress span")
+        .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-state"))),
+      ["needs-person", "signed", "needs-person"],
+    );
+    assert.ok(
+      await page.getByRole("button", { name: "Sign for appearance", exact: true }).isVisible(),
+    );
+    const decision = await page.locator(".seam-decision").boundingBox();
+    const checks = await page.locator("section[aria-labelledby=checks]").boundingBox();
+    assert.ok(checks && decision && decision.y >= checks.y + checks.height);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    const cells = page.locator("[data-contract] tbody td");
+    assert.deepEqual(
+      await cells.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-label"))),
+      ["Change", "Before", "After"],
+    );
+    assert.equal(
+      await page.locator(".seam-scroll").evaluate((n) => n.scrollWidth > n.clientWidth),
+      false,
+    );
+    assert.deepEqual(await violations(page), []);
+    assert.deepEqual(await smallTargets(page), []);
+    await page.close();
+  }
+  assert.deepEqual(fake.posted, []);
+});
+
+test("an empty check list and multiple changed requirements get no invented totals or comparison", async () => {
+  const fake = github("ana");
+  fake.commitChecks.set(HEAD, []);
+  fake.files.set(
+    `${HEAD}:${PATH}`,
+    formatSigned({
+      ...raised,
+      requirements: raised.requirements.map((r) =>
+        r.kind === "min-size" ? { ...r, width: r.width + 2 } : r,
+      ),
+    }),
+  );
+  const { page } = await open(await serve(fake), "?pull=7", { width: 390, height: 844 });
+  assert.ok(await page.getByText("No check has reported yet.").isVisible());
+  assert.equal(
+    await page.locator("section[aria-labelledby=checks] .seam-review-heading span").count(),
+    0,
+  );
+  assert.equal(await page.locator(".seam-comparison").count(), 0);
+  assert.equal(await page.locator("[data-contract] tbody tr").count(), 2);
+  assert.equal(
+    await page.locator(".seam-scroll").evaluate((n) => n.scrollWidth > n.clientWidth),
+    false,
+  );
   await page.close();
 });
