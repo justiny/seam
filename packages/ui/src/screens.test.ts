@@ -411,9 +411,13 @@ test("an approval leaves the agreement ahead of code until a later matching scan
     `${started.url}/agreement.html?component=plan-card&requirement=features-max`,
     "seam-agreement",
   );
-  assert.match(
-    await page.locator("seam-agreement").innerText(),
-    /Failed · Expected 5 · Observed 7/,
+  assert.equal(
+    await page.locator('[data-scenario="checkout-default"] seam-status').textContent(),
+    "Failed",
+  );
+  assert.deepEqual(
+    await page.locator('[data-scenario="checkout-default"] .seam-stat').allTextContents(),
+    ["Expected5", "Observed7"],
   );
   await page.getByRole("link", { name: "Decision history for ccccccc" }).press("Enter");
   await page.waitForSelector("seam-ledger[ready]");
@@ -426,9 +430,13 @@ test("an approval leaves the agreement ahead of code until a later matching scan
   assert.ok(rebuildIndex(join(root, "seam.db"), join(root, "seam-bundles")).ok);
   await page.reload();
   await page.waitForSelector("seam-agreement[ready]");
-  assert.match(
-    await page.locator("seam-agreement").innerText(),
-    /Passed · Expected 5 · Observed 5/,
+  assert.equal(
+    await page.locator('[data-scenario="checkout-default"] seam-status').textContent(),
+    "Passed",
+  );
+  assert.deepEqual(
+    await page.locator('[data-scenario="checkout-default"] .seam-stat').allTextContents(),
+    ["Expected5", "Observed5"],
   );
   assert.equal(
     await page.getByRole("link", { name: "Scan record (JSON)" }).getAttribute("href"),
@@ -604,9 +612,9 @@ test("the ledger lists signed changes, reviews and scans, newest first, by day",
   const page = await ledger();
   assert.deepEqual(await entries(page), ALL);
   assert.deepEqual(await page.locator("h2.seam-day").allTextContents(), [
-    "Monday, December 14",
-    "Sunday, December 13",
-    "Saturday, December 12",
+    "Monday, December 14, 2026",
+    "Sunday, December 13, 2026",
+    "Saturday, December 12, 2026",
   ]);
   assert.equal(await page.locator("[role=status]").textContent(), "5 entries.");
   assert.equal(
@@ -620,6 +628,47 @@ test("the ledger lists signed changes, reviews and scans, newest first, by day",
       .evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
     ["https://example.test/pull/7", "https://example.test/pull/7"],
   );
+  await page.close();
+});
+
+test("History keeps matching weekdays in different years separate", async () => {
+  const started = await startServer({
+    root: sampleRoot([bundle(RUN_1, BUILD_1, padding)]),
+    port: 0,
+    signedChanges: () =>
+      changes.map((change, i) => ({
+        ...change,
+        time: i === 0 ? change.time : "2020-12-13T10:00:00.000Z",
+      })),
+  });
+  servers.push(started.server);
+  const page = await ledger(started.url, "");
+  assert.deepEqual(await page.locator("h2.seam-day").allTextContents(), [
+    "Sunday, December 13, 2026",
+    "Sunday, December 13, 2020",
+  ]);
+  await page.close();
+});
+
+test("clearing a commit keeps the current History filters and return path", async () => {
+  const from = "/agreement.html?component=plan-card";
+  const page = await ledger(base, `?commit=${"c".repeat(40)}&from=${encodeURIComponent(from)}`);
+  await page.setViewportSize({ width: 320, height: 844 });
+  for (const name of ["All activity", "plan-card", "Scripts and agents"]) {
+    await page.getByRole("button", { name, exact: true }).press("Space");
+  }
+  assert.deepEqual(await entries(page), []);
+  await page.getByRole("link", { name: "Clear commit filter" }).press("Enter");
+  await page.waitForSelector("seam-ledger[ready]");
+  assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
+    view: "activity",
+    scope: "plan-card",
+    who: "automated",
+    from,
+  });
+  assert.deepEqual(await entries(page), ALL.slice(0, 2));
+  assert.equal(await page.getByText("Automated", { exact: true }).count(), 2);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.close();
 });
 

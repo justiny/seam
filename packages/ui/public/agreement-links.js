@@ -14,7 +14,9 @@ export function statement(r) {
     case "min-size":
       return `The ${r.part} is at least ${r.width} by ${r.height} px.`;
     case "max-count":
-      return `The ${r.part} holds at most ${r.max} of "${r.selector}".`;
+      return r.selector === "li"
+        ? `The ${r.part} section can contain at most ${r.max} list ${r.max === 1 ? "item" : "items"}.`
+        : `The ${r.part} section can contain at most ${r.max} elements matching "${r.selector}".`;
     case "largest-text":
       return `The ${r.part} has larger text than the ${r.than.join(", ")}.`;
     case "accessible-name":

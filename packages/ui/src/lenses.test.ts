@@ -580,3 +580,158 @@ test("an unavailable component offers a way back to a real component", async () 
   await page.getByRole("heading", { name: "plan-card", exact: true }).waitFor();
   await page.close();
 });
+
+test("Structure follows the selected scenario without replacing the local proposal", async () => {
+  const page = await open(await serve(sampleRoot()), "?lens=structure", {
+    width: 320,
+    height: 844,
+  });
+  const inspector = page.locator(".seam-scenario");
+  await page.getByLabel("Why").fill("Keep the choice visible");
+  await inspector.getByRole("button", { name: "checkout-long-list" }).press("Enter");
+  assert.equal(new URL(page.url()).searchParams.get("scenario"), "checkout-long-list");
+  assert.equal(await inspector.locator("[aria-pressed=true]").textContent(), "checkout-long-list");
+  assert.equal(
+    await page.locator('[data-selected][data-scenario="checkout-long-list"]').count(),
+    IDS.length,
+  );
+  assert.ok(await inspector.getByText("fixture missing").isVisible());
+  const item = page.locator('[data-requirement="features-max"]');
+  await item.locator("summary").press("Enter");
+  assert.ok(await item.locator(".seam-history").isVisible());
+  assert.equal(
+    await item.locator(".seam-scroll").evaluate((n) => n.scrollWidth - n.clientWidth),
+    0,
+  );
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  assert.deepEqual(await violations(page), []);
+  assert.deepEqual(await smallTargets(page), []);
+  await page.getByRole("tab", { name: "Canvas" }).click();
+  assert.equal(await page.locator("iframe").getAttribute("width"), "390");
+  await page.goBack();
+  await page.goBack();
+  assert.equal(await inspector.locator("[aria-pressed=true]").textContent(), "checkout-default");
+  assert.equal(await page.getByLabel("Why").inputValue(), "Keep the choice visible");
+  await page.close();
+});
+
+test("the component summary and rows agree on stale, ambiguous, pending and excepted checks", async () => {
+  const url = await serve(sampleRoot());
+  for (const mode of ["stale", "duplicate", "pending", "exception"]) {
+    const page = await browser.newPage();
+    await page.route("https://example.test/**", (r) => r.fulfill({ body: "" }));
+    await page.route("**/api/lenses/plan-card", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const data = body.data;
+      if (mode === "stale") data.scan.revision--;
+      if (mode === "duplicate") data.observations.push(data.observations[MAX]);
+      if (mode === "pending") data.scan.pending = true;
+      if (mode === "exception") {
+        data.scenarios[1].checked = true;
+        data.observations.push({
+          ...data.observations[MAX],
+          scenario: "checkout-long-list",
+          outcome: "fail",
+          observed: "7",
+        });
+      }
+      await route.fulfill({ json: body });
+    });
+    await page.goto(`${url}/lenses.html?lens=structure`);
+    await page.waitForSelector("seam-lenses[ready]");
+    const summary = await page.locator(".seam-component-summary").innerText();
+    const passes = await page.locator(".seam-scenario-results seam-status[state=pass]").count();
+    const eligible = observations.filter((o) => o.outcome === "pass").length;
+    assert.equal(passes, mode === "exception" ? eligible : mode === "duplicate" ? eligible - 1 : 0);
+    assert.ok(
+      summary.startsWith(`${passes} of ${IDS.length * contract.scenarios.length} checks passed`),
+      summary,
+    );
+    if (mode === "exception") {
+      assert.match(summary, /1 failed.*signed exception/);
+      assert.equal(await page.locator(".seam-scenario-results seam-status[state=fail]").count(), 1);
+    }
+    if (mode === "pending") assert.ok(summary.includes(`${eligible} awaiting rollout`));
+    if (mode === "duplicate") assert.ok(summary.includes(`${IDS.length + 1} unverified`));
+    await page.close();
+  }
+});
+
+test("agreement selection keeps the scenario, return path and signed exception in scope", async () => {
+  const scan = structuredClone(bundle);
+  scan.coverage.checked.push("checkout-long-list");
+  scan.coverage.notChecked = [];
+  const limit = scan.observations[MAX];
+  assert.ok(limit);
+  scan.observations.push({
+    ...limit,
+    scenario: "checkout-long-list",
+    outcome: "fail",
+    expected: "≤5",
+    observed: "7",
+  });
+  const root = sampleRoot(false);
+  mkdirSync(join(root, "seam-bundles"));
+  writeFileSync(join(root, "seam-bundles", `${RUN}.json`), JSON.stringify(scan));
+  assert.ok(rebuildIndex(join(root, "seam.db"), join(root, "seam-bundles")).ok);
+  const url = await serve(root);
+  const from = "/lenses.html?component=plan-card&lens=structure&scenario=checkout-long-list";
+  const query = new URLSearchParams({
+    component: contract.id,
+    scenario: "checkout-long-list",
+    requirement: "padding-binding",
+    from,
+  });
+  const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
+  await page.goto(`${url}/agreement.html?${query}`);
+  const options = page.getByRole("navigation", { name: "Requirements" });
+  assert.equal(await options.locator("[aria-current]").textContent(), "padding-binding");
+  assert.ok(await page.getByText("space.6 = 24px").isVisible());
+  await options.getByRole("link", { name: "features-max" }).press("Enter");
+  await page.waitForURL(/requirement=features-max/);
+  await page.waitForSelector("seam-agreement[ready]");
+  const results = page.locator(".agreement-result");
+  assert.equal(await results.first().getAttribute("data-scenario"), "checkout-long-list");
+  assert.equal(await results.first().locator("seam-status").textContent(), "Failed");
+  assert.equal(await results.first().locator(".agreement-exception").count(), 1);
+  assert.equal(await results.last().locator(".agreement-exception").count(), 0);
+  assert.equal(
+    await page.getByRole("link", { name: "Back to Components" }).getAttribute("href"),
+    from,
+  );
+  for (const width of [1360, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.deepEqual(await violations(page), []);
+    assert.deepEqual(await smallTargets(page), []);
+  }
+  await page
+    .getByRole("combobox", { name: "Requirement" })
+    .selectOption("keyboard-and-screen-reader");
+  await page.waitForURL(/requirement=keyboard-and-screen-reader/);
+  await page.waitForSelector("seam-agreement[ready]");
+  assert.equal(await page.locator('seam-status[state="needs-person"]').count(), 1);
+  assert.equal(new URL(page.url()).searchParams.get("scenario"), "checkout-long-list");
+  assert.equal(new URL(page.url()).searchParams.get("from"), from);
+  await page.close();
+});
+
+test("a removed requirement cannot silently select another agreement", async () => {
+  const url = await serve(sampleRoot());
+  const page = await browser.newPage();
+  await page.goto(`${url}/agreement.html?component=plan-card&requirement=removed`);
+  await page.waitForSelector("seam-agreement[ready]");
+  assert.ok(
+    await page.getByText("This requirement is unavailable in the current agreement.").isVisible(),
+  );
+  assert.equal(
+    await page.locator(".agreement-result, .agreement-options [aria-current]").count(),
+    0,
+  );
+  assert.equal(
+    await page.getByRole("link", { name: "Component overview" }).getAttribute("href"),
+    "/lenses.html?component=plan-card",
+  );
+  await page.close();
+});

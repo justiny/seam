@@ -245,6 +245,10 @@ seam-button {
   cursor: pointer;
 }
 
+.history-filters .seam-button {
+  padding-inline: 12px;
+}
+
 .seam-button:hover {
   border-color: var(--seam-color-text-muted);
   background: var(--seam-color-surface-sunken);
@@ -772,70 +776,151 @@ seam-drift {
   border-radius: var(--seam-radius);
 }
 
-/* Activity: entries grouped by day. */
+/* History */
+.history-heading,
+.history-filters,
+.history-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--seam-space-3);
+}
 
-.seam-day {
-  padding-bottom: var(--seam-space-2);
+.history-heading h1 {
+  font-size: clamp(36px, 5vw, 56px);
+  line-height: 1.1;
+}
+
+.history-filters,
+.history-context,
+.seam-snapshot {
+  background: var(--seam-color-surface-sunken);
+  border: 1px solid var(--seam-color-border);
+  border-radius: var(--seam-radius-panel);
+  padding: var(--seam-space-3) var(--seam-space-4);
+  overflow-wrap: anywhere;
+}
+
+.history-filters .seam-label {
+  min-width: 0;
+  margin-right: var(--seam-space-2);
+}
+.history-context p {
+  flex: 1 1 28rem;
+}
+.seam-snapshot summary {
+  min-height: var(--seam-target);
+  padding-block: var(--seam-space-3);
+  cursor: pointer;
+}
+.seam-snapshot:where([open]) summary {
   border-bottom: 1px solid var(--seam-color-border);
+  margin-bottom: var(--seam-space-4);
+}
+.seam-record-text {
+  max-width: 100%;
+}
+.seam-day {
+  font-size: 20px;
+  letter-spacing: -0.02em;
 }
 
 .seam-list-flush {
   border-top: 0;
 }
-
-.seam-snapshot {
-  overflow-wrap: anywhere;
-  border-bottom: 1px solid var(--seam-color-border);
-  padding-bottom: var(--seam-space-3);
-}
-.seam-snapshot summary {
-  min-height: var(--seam-target);
-  padding-block: var(--seam-space-3);
-  font-weight: var(--seam-weight-medium);
-  cursor: pointer;
-}
-.seam-record-text {
-  max-width: 100%;
-}
 .seam-entry {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) auto;
-  gap: var(--seam-space-2) var(--seam-space-4);
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  gap: var(--seam-space-3) var(--seam-space-5);
   align-items: start;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--seam-color-border-soft);
+  padding: var(--seam-space-5) 0;
+  border-top: 1px solid var(--seam-color-border);
 }
 
+.history-stamp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--seam-space-1);
+}
 .seam-entry-time {
   font-family: var(--seam-font-mono);
   font-size: var(--seam-text-small);
-  color: var(--seam-color-text-muted);
+  color: var(--seam-color-text-soft);
   line-height: 21px;
 }
 
 .seam-entry-body {
+  position: relative;
+  padding-left: var(--seam-space-5);
+  border-left: 1px solid var(--seam-color-border-strong);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--seam-space-1);
   overflow-wrap: anywhere;
 }
 
+.seam-entry-body::before {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  top: 6px;
+  left: -4.5px;
+  border-radius: 50%;
+  background: var(--seam-color-text-muted);
+}
+.seam-entry[data-kind="scan"] .seam-entry-body::before,
+.seam-entry[data-kind="delegated"] .seam-entry-body::before {
+  border-radius: 1px;
+}
 .seam-entry-who {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--seam-space-2);
   font-size: var(--seam-text-detail);
-  color: var(--seam-color-text-muted);
+}
+.history-action {
+  font-weight: var(--seam-weight-medium);
+}
+.seam-entry-body > div {
+  margin-top: var(--seam-space-2);
+  gap: var(--seam-space-2);
 }
 
 @media (max-width: 720px) {
-  .seam-pair {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
+  .seam-pair,
   .seam-entry {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .history-stamp {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--seam-space-3);
+  }
+  .seam-entry > seam-button {
+    margin-left: var(--seam-space-5);
+  }
+  .history-views {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+  .history-views .seam-button {
+    width: 100%;
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+  .history-filters {
+    padding: var(--seam-space-2);
+    gap: 4px;
+  }
+  .history-filters .seam-button {
+    padding-inline: 8px;
+  }
+  .history-filters .seam-filter {
+    gap: 0;
   }
 }
 
@@ -1463,4 +1548,382 @@ seam-status[badge] {
 }
 .seam-review-grid .seam-card .seam-muted {
   color: var(--seam-color-text-muted);
+}
+
+/* Components keeps the live viewport at the size declared by the scenario. */
+.seam-components {
+  max-width: none;
+}
+.seam-hero.seam-component-header h1 {
+  margin-top: 14px;
+}
+.seam-hero.seam-component-header .seam-muted {
+  font-size: var(--seam-text-detail);
+  margin-top: 0;
+}
+.seam-component-header {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.seam-component-header .seam-component-summary {
+  max-width: 64ch;
+  margin: 4px 0 12px;
+}
+.seam-components .seam-structure {
+  display: grid;
+  grid-template-columns: minmax(0, 2.5fr) minmax(290px, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.seam-matrix {
+  border: 1px solid var(--seam-color-border);
+  border-radius: var(--seam-radius-panel);
+  overflow: clip;
+}
+.seam-matrix [data-part] {
+  gap: 0;
+}
+.seam-matrix .seam-part {
+  padding: 14px 20px;
+  background: var(--seam-color-surface-sunken);
+  border-color: var(--seam-color-border);
+}
+.seam-matrix .seam-part span {
+  color: var(--seam-color-text-muted);
+}
+.seam-matrix article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 8px 20px;
+  padding: 20px;
+  font-size: var(--seam-text-detail);
+}
+.seam-matrix article:last-child {
+  border-bottom: 0;
+}
+.seam-scenario-results {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 16px;
+}
+.seam-scenario-results > [data-scenario] {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.seam-scenario-results .seam-mono {
+  color: var(--seam-color-text-muted);
+  font-size: 12px;
+}
+.seam-scenario-results strong {
+  font: 500 14px / 1.5 var(--seam-font-mono);
+}
+.seam-matrix details {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.seam-matrix summary {
+  line-height: var(--seam-target);
+  min-height: var(--seam-target);
+  cursor: pointer;
+  color: var(--seam-color-text-soft);
+}
+.seam-matrix .seam-scroll {
+  margin-block: 8px 16px;
+}
+.seam-matrix .seam-requirement-id {
+  font: 500 16px / 1.4 var(--seam-font-mono);
+}
+.seam-scenario .seam-facts {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  gap: 12px;
+}
+.seam-scenario .seam-facts > div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+.seam-scenario .seam-facts dd {
+  font: 400 13px / 1.5 var(--seam-font-mono);
+}
+.seam-scenario .seam-stack-2 {
+  min-width: 0;
+}
+.seam-components .seam-filter {
+  gap: 4px;
+}
+.seam-components .seam-frame {
+  grid-column: 1;
+  grid-row: 1 / span 4;
+  background: var(--seam-color-surface-sunken);
+}
+.seam-components iframe {
+  margin-inline: auto;
+}
+.seam-stage {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 18px 28px;
+  align-items: start;
+  grid-template-rows: auto auto auto 1fr;
+}
+.seam-stage > :not(.seam-frame) {
+  grid-column: 2;
+}
+.seam-stage:not(:has(.seam-frame)) {
+  display: flex;
+  flex-direction: column;
+}
+.seam-stage .seam-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+@media (max-width: 850px) {
+  .seam-stage {
+    display: flex;
+    flex-direction: column;
+  }
+  .seam-stage > * {
+    max-width: 100%;
+  }
+  .seam-components .seam-frame {
+    width: 100%;
+  }
+}
+.seam-scenario-results [data-selected] .seam-mono {
+  color: var(--seam-color-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.seam-scenario .seam-link::after {
+  content: "→" / "";
+  transform: rotate(-45deg);
+}
+@media (min-width: 1051px) and (min-height: 700px) {
+  .seam-scenario {
+    position: sticky;
+    top: 20px;
+  }
+}
+.seam-components .seam-facts {
+  width: 100%;
+}
+.seam-components .seam-code {
+  width: max-content;
+  min-width: 100%;
+  background: var(--seam-color-surface);
+}
+.seam-components .seam-code-marked {
+  background: var(--seam-color-surface-selected);
+}
+.seam-components [data-source] {
+  width: 100%;
+}
+.seam-draft-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 16px;
+}
+.seam-draft-fields .seam-fields {
+  display: contents;
+}
+.seam-components .seam-draft .seam-input {
+  width: 100%;
+  min-width: 0;
+}
+.seam-draft .seam-patch {
+  max-width: 100%;
+}
+.seam-components .seam-draft {
+  gap: 18px;
+}
+.seam-components .seam-draft .seam-section {
+  font-size: 24px;
+}
+@media (max-width: 1050px) {
+  .seam-components .seam-structure {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .seam-scenario .seam-facts {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .seam-matrix article {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+  .seam-scenario-results {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+
+/* Current agreement. Keep the signed terms above the observations and their provenance. */
+.seam-inspection {
+  max-width: 1160px;
+}
+.seam-inspection-body .seam-hero {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.seam-inspection-body .seam-hero h1 {
+  font-family: var(--seam-font-display);
+}
+.agreement-picker {
+  min-width: 0;
+}
+.agreement-picker label {
+  color: var(--seam-color-text-muted);
+}
+.agreement-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px;
+  background: var(--seam-color-surface-sunken);
+  border: 1px solid var(--seam-color-border);
+  border-radius: 26px;
+}
+.agreement-picker .agreement-options a {
+  flex: 1 1 auto;
+  min-width: var(--seam-target);
+  min-height: var(--seam-target);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: var(--seam-text-detail);
+  color: var(--seam-color-text-soft);
+  border-radius: var(--seam-radius-pill);
+  padding: 0 12px;
+  text-decoration: none;
+}
+.agreement-options a:hover {
+  background: var(--seam-color-surface-selected);
+}
+.agreement-options a[aria-current] {
+  background: var(--seam-color-inverse);
+  color: var(--seam-color-on-inverse);
+  font-weight: var(--seam-weight-medium);
+}
+@media (min-width: 901px) {
+  .agreement-picker select {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .agreement-options {
+    display: none;
+  }
+  .agreement-picker select {
+    width: 100%;
+    min-width: 0;
+  }
+}
+.agreement-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.seam-inspection .agreement-terms {
+  padding: clamp(16px, 3vw, 34px);
+  gap: 22px;
+}
+.agreement-terms .seam-title {
+  font-size: clamp(24px, 3vw, 34px);
+  max-width: 40ch;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.agreement-results,
+.agreement-contexts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 16px;
+}
+.agreement-results .agreement-result,
+.agreement-contexts .agreement-context {
+  background: var(--seam-color-surface);
+}
+.agreement-result seam-status {
+  text-transform: none;
+  font-size: var(--seam-text-detail);
+  letter-spacing: 0;
+}
+.agreement-result [state="Passed"] {
+  color: var(--seam-color-pass);
+}
+.agreement-result [state="Failed"] .seam-status-mark {
+  background: currentColor;
+}
+.agreement-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 14px;
+  margin: 0;
+  padding-block: 16px;
+  border-block: 1px solid var(--seam-color-border);
+}
+.agreement-values .seam-stat dd {
+  font-size: clamp(20px, 2.6vw, 34px);
+  letter-spacing: -0.03em;
+}
+.agreement-result code {
+  overflow-wrap: anywhere;
+}
+.agreement-contexts {
+  align-items: start;
+  gap: 24px;
+}
+.agreement-context h2 {
+  font-size: 22px;
+}
+.agreement-owners {
+  margin: 0;
+}
+.agreement-owners .agreement-line {
+  padding-block: 14px;
+  border-bottom: 1px solid var(--seam-color-border);
+}
+.agreement-owners dt {
+  text-transform: capitalize;
+}
+.agreement-owners .agreement-line dd {
+  margin: 0;
+}
+.agreement-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--seam-color-border);
+}
+.agreement-change .seam-link {
+  justify-self: start;
+}
+.agreement-change p:first-of-type {
+  font-size: var(--seam-text-body);
+  color: var(--seam-color-text);
+}
+.agreement-rule,
+.agreement-exception {
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--seam-color-border);
+  border-radius: var(--seam-radius-inner);
+  padding: 16px;
+}
+.agreement-rule {
+  background: var(--seam-color-surface-sunken);
 }
