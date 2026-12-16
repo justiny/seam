@@ -38,7 +38,12 @@ export function runTime(run) {
 
 /** @param {Date} date */
 export const dayLabel = (date) =>
-  date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  date.toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
 
 /** @param {Date} date */
 export const timeLabel = (date) =>

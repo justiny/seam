@@ -64,6 +64,8 @@ export class SeamLedger extends HTMLElement {
   #scope = "all";
   #who = "all";
   /** @type {HTMLElement | undefined} */
+  #clearCommit;
+  /** @type {HTMLElement | undefined} */
   #list;
   /** @type {HTMLElement | undefined} */
   #summary;
@@ -144,9 +146,15 @@ export class SeamLedger extends HTMLElement {
      * @param {(id: string) => void} choose
      */
     const filter = (label, options, current, choose) => {
-      const group = el("div", { class: "seam-filter", role: "group", "aria-label": label }, [
-        el("span", { class: "seam-label" }, [label]),
-      ]);
+      const group = el(
+        "div",
+        {
+          class: label === "View" ? "seam-tablist history-views" : "seam-filter",
+          role: "group",
+          "aria-label": label,
+        },
+        label === "View" ? [] : [el("span", { class: "seam-label" }, [label])],
+      );
       const buttons = options.map((option) => {
         const button = el("seam-button", { variant: "quiet" }, [option.label]);
         button.addEventListener("click", () => {
@@ -170,13 +178,8 @@ export class SeamLedger extends HTMLElement {
     this.#summary = el("p", { class: "seam-muted", role: "status" });
     const page = el("div", { class: "seam-stack-6" }, [
       ...returnLink(query.get("from")),
-      el("div", { class: "seam-stack-2" }, [
+      el("div", { class: "history-heading" }, [
         el("h1", {}, ["History"]),
-        el("p", { class: "seam-muted" }, [
-          "See who approved a change, requested changes or delegated a merge. Open Saved records to see what this checkout captured.",
-        ]),
-      ]),
-      el("div", { class: "seam-stack-2" }, [
         filter(
           "View",
           [
@@ -189,6 +192,8 @@ export class SeamLedger extends HTMLElement {
             this.#view = id;
           },
         ),
+      ]),
+      el("div", { class: "history-filters" }, [
         filter(
           "Scope",
           scopes,
@@ -208,19 +213,20 @@ export class SeamLedger extends HTMLElement {
       ]),
     ]);
     if (this.#commit) {
+      this.#clearCommit = el("a", { class: "seam-button" }, ["Clear commit filter"]);
       const linked =
         this.#pull !== undefined &&
         this.#entries.some(
           (entry) => entry.kind === "review" && entry.pullRequest.number === this.#pull,
         );
       page.append(
-        el("div", { class: "seam-stack-2" }, [
+        el("div", { class: "history-context" }, [
           el("p", {}, [
             linked
               ? `Commit ${shortBuild(this.#commit)} and reviews on #${this.#pull}. Reviews apply to the commits shown. A merge alone cannot verify implementation.`
               : `No live review linked to commit ${shortBuild(this.#commit)}. Authorization cannot be established here.`,
           ]),
-          el("seam-button", { href: "/ledger.html" }, ["Clear commit filter"]),
+          this.#clearCommit,
         ]),
       );
     }
@@ -298,6 +304,11 @@ export class SeamLedger extends HTMLElement {
     const search = query.toString();
     history.replaceState(null, "", search === "" ? location.pathname : `?${search}`);
 
+    if (this.#clearCommit) {
+      query.delete("commit");
+      this.#clearCommit.setAttribute("href", location.pathname + (query.size ? `?${query}` : ""));
+    }
+
     if (this.#view === "saved") {
       const rows = savedRecords(
         this.#archive.records,
@@ -365,7 +376,10 @@ export class SeamLedger extends HTMLElement {
         ? REVIEWS[/** @type {keyof typeof REVIEWS} */ (entry.state)]
         : `Left a review (${entry.state.toLowerCase()}) on`;
       text = `${verb} pull request #${entry.pullRequest.number}.`;
-      detail = entry.commit === null ? "" : `At commit ${shortBuild(entry.commit)}.`;
+      detail =
+        entry.commit === null
+          ? "Reviewed commit unavailable."
+          : `At commit ${shortBuild(entry.commit)}.`;
       if (entry.proposal)
         detail += entry.proposal.open ? " Proposal still open." : " Closed without merging.";
       pull = entry.pullRequest;
@@ -389,13 +403,10 @@ export class SeamLedger extends HTMLElement {
 
     const body = el("div", { class: "seam-entry-body" }, [
       el("span", { class: "seam-entry-who" }, [
-        ...(automated(entry)
-          ? [el("span", { class: "seam-status-mark", "aria-hidden": "true" })]
-          : []),
-        actor,
-        el("span", { class: "seam-label" }, [`· ${scope}`]),
+        el("strong", {}, [actor]),
+        el("span", { class: "seam-muted" }, [`· ${scope}`]),
       ]),
-      el("span", {}, [text]),
+      el("span", { class: "history-action" }, [text]),
     ]);
     if (detail !== "") body.append(el("span", { class: "seam-row-detail" }, [detail]));
     if (entry.kind === "scan") body.append(el("div", {}, [scanLink(entry.run)]));
@@ -417,7 +428,18 @@ export class SeamLedger extends HTMLElement {
       if (links.childElementCount) body.append(links);
     }
     const item = el("li", { class: "seam-entry", "data-kind": entry.kind }, [
-      el("time", { class: "seam-entry-time", datetime: entry.time }, [timeLabel(time)]),
+      el("div", { class: "history-stamp" }, [
+        el("time", { class: "seam-entry-time", datetime: entry.time }, [timeLabel(time)]),
+        el("span", { class: "seam-label" }, [
+          {
+            change: "Commit",
+            review: "Review",
+            delegated: "By rule",
+            scan: "Scan",
+          }[entry.kind],
+        ]),
+        ...(automated(entry) ? [el("span", { class: "seam-muted" }, ["Automated"])] : []),
+      ]),
       body,
     ]);
     if (pull !== undefined) {

@@ -88,7 +88,7 @@ export function savedRecords(records, commit, scope, who, scopes) {
       if ((commit && commit !== e.commit) || who === "people" || !["all", "shared"].includes(scope))
         continue;
       rows.push(
-        el("section", { class: "seam-requirement" }, [
+        el("section", { class: "seam-snapshot" }, [
           el("h2", {}, [`Rule ${e.rule} · ${shortBuild(e.commit)}`]),
           note(`Saved ${stamp} · Merge by ${e.author} at ${e.time}`),
           el("p", {}, [
@@ -113,7 +113,8 @@ export function savedRecords(records, commit, scope, who, scopes) {
     rows.push(
       el("details", { class: "seam-snapshot", ...(rows.length ? {} : { open: "" }) }, [
         el("summary", {}, [
-          `#${e.number} · ${e.title ?? "Title unavailable"} · ${e.status} at capture · Saved ${stamp}`,
+          el("strong", {}, [`#${e.number} · ${e.title ?? "Title unavailable"}`]),
+          el("span", { class: "seam-muted" }, [` · ${e.status} at capture · Saved ${stamp}`]),
         ]),
         snapshot(e, related),
       ]),
