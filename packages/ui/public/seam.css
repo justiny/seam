@@ -724,6 +724,46 @@ seam-drift {
   white-space: nowrap;
 }
 
+/* On a phone each observation stacks, with the column name beside its value. */
+@media (max-width: 560px) {
+  .seam-table-stack,
+  .seam-table-stack caption,
+  .seam-table-stack tbody,
+  .seam-table-stack tr,
+  .seam-table-stack th,
+  .seam-table-stack td {
+    display: block;
+  }
+  .seam-table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .seam-table-stack tbody tr {
+    padding-block: 12px;
+    border-bottom: 1px solid var(--seam-color-border-soft);
+  }
+  .seam-table-stack tbody th,
+  .seam-table-stack td {
+    padding: 4px 0;
+    border: 0;
+    white-space: normal;
+  }
+  .seam-table-stack td {
+    display: grid;
+    grid-template-columns: 9ch minmax(0, 1fr);
+    gap: 12px;
+    align-items: baseline;
+  }
+  .seam-table-stack td::before {
+    content: attr(data-label) / "";
+    color: var(--seam-color-text-muted);
+    font: 400 var(--seam-text-small) / 1.5 var(--seam-font-sans);
+  }
+}
+
 .seam-evidence {
   display: block;
   max-width: 100%;
