@@ -72,10 +72,11 @@ h2 {
   outline-offset: 2px;
 }
 
-/* seam-shell: the rail and the page beside it. */
+/* Shared top navigation and page frame. */
 
 seam-shell {
   display: flex;
+  flex-direction: column;
   align-items: stretch;
   min-height: 100vh;
 }
@@ -99,68 +100,78 @@ seam-shell {
   transform: none;
 }
 
-.seam-rail {
-  font-size: var(--seam-text-detail);
-  flex: 0 0 var(--seam-rail);
+.seam-nav,
+.seam-main {
+  width: 100%;
+  max-width: var(--seam-width);
+  margin-inline: auto;
+}
+.seam-nav {
   display: flex;
-  flex-direction: column;
-  gap: var(--seam-space-5);
-  padding: var(--seam-space-5) var(--seam-space-4);
-  border-right: 1px solid var(--seam-color-border);
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 24px var(--seam-gutter) 16px;
 }
-
-.seam-rail-name {
+.seam-nav-name {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0 var(--seam-space-2);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-width: 0;
 }
-
-.seam-rail-name strong {
-  font-weight: var(--seam-weight-strong);
-  letter-spacing: -0.01em;
+.seam-nav-name strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 20px / 1.2 var(--seam-font-display);
 }
-
-.seam-rail-name span {
-  font-size: var(--seam-text-small);
+.seam-nav-name strong::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border: 2px solid currentColor;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 4px var(--seam-color-surface);
+  background: currentColor;
+}
+.seam-nav-name span,
+.seam-nav-count {
   color: var(--seam-color-text-muted);
+  font: 500 12px / 1.5 var(--seam-font-mono);
 }
-
-.seam-rail ul {
+.seam-nav ul {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
   margin: 0;
   padding: 0;
-  list-style: none;
 }
-
-.seam-rail a {
+.seam-nav a {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: var(--seam-space-2);
+  justify-content: center;
   min-height: var(--seam-target);
-  padding: 0 10px;
-  border-radius: var(--seam-radius);
-  color: var(--seam-color-text);
+  min-width: var(--seam-target);
+  gap: 8px;
+  padding: 0 14px;
   text-decoration: none;
+  color: var(--seam-color-text-muted);
+  border: 1px solid transparent;
+  border-radius: var(--seam-radius-pill);
+  font-size: var(--seam-text-detail);
 }
-
-.seam-rail a:hover {
+.seam-nav a:hover,
+.seam-nav a[aria-current="page"] {
+  color: var(--seam-color-text);
   background: var(--seam-color-surface-sunken);
 }
-
-.seam-rail a[aria-current="page"] {
-  background: var(--seam-color-surface-selected);
-  font-weight: var(--seam-weight-strong);
+.seam-nav a[aria-current="page"] {
+  border-color: var(--seam-color-border-strong);
+  font-weight: var(--seam-weight-medium);
 }
-
-.seam-rail-count {
-  font-size: var(--seam-text-small);
-  color: var(--seam-color-text-muted);
-}
-
 .seam-main {
   flex: 1;
   min-width: 0;
@@ -180,7 +191,8 @@ seam-shell {
   justify-content: space-between;
   gap: var(--seam-space-4);
   min-height: 57px;
-  padding: var(--seam-space-4) var(--seam-space-6);
+  padding: 12px var(--seam-gutter);
+  font-size: var(--seam-text-detail);
   border-bottom: 1px solid var(--seam-color-border);
   color: var(--seam-color-text-muted);
 }
@@ -189,8 +201,9 @@ seam-shell {
   display: flex;
   flex-direction: column;
   gap: var(--seam-space-8);
+  width: 100%;
   max-width: 880px;
-  padding: var(--seam-space-8) var(--seam-space-6) var(--seam-space-12);
+  padding: var(--seam-space-8) var(--seam-gutter) var(--seam-space-12);
 }
 
 .seam-page section {
@@ -210,25 +223,30 @@ seam-shell {
 
 seam-button {
   display: inline-flex;
+  max-width: 100%;
 }
 
 .seam-button {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   justify-content: center;
   min-width: var(--seam-target);
   min-height: var(--seam-target);
   padding: 0 18px;
   border: 1px solid var(--seam-color-border-strong);
-  border-radius: var(--seam-radius);
+  border-radius: var(--seam-radius-pill);
   background: var(--seam-color-surface);
   color: var(--seam-color-text);
   font: inherit;
+  font-size: var(--seam-text-detail);
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
 }
 
 .seam-button:hover {
+  border-color: var(--seam-color-text-muted);
   background: var(--seam-color-surface-sunken);
 }
 
@@ -266,6 +284,24 @@ seam-button[variant="quiet"] .seam-button:not([aria-pressed="true"]) {
   cursor: not-allowed;
 }
 
+.seam-link {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: inherit;
+  min-width: var(--seam-target);
+  min-height: var(--seam-target);
+  text-underline-offset: 3px;
+}
+
+.seam-link::after {
+  content: "→" / "";
+}
+.seam-link[href^="https://"]::after,
+.seam-link[href^="http://"]::after {
+  content: "↗" / "";
+}
+
 /* seam-tabs */
 
 seam-tabs {
@@ -274,37 +310,42 @@ seam-tabs {
   gap: var(--seam-space-4);
 }
 
+/* Segmented controls retain the tabs' keyboard and panel semantics. */
 .seam-tablist {
   display: flex;
-  gap: var(--seam-space-2);
-  border-bottom: 1px solid var(--seam-color-border);
+  flex-wrap: wrap;
+  align-self: flex-start;
+  max-width: 100%;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 26px;
+  background: var(--seam-color-surface-sunken);
+  border: 1px solid var(--seam-color-border);
 }
-
 .seam-tab {
   min-width: var(--seam-target);
   min-height: var(--seam-target);
-  padding: 0 var(--seam-space-3);
+  flex: 1 0 auto;
+  max-width: 100%;
+  padding: 0 16px;
   border: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background: none;
+  border-radius: var(--seam-radius-pill);
   color: var(--seam-color-text-muted);
-  font: inherit;
+  background: none;
+  font: 500 var(--seam-text-detail) / 1.5 var(--seam-font-sans);
   cursor: pointer;
 }
-
 .seam-tab:hover {
   color: var(--seam-color-text);
 }
-
 .seam-tab[aria-selected="true"] {
-  border-bottom-color: var(--seam-color-text);
-  color: var(--seam-color-text);
-  font-weight: var(--seam-weight-strong);
+  background: var(--seam-color-inverse);
+  color: var(--seam-color-on-inverse);
 }
-
-.seam-tab:focus-visible {
-  outline-offset: -2px;
+@media (max-width: 420px) {
+  .seam-tab {
+    padding: 0 10px;
+  }
 }
 
 /* seam-row */
@@ -342,12 +383,15 @@ seam-row[current] .seam-row {
 
 .seam-row-top {
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 4px;
   justify-content: space-between;
   align-items: baseline;
-  gap: var(--seam-space-3);
+  column-gap: var(--seam-space-3);
 }
 
 .seam-row-heading {
+  flex: 1 1 auto;
   font-weight: var(--seam-weight-medium);
 }
 
@@ -396,7 +440,8 @@ seam-status[state="not-checked"] {
   color: var(--seam-color-text-muted);
 }
 
-seam-status[state="not-checked"] .seam-status-mark {
+seam-status[state="pending"] .seam-status-mark,
+seam-status[state="change-pending"] .seam-status-mark {
   border-style: dashed;
   border-radius: 0;
 }
@@ -414,6 +459,10 @@ seam-status[state="needs-person"] .seam-status-mark {
 
 seam-coverage {
   display: inline-block;
+  padding: 8px 12px;
+  background: var(--seam-color-surface-sunken);
+  border: 1px solid var(--seam-color-border);
+  border-radius: var(--seam-radius-inner);
   font-family: var(--seam-font-mono);
   font-size: var(--seam-text-label);
   color: var(--seam-color-text-muted);
@@ -435,6 +484,7 @@ seam-coverage {
 
 .seam-concern::before {
   content: "";
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -453,29 +503,26 @@ seam-coverage {
   background: var(--seam-color-accessibility);
 }
 
-/* On a narrow screen the rail sits above the page, and its links run in a row. */
-@media (max-width: 720px) {
-  seam-shell {
-    flex-direction: column;
+@media (max-width: 760px) {
+  .seam-nav {
+    padding-block: 16px 8px;
   }
-
-  .seam-rail {
-    flex: none;
-    gap: var(--seam-space-3);
-    border-right: 0;
-    border-bottom: 1px solid var(--seam-color-border);
-  }
-
-  .seam-rail ul {
+  .seam-nav ul {
+    width: 100%;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--seam-space-1);
   }
-
-  .seam-rail a {
-    justify-content: center;
-    padding: 0;
-    gap: var(--seam-space-1);
+  .seam-nav a {
+    padding: 0 4px;
+    gap: 4px;
+  }
+  .seam-bar {
+    gap: 8px;
+  }
+}
+@media (max-width: 420px) {
+  .seam-nav ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1004,15 +1051,6 @@ seam-agreement .seam-input {
   border-bottom: 1px solid var(--seam-color-border-soft);
 }
 
-.seam-check-link {
-  display: flex;
-  align-items: center;
-  color: inherit;
-  min-width: var(--seam-target);
-  min-height: var(--seam-target);
-  text-underline-offset: 3px;
-}
-
 .seam-review-grid .seam-group {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--seam-space-1);
@@ -1101,14 +1139,108 @@ seam-overview aside {
   padding: var(--seam-space-3);
   background: var(--seam-color-surface-sunken);
 }
-seam-overview .seam-row-top,
-.seam-finding-group .seam-row-top {
-  flex-wrap: wrap;
-  row-gap: var(--seam-space-1);
-}
 @media (max-width: 1080px) {
   seam-overview {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--seam-space-6);
   }
+}
+
+/* Composable summary and decision surfaces. Keep the label with its value. */
+.seam-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 216px), 1fr));
+  gap: 16px;
+  margin: 0;
+}
+.seam-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--seam-color-border);
+  border-radius: var(--seam-radius-panel);
+  background: var(--seam-color-surface-sunken);
+}
+.seam-card.seam-grid {
+  display: grid;
+}
+.seam-card h3 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.seam-card p {
+  color: var(--seam-color-text-soft);
+  font-size: var(--seam-text-detail);
+}
+.seam-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.seam-stat dt {
+  font-size: var(--seam-text-detail);
+  color: var(--seam-color-text-muted);
+}
+.seam-stat dd {
+  order: -1;
+  margin: 0;
+  font: 500 clamp(36px, 4vw, 48px) / 1.1 var(--seam-font-mono);
+  letter-spacing: -0.04em;
+}
+.seam-stat[data-state="unknown"] dd {
+  color: var(--seam-color-text-muted);
+}
+.seam-stat small {
+  font-size: 0.55em;
+  color: var(--seam-color-text-muted);
+}
+seam-track {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--seam-color-text-soft);
+  font-size: var(--seam-text-detail);
+}
+.seam-track-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  border-radius: var(--seam-radius-pill);
+  overflow: hidden;
+}
+.seam-track-bar span {
+  background: var(--seam-color-text);
+}
+.seam-track-bar [data-state="needs-person"] {
+  background: var(--seam-color-needs-person);
+}
+.seam-track-bar [data-state="excepted"] {
+  background: var(--seam-color-border-input);
+}
+.seam-track-bar [data-state="fail"] {
+  background: repeating-linear-gradient(
+    120deg,
+    var(--seam-color-text-muted) 0 3px,
+    transparent 3px 5px
+  );
+}
+seam-status[badge] {
+  border: 1px solid var(--seam-color-border-strong);
+  padding: 5px 10px;
+  align-self: flex-start;
+  border-radius: var(--seam-radius-pill);
+  background: var(--seam-color-surface-selected);
+}
+:is(.seam-card[data-state="needs-person"], seam-status[badge][state="needs-person"]) {
+  border-color: color-mix(in srgb, var(--seam-color-needs-person) 35%, transparent);
+  background: color-mix(in srgb, var(--seam-color-needs-person) 10%, var(--seam-color-surface));
+}
+:is(
+  .seam-card[data-state="pass"],
+  seam-status[badge]:is([state="verified"], [state="signed"], [state="pass"])
+) {
+  border-color: color-mix(in srgb, var(--seam-color-pass) 30%, transparent);
+  background: color-mix(in srgb, var(--seam-color-pass) 10%, var(--seam-color-surface));
 }

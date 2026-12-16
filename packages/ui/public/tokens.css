@@ -85,5 +85,9 @@
 
   /* Size */
   --seam-target: 44px;
-  --seam-rail: 232px;
+  --seam-radius-panel: 16px;
+  --seam-radius-inner: 12px;
+  --seam-radius-pill: 999px;
+  --seam-width: 1220px;
+  --seam-gutter: clamp(16px, 4vw, 40px);
 }

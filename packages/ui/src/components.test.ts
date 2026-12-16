@@ -73,7 +73,7 @@ test("every interactive element is at least 44 by 44 px", async () => {
 
 test("the components page shows every element the card names", async () => {
   const page = await open("/dev/components.html");
-  for (const tag of ["shell", "button", "tabs", "row", "status", "coverage"]) {
+  for (const tag of ["shell", "button", "tabs", "row", "status", "coverage", "track"]) {
     assert.ok((await page.locator(`seam-${tag}`).count()) > 0, `no seam-${tag}`);
   }
   const states = await page
@@ -89,6 +89,9 @@ test("the components page shows every element the card names", async () => {
     "pass",
     "fail",
     "not-checked",
+    "pending",
+    "signed",
+    "skipped",
   ]);
   await page.close();
 });
@@ -154,6 +157,11 @@ test("tabs work by keyboard alone, with a visible focus ring", async () => {
 
   // Tab reaches the selected tab, and only that one.
   await page.locator("#button-short button").focus();
+  for (const label of ["All findings", "Seam on GitHub"]) {
+    await page.keyboard.press("Tab");
+    assert.equal(await focused(page), label);
+    assert.equal(await focusRing(page), "solid 2px");
+  }
   await page.keyboard.press("Tab");
   assert.equal(await focused(page), "Canvas");
   assert.equal(await focusRing(page), "solid 2px");
@@ -181,9 +189,9 @@ test("tabs work by keyboard alone, with a visible focus ring", async () => {
   await page.close();
 });
 
-test("the rail marks the current screen, and the skip link is the first stop", async () => {
+test("the top bar marks the current screen, and the skip link is the first stop", async () => {
   const page = await open("/dev/components.html");
-  assert.equal(await page.locator('nav a[aria-current="page"]').textContent(), "Findings2");
+  assert.equal(await page.locator('nav a[aria-current="page"]').textContent(), "Components");
   assert.equal(await page.locator("nav a[aria-current]").count(), 1);
   await page.keyboard.press("Tab");
   assert.equal(await focused(page), "Skip to content");
@@ -238,14 +246,19 @@ test("orange is used for needs-a-person and nothing else", async () => {
         const style = getComputedStyle(element);
         return [style.color, style.backgroundColor, style.borderTopColor].includes(needsPerson);
       })
-      .map((element) => element.closest("seam-status")?.getAttribute("state") ?? element.tagName);
+      .map(
+        (element) =>
+          element.closest("seam-status")?.getAttribute("state") ??
+          element.closest(".seam-track-bar [data-state]")?.getAttribute("data-state") ??
+          element.tagName,
+      );
   });
   assert.ok(orange.length > 0);
   assert.deepEqual([...new Set(orange)], ["needs-person"]);
   await page.close();
 });
 
-test("the rail and breadcrumb share the configured project or a neutral fallback", async (t) => {
+test("the top bar and breadcrumb share the configured project or a neutral fallback", async (t) => {
   const previous = process.env.SEAM_PROJECT_NAME;
   t.after(() => {
     if (previous === undefined) delete process.env.SEAM_PROJECT_NAME;
@@ -254,7 +267,7 @@ test("the rail and breadcrumb share the configured project or a neutral fallback
   delete process.env.SEAM_PROJECT_NAME;
   const page = await open("/");
   assert.equal(await page.locator("[data-breadcrumb]").textContent(), "Local project / Overview");
-  assert.deepEqual(await page.locator(".seam-rail a").allTextContents(), [
+  assert.deepEqual(await page.locator(".seam-nav a").allTextContents(), [
     "Overview",
     "Findings",
     "Reviews",
@@ -264,7 +277,7 @@ test("the rail and breadcrumb share the configured project or a neutral fallback
   process.env.SEAM_PROJECT_NAME = "Billing";
   await page.reload();
   await page.getByText("Billing / Overview").waitFor();
-  assert.equal(await page.locator(".seam-rail-name span").textContent(), "Billing");
+  assert.equal(await page.locator(".seam-nav-name span").textContent(), "Billing");
   await page.close();
 });
 
@@ -332,5 +345,95 @@ test("all text roles clear 4.5:1 on every dark surface and field edges clear 3:1
   }
   check("on-inverse", "inverse");
   check("on-inverse", "text-soft");
+  await page.close();
+});
+
+test("the shared frame reflows without hiding destinations or shrinking targets", async () => {
+  const page = await open("/dev/components.html");
+  for (const width of [1360, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.equal(await page.locator("nav a:visible").count(), 5);
+    assert.deepEqual(
+      (await targets(page)).filter((t) => t.width < 44 || t.height < 44),
+      [],
+    );
+    assert.deepEqual(await violations(page), [], String(width));
+  }
+  await page.close();
+});
+
+test("team counts distinguish confirmed zero from an unavailable queue and preserve focus", async () => {
+  const page = await browser.newPage();
+  let online = true;
+  await page.route("**/api/findings", (route) =>
+    route.fulfill({
+      json: {
+        latestScan: { run: "scan" },
+        data: {
+          github: { status: online ? "ok" : "offline" },
+          findings: [{ state: "open" }, { state: "verified" }],
+        },
+      },
+    }),
+  );
+  await page.route("**/api/pulls", (route) =>
+    route.fulfill({
+      json: {
+        data: { github: { status: online ? "ok" : "offline" }, pulls: [] },
+      },
+    }),
+  );
+  await page.goto(`${base}/ledger.html`, { waitUntil: "networkidle" });
+  const counts = page.locator(".seam-nav-count");
+  assert.deepEqual(await counts.allTextContents(), ["1", "0"]);
+  const review = page.locator('nav a[href="/contract.html"]');
+  await review.focus();
+  await page.locator("seam-shell").evaluate((shell) => shell.setAttribute("review-count", "3"));
+  assert.equal(await review.evaluate((link) => link === document.activeElement), true);
+  assert.deepEqual(await counts.allTextContents(), ["1", "3"]);
+  online = false;
+  await page.reload({ waitUntil: "networkidle" });
+  assert.equal(await counts.count(), 0);
+  assert.equal(await page.locator("nav a").count(), 5);
+  await page.close();
+});
+
+test("a check distribution never treats missing or invalid evidence as a pass", async () => {
+  const page = await open("/dev/components.html");
+  const track = page.locator("seam-track").first();
+  assert.equal(await track.textContent(), "13 passed · 2 need a person · 1 excepted");
+  assert.equal(await track.locator('[aria-hidden="true"] > span').count(), 3);
+  for (const value of ["-1", "1.5", ""]) {
+    await track.evaluate((el, v) => el.setAttribute("fail", v), value);
+    assert.equal(await track.textContent(), "Check results unavailable");
+  }
+  await track.evaluate((el) => {
+    for (const attr of ["pass", "needs-person", "excepted", "fail"]) el.setAttribute(attr, "0");
+  });
+  assert.equal(await track.textContent(), "No checks recorded");
+  await track.evaluate((el) => el.removeAttribute("excepted"));
+  assert.equal(await track.textContent(), "Check results unavailable");
+  await page.close();
+});
+
+test("status shapes distinguish a decision, a wait and a confirmed result", async () => {
+  const page = await open("/dev/components.html");
+  for (const [state, radius, border] of [
+    ["needs-person", "0px", "solid"],
+    ["pending", "0px", "dashed"],
+    ["change-pending", "0px", "dashed"],
+    ["verified", "50%", "solid"],
+  ]) {
+    const mark = page.locator(`#statuses ~ div seam-status[state="${state}"] .seam-status-mark`);
+    assert.deepEqual(
+      await mark.evaluate((node) => {
+        const style = getComputedStyle(node);
+        return [style.borderRadius, style.borderStyle];
+      }),
+      [radius, border],
+      state,
+    );
+  }
   await page.close();
 });

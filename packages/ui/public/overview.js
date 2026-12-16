@@ -74,6 +74,7 @@ class SeamOverview extends HTMLElement {
     /** @type {import("./api.js").Envelope<{github:GitHubStatus,pulls:Pull[]}>} */
     const { data } = await getData("/api/pulls");
     if (data.github.status !== "ok") throw new Error("Unavailable reviews");
+    this.closest("seam-shell")?.setAttribute("review-count", String(data.pulls.length));
     if (!data.pulls.length) {
       panel.replaceChildren(
         section("Team reviews", [note("No open pull requests change a signed file.")]),

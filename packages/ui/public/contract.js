@@ -169,6 +169,8 @@ export class SeamContract extends HTMLElement {
         getData("/api/pulls"),
         getData("/api/proposals"),
       ]);
+      if (waiting.data.github.status === "ok")
+        this.closest("seam-shell")?.setAttribute("review-count", String(waiting.data.pulls.length));
       this.#list(waiting.data, proposals.data);
     } catch (error) {
       this.#failed(error);
@@ -519,7 +521,7 @@ export class SeamContract extends HTMLElement {
             const url = evidenceUrl(check.url);
             return el("li", { class: "seam-check", "data-check": check.name }, [
               url
-                ? el("a", { class: "seam-mono seam-check-link", href: url }, [check.name])
+                ? el("a", { class: "seam-mono seam-link", href: url }, [check.name])
                 : el("span", { class: "seam-mono" }, [check.name]),
               el("seam-status", { state: CHECK_STATES[check.state] }),
             ]);

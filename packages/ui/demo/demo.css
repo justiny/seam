@@ -78,9 +78,6 @@ details[open] summary::before {
   padding-left: 20px;
 }
 @media (max-width: 410px) {
-  .seam-rail ul {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .seam-page,
   .panel,
   .seam-bar {
