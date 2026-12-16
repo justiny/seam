@@ -1,6 +1,6 @@
 # Should we fit more payments on the reconciliation screen?
 
-**Illustrative proposal · Awaiting a decision.** The team and request below are fictional. The [Carbon measurements and screenshots](../adr/0047-reference-system.md#what-we-measured) came from a real browser. Nobody has adopted a row-height agreement for this product.
+**Original illustrative request · V4.1.** The team and request below are fictional. The [Carbon measurements and screenshots](../adr/0047-reference-system.md#what-we-measured) came from a real browser. The [current pilot agreement](../../.seam/pilots/reconciliation/README.md) keeps Standard as the default. [Compare the two layouts](../../examples/reconciliation/README.md#compare-the-evidence) before proposing a change.
 
 > An analyst asks to see more payments while matching invoices. An agent suggests switching from large to small rows. Two similar payments can have the same amount. Can the analyst still tell which one they are selecting?
 
