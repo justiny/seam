@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seam · Findings v3</title>
+<link rel="stylesheet" href="seam-v3.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+body{margin:0;background:#0E0F10}
+a{color:#EDEDEA}a:hover{color:#FF8A5B}
+.fl-row{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:10px;text-decoration:none;color:#EDEDEA;border:1px solid transparent}
+.fl-row:hover{background:#1B1D20}
+.fl-row[aria-current="true"]{background:#0E0F10;border-color:#3A3C40}
+.fl-top{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px;font-weight:500}
+.fl-group{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:#A3A39D;padding:16px 16px 6px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;margin:0}
+.facts div{display:flex;flex-direction:column;gap:4px;padding-top:12px;border-top:1px solid #26282B}
+.facts dt{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#A3A39D}
+.facts dd{margin:0;font-size:14px;color:#CFCFCA}
+</style>
+</head>
+<body>
+<div class="s3">
+<header class="s3-top">
+<a class="s3-brand" href="overview.html"><span class="s3-mark" aria-hidden="true"><i></i></span>Seam</a>
+<nav aria-label="Seam"><ul class="s3-nav">
+<li><a href="overview.html">Overview</a></li>
+<li><a href="findings.html" aria-current="page">Findings <b>0</b></a></li>
+<li><a href="review.html">Reviews <b class="hot">1</b></a></li>
+<li><a href="components.html">Components</a></li>
+<li><a href="history.html">History</a></li>
+</ul></nav>
+<button class="s3-pill" type="button">Run a scan</button>
+</header>
+
+<main class="s3-page">
+<section class="s3-hero">
+<p class="s3-eyebrow">Build cfc76d2 · 7 findings · 2 scenarios</p>
+<h1>No open findings</h1>
+<p class="s3-lead">6 findings were fixed and verified by a later passing scan. 1 failure is covered by a signed exception.</p>
+</section>
+
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); gap: 24px; align-items: start">
+
+<nav class="s3-panel tight" aria-label="Findings" style="padding: 12px; gap: 0">
+<span class="fl-group">Excepted · 1</span>
+<a class="fl-row" href="#" aria-current="true"><span class="fl-top">Maximum number of features<span class="s3-badge">excepted</span></span><span class="s3-meta">plan-card · checkout-long-list</span></a>
+<span class="fl-group" style="margin-top: 8px">Verified · 6</span>
+<a class="fl-row" href="#"><span class="fl-top">Padding token<span class="s3-status pass" style="font-size: 13px"><span class="s3-dot"></span>Verified</span></span><span class="s3-meta">plan-card · checkout-default</span></a>
+<a class="fl-row" href="#"><span class="fl-top">Padding token<span class="s3-status pass" style="font-size: 13px"><span class="s3-dot"></span>Verified</span></span><span class="s3-meta">plan-card · checkout-long-list</span></a>
+<a class="fl-row" href="#"><span class="fl-top">Padding on screen<span class="s3-status pass" style="font-size: 13px"><span class="s3-dot"></span>Verified</span></span><span class="s3-meta">plan-card · checkout-default</span></a>
+<a class="fl-row" href="#"><span class="fl-top">Padding on screen<span class="s3-status pass" style="font-size: 13px"><span class="s3-dot"></span>Verified</span></span><span class="s3-meta">plan-card · checkout-long-list</span></a>
+<a class="fl-row" href="#"><span class="fl-top">Action target size<span class="s3-status pass" style="font-size: 13px"><span class="s3-dot"></span>Verified</span></span><span class="s3-meta">plan-card · checkout-default</span></a>
+<a class="fl-row" href="#"><span class="fl-top">Action target size<span class="s3-status pass" style="font-size: 13px"><span class="s3-dot"></span>Verified</span></span><span class="s3-meta">plan-card · checkout-long-list</span></a>
+</nav>
+
+<article class="s3-card" aria-labelledby="f-title" style="background: #16181A">
+<p class="s3-eyebrow">plan-card · count · features-max</p>
+<div class="s3-head" style="align-items: center"><h2 class="s3-h3" id="f-title" style="font-size: 32px; font-weight: 600; letter-spacing: -0.02em">Maximum number of features</h2><span class="s3-badge">excepted</span></div>
+
+<div style="display: flex; gap: 40px; padding: 24px 0; border-top: 1px solid #26282B; border-bottom: 1px solid #26282B; flex-wrap: wrap">
+<div class="s3-stat"><span class="s3-big">≤5</span><span class="s3-cap">expected · contract rev 6</span></div>
+<div class="s3-stat"><span class="s3-big hot">7</span><span class="s3-cap">observed · build cfc76d2</span></div>
+</div>
+
+<p class="s3-body">The last check failed. A signed exception covers it. The long-list fixture gives the Team plan seven features on purpose, to exercise the limit. It is test data, not a plan on sale.</p>
+
+<dl class="facts">
+<div><dt>Scenario</dt><dd>checkout-long-list</dd></div>
+<div><dt>Build</dt><dd class="s3-mono">cfc76d2</dd></div>
+<div><dt>First failed</dt><dd>Dec 14, 4:00 AM</dd></div>
+<div><dt>Last failed</dt><dd>Dec 15, 7:57 PM</dd></div>
+</dl>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span class="s3-meta">Evidence · plan-card--features-max--checkout-long-list.png</span>
+<img src="evidence-features-max-long-list.png" alt="Screenshot of plan-card in checkout-long-list, from the scan that last failed" style="width: 100%; max-height: 360px; object-fit: contain; object-position: left top; background: #0E0F10; border: 1px solid #2A2C2F; border-radius: 12px">
+</div>
+
+<div class="s3-foot-row"><a class="s3-link" href="agreement.html">Current agreement for features-max →</a><a class="s3-link soft" href="history.html">History</a></div>
+</article>
+
+</div>
+</main>
+</div>
+</body>
+</html>

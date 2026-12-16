@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!docs/plan", "!**/*.md"]
+    "includes": ["**", "!docs/plan", "!docs/design/v3/screens", "!**/*.md"]
   },
   "formatter": {
     "enabled": true,

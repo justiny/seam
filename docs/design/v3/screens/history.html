@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seam · History v3</title>
+<link rel="stylesheet" href="seam-v3.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+body{margin:0;background:#0E0F10}
+a{color:#EDEDEA}a:hover{color:#FF8A5B}
+.filters{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center}
+.filters>div{display:flex;align-items:center;gap:12px}
+.day{display:flex;flex-direction:column;gap:16px}
+.entries{list-style:none;margin:0;padding:0 24px;background:#16181A;border:1px solid #2A2C2F;border-radius:16px}
+.entry{display:grid;grid-template-columns:76px 36px minmax(0,1fr) auto;gap:16px;align-items:start;padding:20px 0;border-top:1px solid #26282B}
+.entry:first-child{border-top:0}
+.entry time{font-family:'IBM Plex Mono',monospace;font-size:13px;color:#A3A39D;padding-top:8px}
+.who{width:36px;height:36px;display:grid;place-items:center;font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:500;border-radius:50%;background:#26282B;color:#EDEDEA}
+.who.bot{border-radius:8px;background:transparent;border:1px dashed #6B6D6F;color:#A3A39D}
+.ebody{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ehead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:14px;color:#CFCFCA}
+.ehead strong{font-weight:500;color:#EDEDEA}
+.etitle{font-size:16px;line-height:1.45;color:#EDEDEA}
+.ecommit{font-family:'IBM Plex Mono',monospace;font-size:12px;color:#A3A39D;overflow-wrap:anywhere}
+.eact{padding-top:2px;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+@media (max-width:900px){.entry{grid-template-columns:36px minmax(0,1fr)}.entry time{grid-column:2;padding-top:0}.eact{grid-column:2;align-items:flex-start}}
+</style>
+</head>
+<body>
+<div class="s3">
+<header class="s3-top">
+<a class="s3-brand" href="overview.html"><span class="s3-mark" aria-hidden="true"><i></i></span>Seam</a>
+<nav aria-label="Seam"><ul class="s3-nav">
+<li><a href="overview.html">Overview</a></li>
+<li><a href="findings.html">Findings <b>0</b></a></li>
+<li><a href="review.html">Reviews <b class="hot">1</b></a></li>
+<li><a href="components.html">Components</a></li>
+<li><a href="history.html" aria-current="page">History</a></li>
+</ul></nav>
+<button class="s3-pill" type="button">Run a scan</button>
+</header>
+
+<main class="s3-page">
+<section class="s3-hero">
+<p class="s3-eyebrow">16 of 72 entries · Dec 13 – Dec 15</p>
+<h1>History</h1>
+<p class="s3-lead">Who approved a change, requested changes or delegated a merge. Saved records show what this checkout captured.</p>
+</section>
+
+<div class="filters">
+<div><span class="s3-meta">View</span><span class="s3-seg-ctl" role="group" aria-label="View"><button type="button" aria-pressed="true">Decisions</button><button type="button" aria-pressed="false">All activity</button><button type="button" aria-pressed="false">Saved records</button></span></div>
+<div><span class="s3-meta">Scope</span><span class="s3-seg-ctl" role="group" aria-label="Scope"><button type="button" aria-pressed="true">All</button><button type="button" aria-pressed="false">plan-card</button><button type="button" aria-pressed="false">Shared files</button></span></div>
+<div><span class="s3-meta">By</span><span class="s3-seg-ctl" role="group" aria-label="By"><button type="button" aria-pressed="true">Everyone</button><button type="button" aria-pressed="false">People</button><button type="button" aria-pressed="false">Scripts and agents</button></span></div>
+</div>
+
+<section class="day" aria-labelledby="d15">
+<div class="s3-head"><h2 class="s3-h2" id="d15">Tuesday, December 15</h2><span class="s3-meta">5 entries</span></div>
+<ol class="entries">
+<li class="entry"><time datetime="2026-12-15T04:14:45Z">4:14 AM</time><span class="who bot" aria-hidden="true">sb</span><div class="ebody"><span class="ehead"><strong>seam-bot</strong><span class="s3-tag">plan-card</span><span class="s3-badge">proposed</span></span><span class="etitle">A script checks that the plan card's choose button, the "action" part, is at least 48 by 48 px.</span><span class="ecommit">5b7df8a · .seam/contracts/plan-card.json</span></div><div class="eact"><a class="s3-link" href="agreement.html">Agreement →</a></div></li>
+<li class="entry"><time datetime="2026-12-15T03:23:33Z">3:23 AM</time><span class="who bot" aria-hidden="true">sb</span><div class="ebody"><span class="ehead"><strong>seam-bot</strong><span class="s3-tag">shared files</span><span class="s3-badge pass">merged by rule</span></span><span class="etitle">Merged under rule token-swap, signed by justiny.</span><span class="ecommit">b1a30be · nobody signed this merge itself</span></div><div class="eact"></div></li>
+<li class="entry"><time datetime="2026-12-15T03:05:20Z">3:05 AM</time><span class="who" aria-hidden="true">JY</span><div class="ebody"><span class="ehead"><strong>Justin Young</strong><span class="s3-tag">shared files</span></span><span class="etitle">Sign the token-swap rule and list seam-bot as a machine account</span><span class="ecommit">accb40f · .seam/owners.json, .seam/rules/token-swap.json</span></div><div class="eact"><a class="s3-link" href="https://github.com/justiny/seam/pull/46">PR #46 ↗</a></div></li>
+<li class="entry"><time datetime="2026-12-15T01:16:53Z">1:16 AM</time><span class="who" aria-hidden="true">JY</span><div class="ebody"><span class="ehead"><strong>Justin Young</strong><span class="s3-tag">shared files</span></span><span class="etitle">Tell the coding agent not to add a fallback beside a token</span><span class="ecommit">7078e82 · .seam/agents/implement/prompt.md</span></div><div class="eact"><a class="s3-link" href="https://github.com/justiny/seam/pull/44">PR #44 ↗</a></div></li>
+<li class="entry"><time datetime="2026-12-15T00:20:16Z">12:20 AM</time><span class="who" aria-hidden="true">JY</span><div class="ebody"><span class="ehead"><strong>Justin Young</strong><span class="s3-tag">shared files</span></span><span class="etitle">P21: add contract to code</span><span class="ecommit">91657b5 · .seam/agents/implement/ · 3 files</span></div><div class="eact"><a class="s3-link" href="https://github.com/justiny/seam/pull/39">PR #39 ↗</a></div></li>
+</ol>
+</section>
+
+<section class="day" aria-labelledby="d14">
+<div class="s3-head"><h2 class="s3-h2" id="d14">Monday, December 14</h2><span class="s3-meta">8 entries</span></div>
+<ol class="entries">
+<li class="entry"><time datetime="2026-12-14T22:32:26Z">10:32 PM</time><span class="who bot" aria-hidden="true">sb</span><div class="ebody"><span class="ehead"><strong>seam-bot</strong><span class="s3-tag">plan-card</span><span class="s3-badge">proposed</span></span><span class="etitle">Inside the plan card's features part, at most 5 elements match "li".</span><span class="ecommit">cf85de6 · .seam/contracts/plan-card.json</span></div><div class="eact"><a class="s3-link" href="agreement.html">Agreement →</a></div></li>
+<li class="entry"><time datetime="2026-12-14T21:57:17Z">9:57 PM</time><span class="who" aria-hidden="true">JY</span><div class="ebody"><span class="ehead"><strong>Justin Young</strong><span class="s3-tag">shared files</span></span><span class="etitle">P20: add intent to contract</span><span class="ecommit">a29c9a2 · .seam/agents/intent-to-contract/ · 3 files</span></div><div class="eact"><a class="s3-link" href="https://github.com/justiny/seam/pull/34">PR #34 ↗</a></div></li>
+<li class="entry"><time datetime="2026-12-14T19:11:30Z">7:11 PM</time><span class="who" aria-hidden="true">JY</span><div class="ebody"><span class="ehead"><strong>Justin Young</strong><span class="s3-tag">shared files</span></span><span class="etitle">Give the model step the merged commits' messages and the token table</span><span class="ecommit">c5a8218 · .seam/agents/draft-proposal/prompt.md</span></div><div class="eact"><a class="s3-link" href="https://github.com/justiny/seam/pull/24">PR #24 ↗</a></div></li>
+<li class="entry"><time datetime="2026-12-14T16:48:23Z">4:48 PM</time><span class="who" aria-hidden="true">JY</span><div class="ebody"><span class="ehead"><strong>Justin Young</strong><span class="s3-tag">shared files</span></span><span class="etitle">P18: add the model step</span><span class="ecommit">17d83ac · .seam/agents/draft-proposal/ · 3 files</span></div><div class="eact"><a class="s3-link" href="https://github.com/justiny/seam/pull/19">PR #19 ↗</a></div></li>
+<li class="entry"><time datetime="2026-12-14T02:19:59Z">2:19 AM</time><span class="who" aria-hidden="true">JY</span><div class="ebody"><span class="ehead"><strong>Justin Young</strong><span class="s3-tag">merge commit</span></span><span class="etitle">Merge main into fix-plan-card-padding</span><span class="ecommit">1b55ed7</span></div><div class="eact"><a class="s3-link" href="https://github.com/justiny/seam/pull/6">PR #6 ↗</a></div></li>
+<li class="entry"><time datetime="2026-12-14T02:00:14Z">2:00 AM</time><span class="who" aria-hidden="true">JY</span><div class="ebody"><span class="ehead"><strong>Justin Young</strong><span class="s3-tag">shared files</span></span><span class="etitle">P10: add the signatures check</span><span class="ecommit">9b2d071 · .seam/owners.json</span></div><div class="eact"><a class="s3-link" href="https://github.com/justiny/seam/pull/9">PR #9 ↗</a></div></li>
+<li class="entry"><time datetime="2026-12-14T01:01:38Z">1:01 AM</time><span class="who" aria-hidden="true">JY</span><div class="ebody"><span class="ehead"><strong>Justin Young</strong><span class="s3-tag">plan-card</span></span><span class="etitle">Bind the plan card's padding to its token and except the long list</span><span class="ecommit">2732edd · .seam/contracts/plan-card.json</span></div><div class="eact"><a class="s3-link" href="https://github.com/justiny/seam/pull/6">PR #6 ↗</a><a class="s3-link soft" href="agreement.html">Agreement →</a></div></li>
+<li class="entry"><time datetime="2026-12-14T00:25:11Z">12:25 AM</time><span class="who" aria-hidden="true">JY</span><div class="ebody"><span class="ehead"><strong>Justin Young</strong><span class="s3-tag">plan-card</span></span><span class="etitle">P7: add accessibility checks and attestations</span><span class="ecommit">43d62f4 · .seam/contracts/plan-card.json</span></div><div class="eact"><a class="s3-link" href="https://github.com/justiny/seam/pull/4">PR #4 ↗</a><a class="s3-link soft" href="agreement.html">Agreement →</a></div></li>
+</ol>
+</section>
+
+<section class="day" aria-labelledby="d13">
+<div class="s3-head"><h2 class="s3-h2" id="d13">Sunday, December 13</h2><span class="s3-meta">3 entries</span></div>
+<ol class="entries">
+<li class="entry"><time datetime="2026-12-13T23:52:17Z">11:52 PM</time><span class="who" aria-hidden="true">JY</span><div class="ebody"><span class="ehead"><strong>Justin Young</strong><span class="s3-tag">plan-card</span></span><span class="etitle">P6: add the binding check</span><span class="ecommit">43e59cf · .seam/contracts/plan-card.json</span></div><div class="eact"><a class="s3-link" href="https://github.com/justiny/seam/pull/3">PR #3 ↗</a><a class="s3-link soft" href="agreement.html">Agreement →</a></div></li>
+<li class="entry"><time datetime="2026-12-13T22:42:42Z">10:42 PM</time><span class="who" aria-hidden="true">JY</span><div class="ebody"><span class="ehead"><strong>Justin Young</strong><span class="s3-tag">shared files</span></span><span class="etitle">P3: add scenarios, token lookup and cross-file validation</span><span class="ecommit">ae5a755 · .seam/scenarios.json</span></div><div class="eact"><a class="s3-link" href="https://github.com/justiny/seam/pull/2">PR #2 ↗</a></div></li>
+<li class="entry"><time datetime="2026-12-13T22:11:23Z">10:11 PM</time><span class="who" aria-hidden="true">JY</span><div class="ebody"><span class="ehead"><strong>Justin Young</strong><span class="s3-tag">plan-card</span></span><span class="etitle">P2: add the contract schema, loader, validator and first contract</span><span class="ecommit">7a6d4f7 · .seam/contracts/plan-card.json</span></div><div class="eact"><a class="s3-link" href="https://github.com/justiny/seam/pull/1">PR #1 ↗</a><a class="s3-link soft" href="agreement.html">Agreement →</a></div></li>
+</ol>
+</section>
+
+<div class="s3-foot"><span class="s3-meta">16 of 72 entries shown</span><button class="s3-pill" type="button">Show older entries</button></div>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seam · Overview v3</title>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+body{margin:0;background:#0E0F10;color:#EDEDEA;font-family:Inter,system-ui,sans-serif;color-scheme:dark}
+a{color:#EDEDEA}a:hover{color:#FF8A5B}
+.s3{--bg:#0E0F10;--wash:#16181A;--ink:#EDEDEA;--body:#CFCFCA;--soft:#A3A39D;--faint:#6B6D6F;--line:#2A2C2F;--field:#3A3C40;--hair:#26282B;--hot:#FF8A5B;--green:#7FD69A;--display:'Space Grotesk',Inter,system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;
+--appearance:#8FB4FF;--behavior:#BBA6FF;--accessibility:#6FD3C4;
+min-height:100vh;background:var(--bg);color:var(--ink)}
+.s3-top{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;max-width:1120px;margin:0 auto;padding:24px 40px}
+.s3-brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-size:18px;font-weight:600;color:var(--ink);text-decoration:none}
+.s3-mark{width:18px;height:18px;border:1.5px solid var(--ink);border-radius:4px;display:grid;place-items:center}
+.s3-mark i{width:8px;height:8px;background:var(--hot);border-radius:1px;display:block}
+.s3-nav{display:flex;gap:4px;flex-wrap:wrap;list-style:none;margin:0;padding:0}
+.s3-nav a{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;font-size:14px;color:var(--soft);text-decoration:none}
+.s3-nav a:hover{color:var(--ink);background:var(--wash)}
+.s3-nav a[aria-current="page"]{color:var(--ink);background:var(--wash);border:1px solid var(--line)}
+.s3-nav b{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--soft)}
+.s3-nav b.hot{color:var(--hot)}
+.s3-pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border:1px solid var(--field);border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-size:14px;text-decoration:none;cursor:pointer}
+.s3-pill:hover{border-color:var(--soft);color:var(--ink)}
+.s3-pill.solid{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:500}
+.s3-pill.solid:hover{background:#fff;color:var(--bg)}
+.s3-page{max-width:1120px;margin:0 auto;padding:48px 40px 72px;display:flex;flex-direction:column;gap:56px}
+.s3-eyebrow{margin:0;font-family:var(--mono);font-size:12px;letter-spacing:0.1em;text-transform:uppercase;color:var(--soft)}
+.s3-hero{display:flex;flex-direction:column;gap:22px;max-width:780px}
+.s3-hero h1{margin:0;font-family:var(--display);font-size:64px;font-weight:600;line-height:1.02;letter-spacing:-0.03em;color:var(--ink)}
+.s3-hero h1 em{font-style:normal;color:var(--hot)}
+.s3-lead{margin:0;font-size:18px;line-height:1.55;color:var(--soft);max-width:600px}
+.s3-panel{background:var(--wash);border:1px solid var(--line);border-radius:16px;padding:32px;display:flex;flex-direction:column;gap:28px}
+.s3-panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+.s3-h2{margin:0;font-family:var(--display);font-size:20px;font-weight:500;color:var(--ink)}
+.s3-meta{font-family:var(--mono);font-size:12px;color:var(--soft)}
+.s3-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;padding-bottom:28px;border-bottom:1px solid var(--hair)}
+.s3-stat{display:flex;flex-direction:column;gap:6px}
+.s3-big{font-family:var(--mono);font-size:52px;font-weight:500;line-height:1;letter-spacing:-0.02em;color:var(--ink)}
+.s3-big small{font-size:24px;color:var(--soft);letter-spacing:0}
+.s3-big.hot{color:var(--hot)}
+.s3-big.zero{color:var(--faint)}
+.s3-cap{font-family:var(--mono);font-size:13px;color:var(--soft)}
+.s3-bars{display:flex;flex-direction:column;gap:18px}
+.s3-bar-row{display:grid;grid-template-columns:180px 1fr 120px;align-items:center;gap:20px}
+.s3-bar-name{font-size:15px;color:var(--ink)}
+.s3-track{display:flex;gap:3px;height:6px}
+.s3-seg{height:6px;border-radius:999px}
+.s3-bar-val{font-family:var(--mono);font-size:13px;color:var(--soft);text-align:right}
+.s3-legend{display:flex;gap:24px;flex-wrap:wrap;font-family:var(--mono);font-size:12px;color:var(--soft)}
+.s3-legend span{display:inline-flex;align-items:center;gap:8px}
+.s3-legend i{width:14px;height:6px;border-radius:999px;display:inline-block}
+.s3-section{display:flex;flex-direction:column;gap:20px}
+.s3-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.s3-grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.s3-card{border:1px solid var(--line);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:18px;background:var(--bg)}
+.s3-card.need{border-color:rgba(255,138,91,0.35);background:linear-gradient(var(--bg),var(--bg)) padding-box}
+.s3-card-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.s3-card h3{margin:0;font-family:var(--display);font-size:22px;font-weight:500;line-height:1.2;color:var(--ink)}
+.s3-line{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--body)}
+.s3-dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+.s3-tags{display:flex;gap:8px;flex-wrap:wrap}
+.s3-tag{font-family:var(--mono);font-size:12px;color:var(--soft);padding:3px 8px;border:1px solid var(--line);border-radius:6px}
+.s3-card-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:18px;border-top:1px solid var(--hair);margin-top:auto}
+.s3-link{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:var(--ink);text-decoration:none}
+.s3-link:hover{color:var(--hot)}
+.s3-reason{margin:0;font-size:14px;line-height:1.55;color:var(--soft)}
+.s3-checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.s3-checks li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--hair);font-size:14px;color:var(--body)}
+.s3-checks li span{font-family:var(--mono);font-size:12px;color:var(--soft)}
+.s3-foot{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-top:24px;border-top:1px solid var(--hair)}
+.s3-foot nav{display:flex;gap:20px;flex-wrap:wrap}
+.s3-foot a{font-family:var(--mono);font-size:12px;color:var(--soft);text-decoration:none;display:inline-flex;align-items:center;min-height:44px}
+.s3-foot a:hover{color:var(--ink)}
+@media (max-width:900px){.s3-grid3{grid-template-columns:1fr}.s3-grid2{grid-template-columns:1fr}.s3-stats{grid-template-columns:repeat(2,1fr)}.s3-bar-row{grid-template-columns:1fr;gap:8px}.s3-bar-val{text-align:left}.s3-hero h1{font-size:44px}.s3-page,.s3-top{padding-left:16px;padding-right:16px}}
+</style>
+</head>
+<body>
+<div class="s3">
+<header class="s3-top">
+<a class="s3-brand" href="overview.html"><span class="s3-mark" aria-hidden="true"><i></i></span>Seam</a>
+<nav aria-label="Seam">
+<ul class="s3-nav">
+<li><a href="overview.html" aria-current="page">Overview</a></li>
+<li><a href="findings.html">Findings <b>0</b></a></li>
+<li><a href="review.html">Reviews <b class="hot">1</b></a></li>
+<li><a href="components.html">Components</a></li>
+<li><a href="history.html">History</a></li>
+</ul>
+</nav>
+<button class="s3-pill" type="button">Run a scan</button>
+</header>
+
+<main class="s3-page">
+
+<section class="s3-hero">
+<p class="s3-eyebrow">Local project · build cfc76d2 · scanned 3 h ago</p>
+<h1>1 review and 2 manual checks <em>need you</em></h1>
+<p class="s3-lead">No open findings. Both scenarios were checked, and the one failing observation is covered by a signed exception.</p>
+</section>
+
+<section class="s3-panel" aria-labelledby="s3-cov">
+<div class="s3-panel-head"><h2 class="s3-h2" id="s3-cov">Scan coverage</h2><span class="s3-meta">build cfc76d2 · Dec 15, 7:57 PM</span></div>
+<div class="s3-stats">
+<div class="s3-stat"><span class="s3-big hot">3</span><span class="s3-cap">need a person</span></div>
+<div class="s3-stat"><span class="s3-big zero">0</span><span class="s3-cap">open findings</span></div>
+<div class="s3-stat"><span class="s3-big">2<small>/2</small></span><span class="s3-cap">scenarios checked</span></div>
+<div class="s3-stat"><span class="s3-big">1</span><span class="s3-cap">signed exception</span></div>
+</div>
+<div class="s3-bars">
+<div class="s3-bar-row">
+<span class="s3-bar-name">checkout-default</span>
+<span class="s3-track" role="img" aria-label="2 passed, 1 needs a person"><span class="s3-seg" style="flex: 2; background: #EDEDEA"></span><span class="s3-seg" style="flex: 1; background: #FF8A5B"></span></span>
+<span class="s3-bar-val">2 of 3 pass</span>
+</div>
+<div class="s3-bar-row">
+<span class="s3-bar-name">checkout-long-list</span>
+<span class="s3-track" role="img" aria-label="1 passed, 1 needs a person, 1 excepted"><span class="s3-seg" style="flex: 1; background: #EDEDEA"></span><span class="s3-seg" style="flex: 1; background: #FF8A5B"></span><span class="s3-seg" style="flex: 1; background: #6B6D6F"></span></span>
+<span class="s3-bar-val">1 of 3 pass</span>
+</div>
+</div>
+<div class="s3-legend"><span><i style="background: #EDEDEA"></i>Passed</span><span><i style="background: #FF8A5B"></i>Needs a person</span><span><i style="background: #6B6D6F"></i>Excepted</span></div>
+</section>
+
+<section class="s3-section" aria-labelledby="s3-needs">
+<div class="s3-panel-head"><h2 class="s3-h2" id="s3-needs">Needs you</h2><span class="s3-meta">3 items</span></div>
+<div class="s3-grid3">
+
+<article class="s3-card need">
+<div class="s3-card-head"><h3>Raise the feature limit</h3><span class="s3-meta">#7</span></div>
+<div class="s3-line"><span class="s3-dot" style="background: var(--appearance)"></span>Appearance review · from dev</div>
+<div class="s3-line" style="color: #FF8A5B"><span class="s3-dot" style="background: #FF8A5B; border-radius: 1px"></span>Needs a person</div>
+<div class="s3-card-foot"><a class="s3-pill solid" href="review.html">Review proposal →</a></div>
+</article>
+
+<article class="s3-card need">
+<div class="s3-card-head"><h3>Keyboard and screen reader</h3></div>
+<div class="s3-line"><span class="s3-dot" style="background: var(--accessibility)"></span>Accessibility · checkout-default</div>
+<div class="s3-line" style="color: #FF8A5B"><span class="s3-dot" style="background: #FF8A5B; border-radius: 1px"></span>Needs a person</div>
+<div class="s3-card-foot"><a class="s3-link" href="components.html">Run the check →</a></div>
+</article>
+
+<article class="s3-card need">
+<div class="s3-card-head"><h3>Keyboard and screen reader</h3></div>
+<div class="s3-line"><span class="s3-dot" style="background: var(--accessibility)"></span>Accessibility · checkout-long-list</div>
+<div class="s3-line" style="color: #FF8A5B"><span class="s3-dot" style="background: #FF8A5B; border-radius: 1px"></span>Needs a person</div>
+<div class="s3-card-foot"><a class="s3-link" href="components.html">Run the check →</a></div>
+</article>
+
+</div>
+</section>
+
+<div class="s3-grid2">
+<section class="s3-section" aria-labelledby="s3-exc">
+<div class="s3-panel-head"><h2 class="s3-h2" id="s3-exc">Signed exceptions</h2><span class="s3-meta">1</span></div>
+<article class="s3-card" style="flex: 1">
+<div class="s3-card-head"><h3>Maximum number of features</h3><span class="s3-meta">excepted</span></div>
+<div class="s3-tags"><span class="s3-tag">plan-card</span><span class="s3-tag">checkout-long-list</span></div>
+<p class="s3-reason">The long-list fixture gives the Team plan seven features on purpose, to exercise the limit. It is test data, not a plan on sale.</p>
+<div class="s3-card-foot"><a class="s3-link" href="findings.html">Open the exception →</a></div>
+</article>
+</section>
+
+<section class="s3-section" aria-labelledby="s3-ver">
+<div class="s3-panel-head"><h2 class="s3-h2" id="s3-ver">Recently verified</h2><span class="s3-meta">0 open findings</span></div>
+<article class="s3-card" style="flex: 1">
+<div class="s3-card-head"><h3>plan-card</h3><span class="s3-meta">7:57 PM</span></div>
+<div class="s3-line"><span class="s3-dot" style="background: #7FD69A"></span>All 3 appearance checks passed</div>
+<ul class="s3-checks">
+<li>Padding token<span>checkout-default</span></li>
+<li>Padding token<span>checkout-long-list</span></li>
+<li>Padding on screen<span>checkout-default</span></li>
+</ul>
+<div class="s3-card-foot"><a class="s3-link" href="findings.html">All findings →</a></div>
+</article>
+</section>
+</div>
+
+<footer class="s3-foot">
+<a href="history.html" style="font-family: Inter, sans-serif; font-size: 14px; color: #EDEDEA">Scan history →</a>
+<nav aria-label="Developer data">
+<a href="#">findings.json</a>
+<a href="#">coverage.json</a>
+<a href="#">contracts.json</a>
+<a href="#">history.json</a>
+</nav>
+</footer>
+
+</main>
+</div>
+</body>
+</html>

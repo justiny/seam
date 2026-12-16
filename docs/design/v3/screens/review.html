@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seam · Review v3</title>
+<link rel="stylesheet" href="seam-v3.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+body{margin:0;background:#0E0F10}
+a{color:#EDEDEA}a:hover{color:#FF8A5B}
+</style>
+</head>
+<body>
+<div class="s3">
+<header class="s3-top">
+<a class="s3-brand" href="overview.html"><span class="s3-mark" aria-hidden="true"><i></i></span>Seam</a>
+<nav aria-label="Seam"><ul class="s3-nav">
+<li><a href="overview.html">Overview</a></li>
+<li><a href="findings.html">Findings <b>0</b></a></li>
+<li><a href="review.html" aria-current="page">Reviews <b class="hot">1</b></a></li>
+<li><a href="components.html">Components</a></li>
+<li><a href="history.html">History</a></li>
+</ul></nav>
+<button class="s3-pill" type="button">Run a scan</button>
+</header>
+
+<main class="s3-page">
+<section class="s3-hero">
+<p class="s3-eyebrow">Pull request #7 · opened by dev · into main · commit 4f9c2a7</p>
+<h1>Raise the feature limit</h1>
+<p class="s3-lead">You are <strong>ana</strong> and you sign for appearance. Behavior is signed. Appearance and accessibility are still waiting.</p>
+</section>
+
+<div class="s3-split">
+<div class="s3-section" style="gap: 24px">
+
+<section class="s3-panel" aria-labelledby="r-change">
+<div class="s3-head"><h2 class="s3-h2" id="r-change">What changes</h2><span class="s3-meta">.seam/contracts/plan-card.json · rev 6 → 7</span></div>
+<div style="display: flex; align-items: flex-end; gap: 28px; flex-wrap: wrap">
+<div class="s3-stat"><span class="s3-big" style="color: #A3A39D">5</span><span class="s3-cap">before</span></div>
+<span class="s3-big" aria-hidden="true" style="color: #6B6D6F; font-size: 32px; padding-bottom: 26px">→</span>
+<div class="s3-stat"><span class="s3-big">8</span><span class="s3-cap">after</span></div>
+<div class="s3-stat" style="margin-left: auto; align-items: flex-end"><span class="s3-tag">features-max</span><span class="s3-concern behavior" style="margin-top: 10px">Behavior</span></div>
+</div>
+<p class="s3-body">The plan card can list up to eight features. 7 other requirements are unchanged.</p>
+<div class="s3-foot-row"><a class="s3-link" href="agreement.html">Current agreement for features-max →</a><span class="s3-meta">1 changed · 7 unchanged</span></div>
+</section>
+
+<article class="s3-card">
+<div class="s3-head"><h2 class="s3-h3">Why dev proposed it</h2><span class="s3-meta">pull request description</span></div>
+<p class="s3-body">Team plans list eight features, and the card cuts the last three.</p>
+<p class="s3-body s3-soft">Raises the feature limit on the plan card from 5 to 8. Nothing else changes.</p>
+<div class="s3-foot-row"><a class="s3-link" href="https://example.test/pull/7">View proposal on GitHub ↗</a></div>
+</article>
+
+<section class="s3-panel" aria-labelledby="r-decision" style="border-color: rgba(255,138,91,0.35)">
+<div class="s3-head"><h2 class="s3-h2" id="r-decision">Your decision</h2><span class="s3-meta">GitHub · ana · commit 4f9c2a7</span></div>
+<div class="s3-field"><label for="r-comment">Review comment</label><textarea id="r-comment" class="s3-input" rows="3" aria-describedby="r-effects" placeholder="Optional for Sign. Required for Decline."></textarea></div>
+<p class="s3-body s3-soft" id="r-effects" style="font-size: 14px">Sign posts an approval on this commit with your comment. Decline requests changes. Both post to GitHub in your name.</p>
+<div class="s3-tags" style="gap: 12px"><button class="s3-pill solid" type="button" aria-describedby="r-effects">Sign for appearance</button><button class="s3-pill" type="button" aria-describedby="r-effects">Decline</button></div>
+</section>
+
+</div>
+
+<div class="s3-section" style="gap: 24px">
+<section class="s3-panel tight" aria-labelledby="r-groups">
+<div class="s3-head"><h2 class="s3-h2" id="r-groups">Owner groups</h2><span class="s3-meta">1 of 3 signed</span></div>
+<span class="s3-track" role="img" aria-label="1 signed, 2 waiting"><span class="s3-seg" style="flex: 1; background: #7FD69A"></span><span class="s3-seg" style="flex: 2; background: #FF8A5B"></span></span>
+<ul class="s3-rows">
+<li><span style="display: flex; flex-direction: column; gap: 2px"><span class="s3-concern appearance">Appearance</span><span class="s3-meta">waiting for ana · you</span></span><span class="s3-status hot"><span class="s3-dot"></span>Needs you</span></li>
+<li><span style="display: flex; flex-direction: column; gap: 2px"><span class="s3-concern behavior">Behavior</span><span class="s3-meta">signed by ben</span></span><span class="s3-status pass"><span class="s3-dot"></span>Signed</span></li>
+<li><span style="display: flex; flex-direction: column; gap: 2px"><span class="s3-concern accessibility">Accessibility</span><span class="s3-meta">waiting for cy</span></span><span class="s3-status hot"><span class="s3-dot"></span>Needs a person</span></li>
+</ul>
+<details>
+<summary class="s3-link soft" style="cursor: pointer">How signatures are counted</summary>
+<p class="s3-body s3-soft" style="font-size: 14px">Appearance needs an approval from ana. Accessibility needs an approval from cy. Both owner lists come from the plan-card contract.</p>
+</details>
+</section>
+
+<section class="s3-panel tight" aria-labelledby="r-checks">
+<div class="s3-head"><h2 class="s3-h2" id="r-checks">Checks on 4f9c2a7</h2><span class="s3-meta">2 of 3 pass</span></div>
+<ul class="s3-rows">
+<li><span class="s3-mono" style="font-size: 13px">seam/contract</span><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></li>
+<li><span class="s3-mono" style="font-size: 13px">seam/scan</span><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></li>
+<li><span class="s3-mono" style="font-size: 13px">seam/signatures</span><span class="s3-status muted pending"><span class="s3-dot"></span>Pending</span></li>
+</ul>
+</section>
+
+<a class="s3-link soft" href="overview.html">← Back to the list</a>
+</div>
+</div>
+</main>
+</div>
+</body>
+</html>
