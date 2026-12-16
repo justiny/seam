@@ -17,10 +17,20 @@ The invoice queue advances in order. A match requires agreement on payer, refere
 
 Operations wants more transfers visible. Finance controls wants reviewers to catch similar names and incomplete references. An agent can deliver a denser table exactly as requested while missing the second priority.
 
-Ask each reviewer which details they used, which ones they nearly missed and where they would allow Compact. Keep their reasons separate. Switching density here only changes this view. Neither layout has been adopted as policy.
+Ask each reviewer which details they used, which ones they nearly missed and where they would allow Compact. Keep their reasons separate. Switching density here only changes this view. Revision 1 keeps Standard as the starting layout. Adopting Compact requires a separate decision.
 
 [Selection and measurements](../../docs/adr/0047-reference-system.md) · [Scope and screenshots](../../docs/adr/0048-reconciliation.md)
 
 ## Review the agreement
 
 Read the [pilot terms and decision checklist](../../.seam/pilots/reconciliation/README.md) after trying the batch. Open the same starting state in [Standard](http://127.0.0.1:4174/?fixture=payments-standard) or [Compact](http://127.0.0.1:4174/?fixture=payments-compact). Reset returns to that link’s starting density. The ordinary URL starts in Standard.
+
+## Compare the evidence
+
+From a clean commit, run `npx playwright install --only-shell chromium` once, then `npm run pilot:scan`. The command builds and serves its own temporary copy on loopback. Open the printed Markdown path in `reconciliation-evidence/`. Keep the matching JSON bundle and any failure screenshots beside it. These files stay local and separate from checkout history.
+
+Start with the full rows at each width. Then check the actual target sizes, accessible name and initial axe results. A zero exit code means the automated checks passed and the comparison ran. It leaves five requirements for people. Missing coverage, failed automated checks or an unavailable row count produce a nonzero exit. A setup error can prevent a report from being written.
+
+Ask one colleague to compare the Atlas payments by keyboard and another to try holding the missing reference. Switch roles. Would either person limit Compact to desktop, keep Standard everywhere or defer the choice? Record the reasons separately in the proposal, including what might change each person's mind. No response is submitted by this command.
+
+[How the evidence is collected](../../docs/adr/0050-reconciliation-evidence.md)

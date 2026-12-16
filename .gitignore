@@ -6,3 +6,4 @@ seam-decisions/
 
 /dist-cloudflare/
 /.wrangler/
+/reconciliation-evidence/

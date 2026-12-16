@@ -9,14 +9,13 @@ import {
   loadOwners,
   loadRule,
   loadScenarios,
-  loadTokens,
   rulePaths,
   ruleUnmet,
   type SignaturesInput,
+  validateBundle,
 } from "@seam/core";
-import { checkManual, renderScenarios } from "@seam/scanner";
-import { buildPilot } from "./build.ts";
-import { serve } from "./serve.ts";
+import { writeBundle } from "@seam/scanner";
+import { brief, collect } from "./evidence.ts";
 
 const root = resolve(import.meta.dirname, "../..");
 const pilot = ".seam/pilots/reconciliation";
@@ -45,33 +44,58 @@ test("the pilot agreement covers both densities at each viewport and leaves judg
   );
   for (const path of [contract.source.code, ...(contract.source.styles ?? [])])
     assert.ok(existsSync(join(root, path)), path);
-  const tokens = loadTokens(join(root, contract.source.tokens));
-  assert.ok(tokens.ok);
-  const contracts = [{ contract, tokens: tokens.tokens }];
-  const out = mkdtempSync(join(tmpdir(), "seam-agreement-"));
+  const commit = "a".repeat(40);
+  const { bundle, artifacts, counts, markdown, complete } = await collect(commit);
+  assert.ok(validateBundle(bundle).ok);
+  assert.equal(bundle.inputs.build, commit);
+  assert.deepEqual(
+    bundle.inputs.contracts.map((c) => [c.id, c.revision, c.commit]),
+    [[contract.id, contract.revision, commit]],
+  );
+  assert.equal(bundle.coverage.notChecked.length, 0);
+  assert.deepEqual(bundle.coverage.checked, contract.scenarios);
+  assert.equal(complete, true);
+  assert.ok(markdown.includes(bundle.run));
+  assert.ok(markdown.includes("No rollout decision"));
+  for (const size of ["desktop", "phone"]) {
+    const standard = counts.get(`standard-${size}`);
+    const compact = counts.get(`compact-${size}`);
+    assert.ok(standard && compact && compact > standard);
+  }
+  const out = mkdtempSync(join(tmpdir(), "seam-evidence-"));
   t.after(() => rmSync(out, { recursive: true, force: true }));
-  await buildPilot(out);
-  const server = await serve(out);
-  t.after(server.close);
-  const result = await renderScenarios({
-    target: server.url,
-    contracts,
-    scenarios: scenarios.scenarios,
-  });
-  assert.deepEqual(result.notChecked, []);
-  assert.deepEqual(result.checked, contract.scenarios);
+  assert.ok(writeBundle(out, bundle, artifacts).ok);
+  assert.equal(writeBundle(out, bundle, artifacts).ok, false);
   for (const id of contract.scenarios) {
-    const observations = result.observations.filter((o) => o.scenario === id);
+    const observations = bundle.observations.filter(
+      (o) => o.scenario === id && o.check !== "manual",
+    );
+    const manual = bundle.observations.filter((o) => o.scenario === id && o.check === "manual");
+    assert.equal(manual.length, 5);
+    assert.ok(manual.every((o) => o.outcome === "needs-person"));
     assert.deepEqual(
       observations.map((o) => o.requirement),
       ["comparison-target", "wrapped-target", "transfer-identity", "initial-accessibility"],
     );
     for (const o of observations) assert.equal(o.outcome, "pass", JSON.stringify(o));
   }
-  // No attestation in an empty evidence directory, even with a clean browser run.
-  const manual = checkManual(out, contracts);
-  assert.equal(manual.length, 5);
-  assert.ok(manual.every((r) => r.outcome === "needs-person"));
+
+  const report = () => brief(bundle, contract, scenarios.scenarios, counts);
+  const first = bundle.observations[0];
+  assert.ok(first);
+  first.outcome = "fail";
+  assert.equal(report().complete, false);
+  assert.match(report().markdown, /\*\*fail\*\*/);
+  first.outcome = "pass";
+  counts.delete("standard-phone");
+  assert.equal(report().complete, false);
+  counts.set("standard-phone", 3);
+  bundle.coverage.checked = bundle.coverage.checked.filter((id) => id !== "compact-phone");
+  bundle.coverage.notChecked.push({ scenario: "compact-phone", reason: "fixture unavailable" });
+  bundle.observations = bundle.observations.filter((o) => o.scenario !== "compact-phone");
+  assert.equal(report().complete, false);
+  assert.ok(report().markdown.includes("compact-phone | 320x844 | — | Not checked"));
+  assert.ok(report().markdown.includes("fixture unavailable"));
 });
 
 test("pilot terms use the base owners and cannot be signed by an agent or stale approval", () => {
