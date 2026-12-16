@@ -280,7 +280,7 @@ test("a review shows the diff by requirement, the base revision, the checks and 
   assert.equal(await page.locator("h1").textContent(), "Raise the feature limit");
   assert.equal(
     await page.locator("seam-contract .seam-stack-2 > p.seam-muted").first().textContent(),
-    "Opened by dev · into main · at commit hhhhhhh",
+    "Pull request #7 · Opened by dev · into main · at commit hhhhhhh",
   );
   const file = page.locator(`[data-contract="${PATH}"]`);
   assert.equal(
