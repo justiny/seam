@@ -22,7 +22,7 @@ function rowComparison(size: "desktop" | "phone") {
     : `${current} → ${proposed} full rows`;
 }
 
-function examples(): Pair {
+export function examples(): Pair {
   const sample = (fields: Record<string, string>) =>
     responseRecord((key) => fields[key] ?? "", false);
   return [
@@ -48,7 +48,7 @@ function examples(): Pair {
   ];
 }
 
-function Position({ response: r }: { response: Recommendation }) {
+export function Position({ response: r }: { response: Recommendation }) {
   return (
     <article className="panel position">
       <span className="label">{r.author}</span>
@@ -77,7 +77,7 @@ function Position({ response: r }: { response: Recommendation }) {
   );
 }
 
-const prompts = {
+export const prompts = {
   common: "What do you agree on?",
   difference: "Where do your priorities differ? What remains uncertain?",
   choice: "What will you do, where and for how long? You can defer.",
@@ -85,8 +85,8 @@ const prompts = {
   tradeoff: "Who bears the downside, and what remains unresolved?",
   revisit: "When or under what conditions will you reconsider?",
 };
-type Terms = Record<keyof typeof prompts, string>;
-type Account = {
+export type Terms = Record<keyof typeof prompts, string>;
+export type Account = {
   author: string;
   recordedAt: string;
   stance: "confirm" | "dispute";
@@ -94,7 +94,7 @@ type Account = {
   followUp: Recommendation["followUp"];
 };
 
-function fields(event: FormEvent<HTMLFormElement>) {
+export function fields(event: FormEvent<HTMLFormElement>) {
   event.preventDefault();
   const data = new FormData(event.currentTarget);
   for (const input of event.currentTarget.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
@@ -342,6 +342,13 @@ function Decision({ pair, sample }: { pair: Pair; sample: boolean }) {
               >
                 Download {sample ? "example" : "discussion"} record ↓
               </a>
+              <p>
+                Keep the downloaded file. Open it in{" "}
+                <a href="./index.html#history" target="_blank" rel="noreferrer">
+                  Follow-through →
+                </a>{" "}
+                to record what happens next.
+              </p>
             </>
           )}
         </>

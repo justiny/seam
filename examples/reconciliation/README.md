@@ -58,3 +58,15 @@ For a two-person walkthrough, run `npm run pilot:review` **once**. Give both peo
 5. Download the discussion record before closing the tab. It includes the initial responses, superseded drafts, recorded objections and any accepted tasks. Keep it with the review folder. The file is readable JSON. It cannot be reimported as an individual recommendation.
 
 Names, times and accounts are self-reported. Anyone with the device could act as either person. This walkthrough depends on participants taking turns. No identity check, upload, automatic synthesis or agreement change occurs. [Design notes and screenshots](../../docs/adr/0052-shared-deliberation.md)
+
+## Follow through after a decision
+
+Run `npm run pilot:review` from a clean checkout, then open the printed `index.html` and choose **Follow-through**. You can start with **Try the fictional follow-up**. Sam reports enabling a desktop trial. Rae reports a wrong selection that someone corrected before confirming. Should they stop the trial, change it or collect more evidence first?
+
+1. Open a downloaded V4.6 discussion record or an existing history JSON file. A single person's recommendation belongs in **Compare responses**. The history accepts an earlier scan and displays the measurements recorded then. Keep the old folder for the raw scan and practice app.
+2. Expand **Original request, evidence and both accounts**. Check what each person disputed and which tasks they actually accepted. A passed scan leaves payment accuracy unknown.
+3. Choose **Add an update**. Record an implementation report, an outcome or a reason to revisit the decision. To take on a task, choose your own name and **Accept follow-up**. Only that name can report completion, add task evidence or reopen the task.
+4. Record a later human decision with **Reaffirm**, **Revise**, **Reverse** or **Defer**. Include scope, reason, tradeoff and a fresh trigger. This records one participant’s account. It cannot sign for a colleague or change the agreement.
+5. **Download history** after adding entries. Reopen that file to continue. Reloading loses unsaved entries. Keep one shared copy in sequence because the pilot cannot merge parallel edits.
+
+The downloaded file includes both people's words, earlier drafts, names and evidence references. Keep it private unless everyone agrees to share it. The client checks consistency, but an exported file can be altered outside the app. [Design and screenshots](../../docs/adr/0053-follow-through.md)
