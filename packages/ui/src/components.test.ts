@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { startServer } from "@seam/server";
 import { type Browser, chromium, type Page } from "playwright";
-import { targets, violations } from "./browser.ts";
+import { loadedFaces, targets, violations } from "./browser.ts";
 
 let server: Server;
 let browser: Browser;
@@ -265,5 +265,72 @@ test("the rail and breadcrumb share the configured project or a neutral fallback
   await page.reload();
   await page.getByText("Billing / Overview").waitFor();
   assert.equal(await page.locator(".seam-rail-name span").textContent(), "Billing");
+  await page.close();
+});
+
+test("dark theme uses local display, body and mono faces from a nested route", async () => {
+  const page = await browser.newPage();
+  const requests: string[] = [];
+  page.on("request", (req) => requests.push(req.url()));
+  await page.goto(`${base}/dev/components.html`);
+  assert.deepEqual(await loadedFaces(page), Array(4).fill("loaded"));
+  assert.ok(requests.every((url) => url.startsWith(`${base}/`)));
+  assert.equal(requests.filter((url) => url.endsWith(".woff2")).length, 4);
+  const type = await page.evaluate(() =>
+    ["h1", "body", "seam-status"].map((selector) => {
+      const el = document.querySelector(selector);
+      return el && getComputedStyle(el).fontFamily.split(",")[0]?.replaceAll('"', "");
+    }),
+  );
+  assert.deepEqual(type, ["Space Grotesk", "Inter", "IBM Plex Mono"]);
+  await page.close();
+});
+
+// WCAG relative luminance for the sRGB hex tokens. Compare before rounding.
+function luminance(hex: string) {
+  assert.match(hex, /^#[0-9a-f]{6}$/i);
+  const channel = (start: number) => {
+    const value = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+test("all text roles clear 4.5:1 on every dark surface and field edges clear 3:1", async () => {
+  const page = await open("/dev/components.html");
+  const colors = await page.evaluate(() => {
+    const style = getComputedStyle(document.documentElement);
+    return Object.fromEntries(
+      Array.from(style)
+        .filter((key) => key.startsWith("--seam-color-"))
+        .map((key) => [key.slice("--seam-color-".length), style.getPropertyValue(key).trim()]),
+    );
+  });
+  const check = (foreground: string, background: string, min = 4.5) => {
+    const fg = luminance(colors[foreground] ?? ""),
+      bg = luminance(colors[background] ?? "");
+    const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+    assert.ok(ratio >= min, `${foreground} on ${background}: ${ratio} below ${min}`);
+  };
+  assert.equal(
+    await page.locator("body").evaluate((node) => getComputedStyle(node).colorScheme),
+    "dark",
+  );
+  for (const surface of ["surface", "surface-sunken", "surface-selected"]) {
+    for (const role of [
+      "text",
+      "text-soft",
+      "text-muted",
+      "appearance",
+      "behavior",
+      "accessibility",
+      "needs-person",
+      "pass",
+    ])
+      check(role, surface);
+    check("border-input", surface, 3);
+  }
+  check("on-inverse", "inverse");
+  check("on-inverse", "text-soft");
   await page.close();
 });

@@ -4,14 +4,25 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright";
-import { targets, violations } from "./browser.ts";
+import { loadedFaces, targets, violations } from "./browser.ts";
 import { buildDemo } from "./build-demo.ts";
 
 test("Pages works under the project prefix with only static assets and tab-local reviews", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "seam-pages-"));
   buildDemo(dir);
   const assets = ["demo.css", "demo.js", "index.html", "seam.css", "tokens.css"];
-  assert.deepEqual(readdirSync(dir).sort(), assets);
+  assert.deepEqual(readdirSync(dir).sort(), [...assets, "fonts"].sort());
+  const fonts = [
+    "ibm-plex-mono-OFL.txt",
+    "ibm-plex-mono-latin-400-normal.woff2",
+    "ibm-plex-mono-latin-500-normal.woff2",
+    "inter-OFL.txt",
+    "inter-latin-wght-normal.woff2",
+    "space-grotesk-OFL.txt",
+    "space-grotesk-latin-wght-normal.woff2",
+  ];
+  assert.deepEqual(readdirSync(join(dir, "fonts")).sort(), fonts);
+  assets.push(...fonts.map((name) => `fonts/${name}`));
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
@@ -31,6 +42,7 @@ test("Pages works under the project prefix with only static assets and tab-local
     return route.fulfill({ path: join(dir, asset) });
   });
   await page.goto(base);
+  assert.deepEqual(await loadedFaces(page), Array(4).fill("loaded"));
   for (const width of [1200, 320]) {
     await page.setViewportSize({ width, height: 800 });
     for (const screen of ["overview", "findings", "components", "reviews", "history", "research"]) {

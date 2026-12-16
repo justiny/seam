@@ -1,32 +1,62 @@
-/* Seam's own design tokens. Values follow the Claude Design canvas "Design ↔ Code: Lenses and
-   Drift". Every text colour here is at least 4.5:1 on the surfaces it is used on (INV-10). */
+/* ADR 0037. Latin WOFF2 files and SIL licenses ship together in fonts/. */
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("./fonts/space-grotesk-latin-wght-normal.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("./fonts/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("./fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("./fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
 
 :root {
+  color-scheme: dark;
   /* Colour: neutrals */
-  --seam-color-text: #111111;
-  --seam-color-text-soft: #444444;
-  --seam-color-text-muted: #6b6b6b;
-  --seam-color-surface: #ffffff;
-  --seam-color-surface-sunken: #fafafa;
-  --seam-color-surface-selected: #f2f2f2;
-  --seam-color-border: #e6e6e6;
-  --seam-color-border-soft: #ececec;
-  --seam-color-border-strong: #d4d4d4;
+  --seam-color-text: #ededea;
+  --seam-color-text-soft: #cfcfca;
+  --seam-color-text-muted: #a3a39d;
+  --seam-color-surface: #0e0f10;
+  --seam-color-surface-sunken: #16181a;
+  --seam-color-surface-selected: #1b1d20;
+  --seam-color-border: #2a2c2f;
+  --seam-color-border-soft: #26282b;
+  --seam-color-border-strong: #3a3c40;
   /* A form field's edge is at least 3:1 against the page. */
-  --seam-color-border-input: #767676;
-  --seam-color-inverse: #111111;
-  --seam-color-on-inverse: #ffffff;
+  --seam-color-border-input: #6b6d6f;
+  --seam-color-inverse: #ededea;
+  --seam-color-on-inverse: #0e0f10;
 
   /* Colour: roles. Blue is appearance, violet is behavior, teal is accessibility.
      Orange means "needs a person" and nothing else. */
-  --seam-color-appearance: #2563eb;
-  --seam-color-behavior: #6d28d9;
-  --seam-color-accessibility: #0f766e;
-  --seam-color-needs-person: #c2410c;
+  --seam-color-appearance: #8fb4ff;
+  --seam-color-behavior: #bba6ff;
+  --seam-color-accessibility: #6fd3c4;
+  --seam-color-needs-person: #ff8a5b;
+
+  --seam-color-pass: #7fd69a;
 
   /* Type */
+  --seam-font-display: "Space Grotesk", var(--seam-font-sans);
   --seam-font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --seam-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --seam-font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --seam-text-label: 11px;
   --seam-text-small: 12px;
   --seam-text-detail: 14px;
