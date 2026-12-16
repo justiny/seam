@@ -427,6 +427,14 @@ export class SeamLedger extends HTMLElement {
         );
       if (links.childElementCount) body.append(links);
     }
+    // A person is a round mark, a script or agent a dashed square (V3 history).
+    const initials = actor
+      .replace(/\[bot\]$|\(.*?\)/g, "")
+      .split(/[\s._-]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((word) => word[0])
+      .join("");
     const item = el("li", { class: "seam-entry", "data-kind": entry.kind }, [
       el("div", { class: "history-stamp" }, [
         el("time", { class: "seam-entry-time", datetime: entry.time }, [timeLabel(time)]),
@@ -440,6 +448,15 @@ export class SeamLedger extends HTMLElement {
         ]),
         ...(automated(entry) ? [el("span", { class: "seam-muted" }, ["Automated"])] : []),
       ]),
+      el(
+        "span",
+        {
+          class: "seam-author",
+          "aria-hidden": "true",
+          ...(automated(entry) ? { "data-automated": "" } : {}),
+        },
+        [initials.length === 1 ? actor.replace(/\[bot\]$/, "").slice(0, 2) : initials],
+      ),
       body,
     ]);
     if (pull !== undefined) {

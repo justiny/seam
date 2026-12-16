@@ -336,9 +336,8 @@ export class SeamContract extends HTMLElement {
     const { gate, rule } = review.signatures;
     const machine = gate === "machine-code";
     const header = el("header", { class: "seam-stack-2 seam-hero seam-review-header" }, [
-      el("span", { class: "seam-label" }, [`Pull request #${review.number}`]),
-      el("p", { class: "seam-muted" }, [
-        `Opened by ${review.author.login} · into ${review.base} · at commit ${shortBuild(review.headSha)}`,
+      el("p", { class: "seam-label seam-muted" }, [
+        `Pull request #${review.number} · Opened by ${review.author.login} · into ${review.base} · at commit ${shortBuild(review.headSha)}`,
       ]),
       el("h1", {}, [review.title]),
       el("p", { class: "seam-review-role" }, [responsibility(review)]),
@@ -402,52 +401,57 @@ export class SeamContract extends HTMLElement {
       if (diff.requirements.length === 0) {
         section.append(el("p", { class: "seam-muted" }, ["No requirement changes."]));
       } else {
-        section.append(
-          el(
-            "div",
-            {
-              class: "seam-scroll",
-              role: "region",
-              tabindex: "0",
-              "aria-label": `Changes to ${file.path}`,
-            },
-            [
-              el("table", { class: "seam-table seam-table-stack", role: "table" }, [
-                el("caption", { class: "seam-label" }, ["Changes by requirement"]),
-                el("thead", { role: "rowgroup" }, [
-                  el(
-                    "tr",
-                    { role: "row" },
-                    ["Requirement", "Change", "Before", "After"].map((heading) =>
-                      el("th", { scope: "col", role: "columnheader" }, [heading]),
-                    ),
-                  ),
-                ]),
+        const table = el(
+          "div",
+          {
+            class: "seam-scroll",
+            role: "region",
+            tabindex: "0",
+            "aria-label": `Changes to ${file.path}`,
+          },
+          [
+            el("table", { class: "seam-table seam-table-stack", role: "table" }, [
+              el("caption", { class: "seam-label" }, ["Changes by requirement"]),
+              el("thead", { role: "rowgroup" }, [
                 el(
-                  "tbody",
-                  { role: "rowgroup" },
-                  diff.requirements.map((change) =>
-                    el("tr", { "data-change": change.change, role: "row" }, [
-                      el("th", { scope: "row", role: "rowheader" }, [change.id]),
-                      el("td", { role: "cell", "data-label": "Change" }, [
-                        change.change[0]?.toUpperCase() + change.change.slice(1),
-                      ]),
-                      el(
-                        "td",
-                        { class: "seam-mono seam-pre", role: "cell", "data-label": "Before" },
-                        [fieldLines(change.before, change.fields)],
-                      ),
-                      el(
-                        "td",
-                        { class: "seam-mono seam-pre", role: "cell", "data-label": "After" },
-                        [fieldLines(change.after, change.fields)],
-                      ),
-                    ]),
+                  "tr",
+                  { role: "row" },
+                  ["Requirement", "Change", "Before", "After"].map((heading) =>
+                    el("th", { scope: "col", role: "columnheader" }, [heading]),
                   ),
                 ),
               ]),
-            ],
-          ),
+              el(
+                "tbody",
+                { role: "rowgroup" },
+                diff.requirements.map((change) =>
+                  el("tr", { "data-change": change.change, role: "row" }, [
+                    el("th", { scope: "row", role: "rowheader" }, [change.id]),
+                    el("td", { role: "cell", "data-label": "Change" }, [
+                      change.change[0]?.toUpperCase() + change.change.slice(1),
+                    ]),
+                    el(
+                      "td",
+                      { class: "seam-mono seam-pre", role: "cell", "data-label": "Before" },
+                      [fieldLines(change.before, change.fields)],
+                    ),
+                    el("td", { class: "seam-mono seam-pre", role: "cell", "data-label": "After" }, [
+                      fieldLines(change.after, change.fields),
+                    ]),
+                  ]),
+                ),
+              ),
+            ]),
+          ],
+        );
+        // The comparison above already states a single change. Its fields stay one click away.
+        section.append(
+          changes.querySelector(".seam-comparison")
+            ? el("details", { class: "seam-fields" }, [
+                el("summary", {}, ["Field by field"]),
+                table,
+              ])
+            : table,
         );
       }
       section.append(
@@ -609,8 +613,10 @@ export class SeamContract extends HTMLElement {
       { class: "seam-card seam-decision", "aria-labelledby": "signature" },
       [
         el("h2", { id: "signature", class: "seam-section" }, ["Your decision"]),
-        el("p", {}, [`GitHub account · ${account || "Unknown"}`]),
-        el("p", { class: "seam-mono" }, [`Commit ${review.headSha}`]),
+        el("div", { class: "seam-decision-meta" }, [
+          el("p", {}, [`GitHub account · ${account || "Unknown"}`]),
+          el("p", { title: review.headSha }, [`Commit ${review.headSha}`]),
+        ]),
       ],
     );
     if (review.open && account && review.canSign.allowed && !review.signatures.satisfied)

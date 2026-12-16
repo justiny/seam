@@ -149,6 +149,11 @@ export class SeamButton extends HTMLElement {
         ? el("button", { class: "seam-button", type: "button" })
         : el("a", { class: "seam-button", href });
     this.#control.append(...this.childNodes);
+    // Going somewhere reads as a link with an arrow. Only an action is a pill (ADR 0037).
+    if (href !== null && !this.hasAttribute("variant") && !this.hasAttribute("pressed")) {
+      const label = this.#control.textContent?.trim() ?? "";
+      this.dataset.link = /^https?:/.test(href) ? "out" : /^Back\b/.test(label) ? "back" : "in";
+    }
     this.append(this.#control);
     // A disabled button stays focusable, so a keyboard user can find it and hear why.
     this.#control.addEventListener(

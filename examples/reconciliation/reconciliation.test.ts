@@ -43,16 +43,26 @@ async function open(t: TestContext, width = 1360) {
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
+/**
+ * Select a transfer from the keyboard and wait for focus to settle. Selecting moves focus to
+ * the comparison on the next frame; a key pressed before then can lose its target to it.
+ */
+async function pick(page: Awaited<ReturnType<typeof open>>, id: string) {
+  await page.locator(`#${id}`).press("Enter");
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-label") === "Invoice comparison",
+  );
+}
 test("same amount does not authorize a match, and an incomplete transfer requires a reason", async (t) => {
   const page = await open(t);
   const action = (name: string) => page.getByRole("button", { name, exact: true });
   const match = action("Match payment");
-  await page.locator("#TR-8701").press("Enter");
+  await pick(page, "TR-8701");
   assert.ok(await match.isDisabled());
   assert.match(await page.locator(".warning").innerText(), /Payer differs.*Reference differs/);
-  await page.locator("#TR-8706").press("Enter");
+  await pick(page, "TR-8706");
   assert.equal(await page.locator(".warning").innerText(), "Reference differs");
-  await page.locator("#TR-8703").press("Enter");
+  await pick(page, "TR-8703");
   await match.press("Enter");
   assert.equal(await page.locator("#TR-8703").count(), 0);
   await page.locator("#TR-8704").click();
@@ -138,7 +148,7 @@ test("an exact match remains optional and a density change preserves a draft hol
   await page.goto(new URL("?fixture=payments-compact", server.url).href);
   const compact = page.getByRole("button", { name: "Compact" });
   assert.equal(await compact.getAttribute("aria-pressed"), "true");
-  await page.locator("#TR-8703").press("Enter");
+  await pick(page, "TR-8703");
   const match = page.getByRole("button", { name: "Match payment" });
   assert.ok(await match.isEnabled());
   assert.equal(await page.locator(".history").count(), 0);

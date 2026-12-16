@@ -893,10 +893,10 @@ test("related checks stay in their scenario and retain links, passes and signed 
   assert.match(await exception.innerText(), /seven features on purpose/);
   assert.equal(await home.locator("seam-row[state=open]").count(), 3);
   assert.deepEqual(await home.locator(".seam-stats dd").allTextContents(), [
-    "2/2",
-    "1/5",
     "0",
     "4",
+    "2/2",
+    "1/5",
   ]);
   assert.deepEqual(await home.locator("seam-track").allTextContents(), [
     "1 passed · 1 failed",
