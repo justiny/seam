@@ -4,6 +4,12 @@ A practice batch with four invoices and twelve incoming payments, built with IBM
 
 From the repository root with Node 26 and npm 11.19 or newer, run `npm ci` and then `npm run pilot`. Open [the local workspace](http://127.0.0.1:4174/). The offline bundle also works directly from its extracted `index.html`.
 
+## Try the hosted Carbon pilot
+
+Open [the review](https://seam-demo.pages.dev/) to see the request, inspect the scan and try the two practice layouts. Open [Compare responses](https://seam-demo.pages.dev/compare/) and choose **Try a fictional pair** to explore a disagreement. In [Follow-through](https://seam-demo.pages.dev/follow-through/), choose **Try the fictional follow-up** to see what happened after the trial.
+
+Two people can also download independent responses to the same hosted scan, then select both files on one device. The browser reads these files locally. The site saves no shared history. Download your work before leaving the page. The [checkout demo](https://seam-demo.pages.dev/checkout/) remains separate.
+
 ## Try it before reading the implementation
 
 1. Find the payment for Atlas Supply North. Check what distinguishes it from the others for the same amount. Click a row or tab to the payer and press Enter.
