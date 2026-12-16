@@ -19,6 +19,7 @@
     "format": "biome check --write .",
     "test": "node --test \"packages/*/src/**/*.test.ts\" \"examples/reconciliation/*.test.ts\"",
     "pilot:scan": "node examples/reconciliation/evidence.ts",
+    "pilot:review": "node examples/reconciliation/review.ts",
     "pilot": "npm run build --workspace seam-example-reconciliation && npm run serve --workspace seam-example-reconciliation"
   },
   "devDependencies": {
