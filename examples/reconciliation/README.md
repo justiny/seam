@@ -44,3 +44,17 @@ Run `npm run pilot:review` from a clean commit after the Chromium setup above. O
 3. Choose **Try a response**. Explain your recommendation and any disagreement in your own words. Follow-up stays unassigned unless you volunteer. Preview and edit, then download the JSON before reloading. Keep each person's file separate and compare the run IDs before discussing the responses.
 
 A response contains the name or alias and notes you enter. Share it deliberately. This exercise records no GitHub review, owner approval, manual attestation or production change. The app does not collect participants’ answers. See [the scope and screenshots](../../docs/adr/0051-decision-experience.md).
+
+## Compare two responses
+
+**Trying this alone?** In the extracted review folder, open `index.html`, choose **Compare responses** and then **Try a fictional pair**. Sam wants to reduce scrolling. Rae worries about similar transfers. Try drafting a third option, then dispute one detail. The exported example is labeled fictional.
+
+For a two-person walkthrough, run `npm run pilot:review` **once**. Give both people copies of that folder. Two builds from the same commit have different run IDs.
+
+1. Review separately. Each person can expand **What shaped your recommendation?** to record a priority, evidence and uncertainty. Download your individual response before seeing the other person's. Use distinct aliases.
+2. On one device, open **Compare responses**. Select both response JSON files together in the file picker. Use only files the participants agree to share. The comparison opens after both files match the local review. Reload to start over.
+3. Read both accounts. Discuss where your priorities overlap or conflict. Write a joint proposal or a reasoned deferral. Identify the scope, tradeoff, people affected and trigger for reconsideration.
+4. Pass the device to each named participant. Each can confirm the account while retaining a personal objection or dispute its accuracy. Accept follow-up only for yourself. Revising the discussion requires fresh responses from both people.
+5. Download the discussion record before closing the tab. It includes the initial responses, superseded drafts, recorded objections and any accepted tasks. Keep it with the review folder. The file is readable JSON. It cannot be reimported as an individual recommendation.
+
+Names, times and accounts are self-reported. Anyone with the device could act as either person. This walkthrough depends on participants taking turns. No identity check, upload, automatic synthesis or agreement change occurs. [Design notes and screenshots](../../docs/adr/0052-shared-deliberation.md)
