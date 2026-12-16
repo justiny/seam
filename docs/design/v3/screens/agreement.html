@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seam · Current agreement v3</title>
+<link rel="stylesheet" href="seam-v3.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+body{margin:0;background:#0E0F10}
+a{color:#EDEDEA}a:hover{color:#FF8A5B}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:18px 0;border-top:1px solid #26282B;border-bottom:1px solid #26282B}
+.pair .s3-big{font-size:32px}
+</style>
+</head>
+<body>
+<div class="s3">
+<header class="s3-top">
+<a class="s3-brand" href="overview.html"><span class="s3-mark" aria-hidden="true"><i></i></span>Seam</a>
+<nav aria-label="Seam"><ul class="s3-nav">
+<li><a href="overview.html">Overview</a></li>
+<li><a href="findings.html">Findings <b>0</b></a></li>
+<li><a href="review.html">Reviews <b class="hot">1</b></a></li>
+<li><a href="components.html" aria-current="page">Components</a></li>
+<li><a href="history.html">History</a></li>
+</ul></nav>
+<button class="s3-pill" type="button">Run a scan</button>
+</header>
+
+<main class="s3-page">
+<a class="s3-link soft" href="components.html" style="margin-bottom: -32px">← plan-card</a>
+<section class="s3-hero">
+<p class="s3-eyebrow">Current signed agreement · revision 6</p>
+<h1>plan-card</h1>
+<p class="s3-meta" style="font-size: 14px">.seam/contracts/plan-card.json</p>
+</section>
+
+<div class="s3-section" style="gap: 14px">
+<span class="s3-meta">Requirement</span>
+<div class="s3-seg-ctl" role="group" aria-label="Requirement">
+<button type="button" aria-pressed="true">padding-binding</button><button type="button" aria-pressed="false">padding-rendered</button><button type="button" aria-pressed="false">price-largest</button><button type="button" aria-pressed="false">features-max</button><button type="button" aria-pressed="false">target-size</button><button type="button" aria-pressed="false">keyboard-and-screen-reader</button><button type="button" aria-pressed="false">action-name</button><button type="button" aria-pressed="false">axe-clean</button>
+</div>
+</div>
+
+<section class="s3-panel" aria-labelledby="a-req">
+<div class="s3-head"><span class="s3-concern appearance">Appearance · binding in source</span><span class="s3-meta">space.6 = 24px</span></div>
+<h2 id="a-req" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 500; line-height: 1.25; letter-spacing: -0.015em; max-width: 720px">The root's padding is bound to <span class="s3-mono" style="font-size: 26px">space.6</span> in the stylesheet.</h2>
+<div class="s3-head"><h3 class="s3-h2" style="font-size: 16px">Latest scan</h3><span class="s3-meta">Dec 15, 7:57 PM · build cfc76d2 · revision 6</span></div>
+<div class="s3-grid2">
+<article class="s3-card" style="padding: 24px; gap: 14px">
+<div class="s3-head" style="align-items: center"><h4 class="s3-h3" style="font-size: 18px">checkout-default</h4><span class="s3-status pass"><span class="s3-dot"></span>Passed</span></div>
+<div class="pair"><div class="s3-stat"><span class="s3-big">space.6</span><span class="s3-cap">expected</span></div><div class="s3-stat"><span class="s3-big">space.6</span><span class="s3-cap">observed</span></div></div>
+<span class="s3-meta">plan-card.css:7</span>
+</article>
+<article class="s3-card" style="padding: 24px; gap: 14px">
+<div class="s3-head" style="align-items: center"><h4 class="s3-h3" style="font-size: 18px">checkout-long-list</h4><span class="s3-status pass"><span class="s3-dot"></span>Passed</span></div>
+<div class="pair"><div class="s3-stat"><span class="s3-big">space.6</span><span class="s3-cap">expected</span></div><div class="s3-stat"><span class="s3-big">space.6</span><span class="s3-cap">observed</span></div></div>
+<span class="s3-meta">plan-card.css:7</span>
+</article>
+</div>
+<div class="s3-tags" style="gap: 12px"><a class="s3-pill" href="#">Scan record JSON</a><a class="s3-pill" href="components.html">Open live preview</a></div>
+</section>
+
+<div class="s3-grid2" style="align-items: start">
+<section class="s3-card" aria-labelledby="a-changes">
+<div class="s3-head"><h2 class="s3-h2" id="a-changes">Requirement changes</h2><span class="s3-meta">1 change</span></div>
+<ol class="s3-rows" style="list-style: none">
+<li style="align-items: flex-start"><span style="display: flex; flex-direction: column; gap: 6px"><span class="s3-tags"><span class="s3-badge pass">added</span><span class="s3-meta">revision 1</span></span><span class="s3-body">P2: add the contract schema, loader, validator and first contract</span><span class="s3-meta">Justin Young · Dec 13, 10:11 PM · 7a6d4f7</span></span></li>
+</ol>
+<div class="s3-foot-row"><a class="s3-link" href="history.html">Decision history for 7a6d4f7 →</a></div>
+</section>
+
+<section class="s3-card" aria-labelledby="a-scope">
+<div class="s3-head"><h2 class="s3-h2" id="a-scope">Scope and responsibility</h2></div>
+<div class="s3-tags"><span class="s3-meta">covers</span><span class="s3-tag">checkout-default</span><span class="s3-tag">checkout-long-list</span></div>
+<ul class="s3-rows">
+<li><span class="s3-concern appearance">Appearance</span><span class="s3-meta">justiny</span></li>
+<li><span class="s3-concern behavior">Behavior</span><span class="s3-meta">justiny</span></li>
+<li><span class="s3-concern accessibility">Accessibility</span><span class="s3-meta">justiny</span></li>
+</ul>
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid #2A2C2F; border-radius: 10px">
+<span class="s3-tags"><span class="s3-tag">rule · token-swap</span></span>
+<span class="s3-body" style="font-size: 14px">justiny authorized seam-bot to merge literal-to-token changes when rendering stays unchanged.</span>
+</div>
+<div class="s3-tags"><span class="s3-meta">out of scope</span><span class="s3-tag" style="border-style: dashed">compact density</span><span class="s3-tag" style="border-style: dashed">dark theme</span></div>
+</section>
+</div>
+
+</main>
+</div>
+</body>
+</html>

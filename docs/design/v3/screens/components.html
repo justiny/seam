@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seam · Components v3</title>
+<link rel="stylesheet" href="seam-v3.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+body{margin:0;background:#0E0F10}
+a{color:#EDEDEA}a:hover{color:#FF8A5B}
+.req{display:flex;flex-direction:column;gap:4px}
+.req b{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;color:#EDEDEA}
+.req span{font-size:13px;color:#A3A39D;line-height:1.45}
+.obs{display:flex;flex-direction:column;gap:6px}
+.obs code{font-family:'IBM Plex Mono',monospace;font-size:13px;color:#CFCFCA}
+.facts2{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0;font-size:13px}
+.facts2 dt{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#A3A39D;padding-top:2px}
+.facts2 dd{margin:0;font-family:'IBM Plex Mono',monospace;color:#CFCFCA;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div class="s3">
+<header class="s3-top wide">
+<a class="s3-brand" href="overview.html"><span class="s3-mark" aria-hidden="true"><i></i></span>Seam</a>
+<nav aria-label="Seam"><ul class="s3-nav">
+<li><a href="overview.html">Overview</a></li>
+<li><a href="findings.html">Findings <b>0</b></a></li>
+<li><a href="review.html">Reviews <b class="hot">1</b></a></li>
+<li><a href="components.html" aria-current="page">Components</a></li>
+<li><a href="history.html">History</a></li>
+</ul></nav>
+<button class="s3-pill" type="button">Run a scan</button>
+</header>
+
+<main class="s3-page wide">
+<section class="s3-hero">
+<p class="s3-eyebrow">Component · contract revision 6 · 8 requirements</p>
+<h1>plan-card</h1>
+<p class="s3-lead">13 of 16 checks pass across 2 scenarios. Keyboard and screen reader <strong>needs a person</strong> in both, and one failure is covered by an exception.</p>
+<div class="s3-tags" style="gap: 16px"><span class="s3-meta">examples/checkout/src/components/PlanCard.ts#createPlanCard</span><a class="s3-link" href="agreement.html">Current agreement →</a></div>
+</section>
+
+<div class="s3-section" style="gap: 24px">
+<div class="s3-head" style="align-items: center">
+<div class="s3-seg-ctl" role="tablist" aria-label="Lenses"><button type="button" role="tab" aria-selected="false">Canvas</button><button type="button" role="tab" aria-selected="true">Structure</button><button type="button" role="tab" aria-selected="false">Code</button></div>
+<div class="s3-tags" style="gap: 20px">
+<span class="s3-status"><span class="s3-dot" style="background: #EDEDEA"></span>13 pass</span>
+<span class="s3-status hot"><span class="s3-dot"></span>2 need a person</span>
+<span class="s3-status muted"><span class="s3-dot"></span>1 excepted</span>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 24px; align-items: start">
+
+<div class="s3-table-wrap">
+<table class="s3-table">
+<thead><tr><th scope="col">Requirement</th><th scope="col">Concern</th><th scope="col">checkout-default</th><th scope="col">checkout-long-list</th></tr></thead>
+<tbody>
+<tr class="group"><th colspan="4" scope="colgroup">root <span class="s3-meta" style="font-weight: 400">[data-seam='plan-card']</span></th></tr>
+<tr><th scope="row"><span class="req"><b>padding-binding</b><span>Padding is bound to space.6 in the stylesheet.</span></span></th><td><span class="s3-concern appearance">Appearance</span></td><td><span class="obs"><code>space.6</code><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></span></td><td><span class="obs"><code>space.6</code><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></span></td></tr>
+<tr><th scope="row"><span class="req"><b>padding-rendered</b><span>Padding renders as space.6, 24px.</span></span></th><td><span class="s3-concern appearance">Appearance</span></td><td><span class="obs"><code>24px</code><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></span></td><td><span class="obs"><code>24px</code><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></span></td></tr>
+<tr class="group"><th colspan="4" scope="colgroup">price</th></tr>
+<tr><th scope="row"><span class="req"><b>price-largest</b><span>Price text is larger than title, features and action.</span></span></th><td><span class="s3-concern appearance">Appearance</span></td><td><span class="obs"><code>32px vs 20 / 16 / 16</code><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></span></td><td><span class="obs"><code>32px vs 20 / 16 / 16</code><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></span></td></tr>
+<tr class="group"><th colspan="4" scope="colgroup">features</th></tr>
+<tr><th scope="row"><span class="req"><b>features-max</b><span>At most 5 list items.</span></span></th><td><span class="s3-concern behavior">Behavior</span></td><td><span class="obs"><code>4</code><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></span></td><td><span class="obs"><code style="color: #FF8A5B">7</code><span class="s3-status muted"><span class="s3-dot"></span>Fail · excepted</span></span></td></tr>
+<tr class="group"><th colspan="4" scope="colgroup">action</th></tr>
+<tr><th scope="row"><span class="req"><b>target-size</b><span>At least 48 by 48 px.</span></span></th><td><span class="s3-concern accessibility">Accessibility</span></td><td><span class="obs"><code>286×48</code><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></span></td><td><span class="obs"><code>308×48</code><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></span></td></tr>
+<tr><th scope="row"><span class="req"><b>action-name</b><span>Accessible name is "Choose" plus the tier.</span></span></th><td><span class="s3-concern accessibility">Accessibility</span></td><td><span class="obs"><code>"Choose Pro"</code><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></span></td><td><span class="obs"><code>"Choose Team"</code><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></span></td></tr>
+<tr class="group"><th colspan="4" scope="colgroup">whole component</th></tr>
+<tr><th scope="row"><span class="req"><b>keyboard-and-screen-reader</b><span>Chosen by keyboard and announced with tier and price. Hand test.</span></span></th><td><span class="s3-concern accessibility">Accessibility</span></td><td><span class="obs"><code>no attestation</code><span class="s3-status hot"><span class="s3-dot"></span>Needs a person</span></span></td><td><span class="obs"><code>no attestation</code><span class="s3-status hot"><span class="s3-dot"></span>Needs a person</span></span></td></tr>
+<tr><th scope="row"><span class="req"><b>axe-clean</b><span>axe finds no violations.</span></span></th><td><span class="s3-concern accessibility">Accessibility</span></td><td><span class="obs"><code>0 violations</code><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></span></td><td><span class="obs"><code>0 violations</code><span class="s3-status pass"><span class="s3-dot"></span>Pass</span></span></td></tr>
+</tbody>
+</table>
+</div>
+
+<aside class="s3-section" style="gap: 16px" aria-label="Scenario">
+<section class="s3-panel tight">
+<div class="s3-head"><h2 class="s3-h2">Scenario</h2><span class="s3-meta">build cfc76d2</span></div>
+<div class="s3-seg-ctl" role="group" aria-label="Scenario"><button type="button" aria-pressed="false">checkout-default</button><button type="button" aria-pressed="true">checkout-long-list</button></div>
+<img src="evidence-features-max-long-list.png" alt="plan-card in checkout-long-list, from the latest scan" style="width: 100%; max-height: 300px; object-fit: contain; object-position: center top; background: #0E0F10; border: 1px solid #2A2C2F; border-radius: 12px">
+<dl class="facts2">
+<dt>Route</dt><dd>/checkout</dd>
+<dt>Fixture</dt><dd>plans</dd>
+<dt>Viewport</dt><dd>1280×800 · light</dd>
+<dt>Locator</dt><dd>[data-seam='plan-card'][data-tier='pro']</dd>
+</dl>
+<a class="s3-link" href="#">Open this scenario ↗</a>
+</section>
+<p class="s3-meta" style="line-height: 1.6">Out of scope for this contract · compact density, dark theme</p>
+</aside>
+
+</div>
+</div>
+
+<section class="s3-section" aria-labelledby="c-code">
+<div class="s3-head"><h2 class="s3-h2" id="c-code">Where the contract touches code</h2><span class="s3-meta">examples/checkout/src/components/plan-card.css · 1 line marked</span></div>
+<pre class="s3-code" aria-label="plan-card.css lines 1 to 10"><span class="ln">/* PlanCard. Each rule targets one part, named by data-seam-part. */</span><span class="ln"> </span><span class="ln">[data-seam="plan-card"] {</span><span class="ln">  display: flex;</span><span class="ln">  flex-direction: column;</span><span class="ln">  gap: var(--space-4);</span><span class="ln mark">  padding: var(--space-6);<b>← padding-binding</b></span><span class="ln">  background: var(--color-surface);</span><span class="ln">  border: 1px solid var(--color-border);</span><span class="ln">  border-radius: var(--radius-card);</span></pre>
+<p class="s3-meta">A line is marked only where a check recorded it as evidence. Checks that measure the rendered page record no line.</p>
+</section>
+
+<section class="s3-panel" aria-labelledby="c-propose">
+<div class="s3-head"><h2 class="s3-h2" id="c-propose">Propose a change</h2><span class="s3-meta">JSON Patch against revision 6 · saved on this machine</span></div>
+<p class="s3-body s3-soft" style="font-size: 14px; margin-top: -8px">This does not open a pull request, and nothing signed changes.</p>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+<div class="s3-field"><label for="c-req">Requirement</label><select id="c-req" class="s3-input"><option>padding-binding</option><option>padding-rendered</option><option>price-largest</option><option>features-max</option><option>target-size</option><option>keyboard-and-screen-reader</option><option>action-name</option><option>axe-clean</option></select></div>
+<div class="s3-field"><label for="c-part">Part</label><input id="c-part" class="s3-input" value="root"></div>
+<div class="s3-field"><label for="c-prop">Property</label><input id="c-prop" class="s3-input" value="padding"></div>
+<div class="s3-field"><label for="c-token">Token</label><input id="c-token" class="s3-input" value="space.6"></div>
+</div>
+<div class="s3-field"><label for="c-why">Why</label><input id="c-why" class="s3-input" placeholder="What the change is for"></div>
+<div class="s3-foot-row"><span class="s3-meta">Change a value to see the patch · no proposal saved yet</span><button class="s3-pill" type="button">Save proposal</button></div>
+</section>
+
+</main>
+</div>
+</body>
+</html>
