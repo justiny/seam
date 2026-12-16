@@ -1927,3 +1927,194 @@ seam-status[badge] {
 .agreement-rule {
   background: var(--seam-color-surface-sunken);
 }
+
+/* ADR 0055. Closer to the V3 mockups: one quiet line above the headline, a status that is a
+   mark and a plain word, and links that look like links. */
+.seam-bar {
+  justify-content: flex-start;
+  gap: 2px 10px;
+  min-height: 0;
+  padding: 20px var(--seam-gutter) 0;
+  border-bottom: 0;
+  font: 400 var(--seam-text-label) / 1.6 var(--seam-font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.seam-bar seam-coverage {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.seam-bar seam-coverage::before {
+  content: "·" / "";
+  margin-right: 10px;
+}
+.seam-bar + .seam-page,
+.seam-bar + seam-drift .seam-page {
+  padding-top: var(--seam-space-4);
+}
+
+seam-status {
+  gap: 8px;
+  font-family: var(--seam-font-sans);
+  font-size: var(--seam-text-detail);
+  text-transform: none;
+  letter-spacing: 0;
+}
+seam-status:is([state="verified"], [state="pass"], [state="signed"]) .seam-status-mark {
+  background: currentColor;
+}
+seam-status[badge] {
+  padding: 2px 10px;
+  background: none;
+}
+
+seam-button[data-link] .seam-button {
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--seam-radius-small);
+  background: none;
+  font-weight: var(--seam-weight-medium);
+  text-align: left;
+}
+seam-button[data-link] .seam-button:hover {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+seam-button[data-link="in"] .seam-button::after {
+  content: "→" / "";
+}
+seam-button[data-link="out"] .seam-button::after {
+  content: "↗" / "";
+}
+seam-button[data-link="back"] .seam-button::before {
+  content: "←" / "";
+}
+
+/* Overview: the one thing that needs the viewer carries the only solid button. */
+.seam-actions seam-row[action="Review proposal"] .seam-row-action {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--seam-target);
+  margin-top: 4px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--seam-radius-pill);
+  background: var(--seam-color-inverse);
+  color: var(--seam-color-on-inverse);
+  font-weight: var(--seam-weight-medium);
+}
+.seam-actions a.seam-row:hover {
+  background: none;
+}
+.seam-stat[data-state="needs-person"] dd {
+  color: var(--seam-color-needs-person);
+}
+.seam-stat[data-state="zero"] dd {
+  color: var(--seam-color-border-input);
+}
+.seam-scan-meta {
+  padding-top: 16px;
+  border-top: 1px solid var(--seam-color-border-soft);
+  font: 400 var(--seam-text-small) / 1.6 var(--seam-font-mono);
+}
+.seam-scan-meta .seam-muted {
+  font-size: inherit;
+}
+/* Findings and results sit on the page as cards. Only coverage is a panel. */
+.seam-work .seam-queue {
+  background: none;
+}
+
+.seam-review-grid .seam-decision[data-state="needs-person"] {
+  background: var(--seam-color-surface-sunken);
+}
+
+/* Reviews: one eyebrow line, a quiet decision meta line, fields behind a disclosure. */
+.seam-hero.seam-review-header p.seam-label {
+  font-size: var(--seam-text-micro, 11px);
+}
+.seam-fields > summary {
+  line-height: 44px;
+  cursor: pointer;
+  color: var(--seam-color-text-soft);
+  font-size: var(--seam-text-detail);
+}
+.seam-decision-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--seam-space-1) var(--seam-space-4);
+  font-family: var(--seam-font-mono);
+  font-size: var(--seam-text-small);
+  color: var(--seam-color-text-soft);
+  overflow-wrap: anywhere;
+}
+
+/* History: who acted leads each row. No rail, no boxed filter bar; each day is one panel. */
+.history-filters {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+seam-ledger .seam-list-flush {
+  background: var(--seam-color-surface);
+  border: 1px solid var(--seam-color-border);
+  border-radius: var(--seam-radius-panel);
+  padding: 0 var(--seam-space-5);
+}
+seam-ledger .seam-list-flush > .seam-entry:first-child {
+  border-top: 0;
+}
+.seam-entry {
+  grid-template-columns: 84px 32px minmax(0, 1fr) auto;
+  gap: var(--seam-space-3) var(--seam-space-4);
+}
+.seam-entry-body {
+  padding-left: 0;
+  border-left: 0;
+}
+.seam-entry-body::before {
+  content: none;
+}
+.seam-author {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--seam-color-surface-raised, var(--seam-color-surface-sunken));
+  border: 1px solid var(--seam-color-border);
+  font-family: var(--seam-font-mono);
+  font-size: 11px;
+  font-weight: var(--seam-weight-medium);
+  color: var(--seam-color-text);
+  text-transform: uppercase;
+}
+.seam-author[data-automated] {
+  border-radius: 6px;
+  border-style: dashed;
+  border-color: var(--seam-color-border-strong);
+  background: none;
+  color: var(--seam-color-text-soft);
+  text-transform: lowercase;
+}
+@media (max-width: 720px) {
+  .seam-entry {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+  .seam-entry > .history-stamp,
+  .seam-entry > seam-button {
+    grid-column: 1 / -1;
+  }
+}
+.seam-card a.seam-link {
+  text-decoration: none;
+  font-weight: var(--seam-weight-medium);
+}
+.seam-card a.seam-link:hover {
+  text-decoration: underline;
+}

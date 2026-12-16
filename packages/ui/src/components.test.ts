@@ -290,7 +290,7 @@ test("dark theme uses local display, body and mono faces from a nested route", a
   assert.ok(requests.every((url) => url.startsWith(`${base}/`)));
   assert.equal(requests.filter((url) => url.endsWith(".woff2")).length, 4);
   const type = await page.evaluate(() =>
-    ["h1", "body", "seam-status"].map((selector) => {
+    ["h1", "body", "[data-breadcrumb]"].map((selector) => {
       const el = document.querySelector(selector);
       return el && getComputedStyle(el).fontFamily.split(",")[0]?.replaceAll('"', "");
     }),

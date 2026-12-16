@@ -42,11 +42,17 @@ function findingRow(finding, contracts) {
   });
 }
 
-/** @param {string} label @param {number} value @param {number} [total] */
-function stat(label, value, total) {
+/**
+ * @param {string} label @param {number} value @param {number} [total]
+ * @param {string} [state] How a count above zero reads. Zero is always quiet.
+ */
+function stat(label, value, total, state) {
   const number = el("dd", {}, [String(value)]);
   if (total !== undefined) number.append(el("small", {}, [`/${total}`]));
-  return el("div", { class: "seam-stat" }, [el("dt", {}, [label]), number]);
+  const attributes = { class: "seam-stat" };
+  const reads = value ? state : "zero";
+  if (total === undefined && reads) Object.assign(attributes, { "data-state": reads });
+  return el("div", attributes, [el("dt", {}, [label]), number]);
 }
 
 /** @param {import("../../core/src/bundle.ts").Bundle} scan @param {Finding[]} covered */
@@ -325,9 +331,12 @@ class SeamOverview extends HTMLElement {
     const observations = bundle.data.observations;
     const failures = observations.filter((o) => o.outcome === "fail");
     const manual = observations.filter((o) => o.outcome === "needs-person");
-    const footer = el("div", { class: "seam-inline seam-muted" }, [
+    // One quiet line under the bars: the build, what ran and what failed.
+    const footer = el("div", { class: "seam-inline seam-muted seam-scan-meta" }, [
+      ...(coverage.querySelector(".seam-inline")?.children ?? []),
       el("p", {}, [plural(failures.length, "failing observation")]),
     ]);
+    coverage.querySelector(".seam-inline")?.remove();
     coverage.append(footer);
     const result = failures.length ? await request.catch(() => null) : null;
     const covered =
@@ -338,14 +347,14 @@ class SeamOverview extends HTMLElement {
         : [];
     if (covered.length) footer.append(note(`${covered.length} covered by signed exceptions`));
     const stats = el("dl", { class: "seam-grid seam-stats" }, [
+      stat("Manual checks due", manual.length, undefined, "needs-person"),
+      stat("Failed checks", failures.length),
       stat("Scenarios checked", data.scenarios.length - missing.length, data.scenarios.length),
       stat(
         "Checks passed",
         observations.filter((o) => o.outcome === "pass").length,
         observations.length,
       ),
-      stat("Manual checks due", manual.length),
-      stat("Failed checks", failures.length),
     ]);
     coverage.querySelector("h2")?.after(stats, distribution(bundle.data, covered));
     const cards = el("div", { class: "seam-grid seam-actions" });
