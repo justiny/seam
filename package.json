@@ -12,6 +12,7 @@
   ],
   "scripts": {
     "build:pages": "npm run build --workspace seam-example-checkout && node packages/ui/src/build-demo.ts",
+    "build:cloudflare": "node packages/ui/src/build-cloudflare.ts",
     "check": "npm run typecheck && npm run lint && npm test",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspace seam-example-checkout",
     "lint": "biome ci .",

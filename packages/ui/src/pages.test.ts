@@ -1,15 +1,29 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { chromium } from "playwright";
 import { loadedFaces, targets, violations } from "./browser.ts";
+import { buildCloudflare } from "./build-cloudflare.ts";
 import { buildDemo } from "./build-demo.ts";
 
-test("Pages works under the project prefix with only static assets and tab-local reviews", async (t) => {
+test("GitHub Pages serves the demo under the project prefix", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "seam-pages-"));
   buildDemo(dir);
+  await exerciseDemo(t, dir, "https://example.test/seam/demo/");
+});
+
+test("Cloudflare Pages serves only the demo at the root, even after a dirty build", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "seam-cloudflare-"));
+  const output = join(root, "dist-cloudflare");
+  mkdirSync(output);
+  writeFileSync(join(output, "stale.json"), "{}");
+  assert.equal(buildCloudflare(root), output);
+  await exerciseDemo(t, output, "https://example.pages.dev/");
+});
+
+async function exerciseDemo(t: TestContext, dir: string, base: string) {
   const assets = ["demo.css", "demo.js", "index.html", "seam.css", "tokens.css"];
   assert.deepEqual(readdirSync(dir).sort(), [...assets, "fonts"].sort());
   const fonts = [
@@ -31,7 +45,6 @@ test("Pages works under the project prefix with only static assets and tab-local
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(msg.text());
   });
-  const base = "https://example.test/seam/demo/";
   await page.route("**/*", (route) => {
     const req = route.request();
     const asset = req.url().split("#")[0]?.slice(base.length) || "index.html";
@@ -110,4 +123,4 @@ test("Pages works under the project prefix with only static assets and tab-local
     "Needs your review",
   );
   assert.deepEqual(errors, []);
-});
+}

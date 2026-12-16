@@ -3,3 +3,6 @@ seam.db
 seam-bundles/
 seam-proposals/
 seam-decisions/
+
+/dist-cloudflare/
+/.wrangler/
