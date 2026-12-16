@@ -54,7 +54,34 @@ test("Pages works under the project prefix with only static assets and tab-local
         [],
         screen,
       );
-      if (width === 1200) assert.deepEqual(await violations(page), [], screen);
+      assert.deepEqual(await violations(page), [], screen);
+      if (screen === "overview") {
+        assert.deepEqual(await page.locator(".measurements dd").allTextContents(), [
+          "40px",
+          "44px",
+          "48px",
+        ]);
+      }
+      if (screen === "components") {
+        for (const [name, height, result] of [
+          ["Observed", 40, "fits"],
+          ["Signed fix", 44, "fits"],
+          ["Proposed", 48, "crosses"],
+          ["Less spacing", 48, "fits"],
+        ] as const) {
+          const option = page.getByRole("link", { name, exact: true });
+          await option.press("Enter");
+          await page
+            .locator('[data-options] a[aria-current="true"]')
+            .filter({ hasText: name })
+            .waitFor();
+          assert.equal(
+            await page.locator(".sample").evaluate((el) => el.getBoundingClientRect().height),
+            height,
+          );
+          assert.ok((await page.locator("#result").innerText()).includes(result), name);
+        }
+      }
     }
   }
   await page.getByText("Worksheet vs usual").click();
@@ -62,12 +89,6 @@ test("Pages works under the project prefix with only static assets and tab-local
   await page.goto(`${base}#components/proposed`);
   await page.reload();
   assert.match(await page.locator("#result").innerText(), /crosses/);
-  await page.getByText("Signed fix").click();
-  await page.getByText(/full renewal line fits/).waitFor({ timeout: 3000 });
-  await page.getByText("Proposed", { exact: true }).click();
-  await page.getByText(/crosses the visible boundary/).waitFor({ timeout: 3000 });
-  await page.getByText("Less spacing").click();
-  await page.getByText(/full renewal line fits/).waitFor();
   await page.getByText("Review the proposal →").click();
   await page.locator("summary").click();
   await page.getByText(/Both concerns/).waitFor();
@@ -77,8 +98,16 @@ test("Pages works under the project prefix with only static assets and tab-local
   await page.getByText("Return to review →").click();
   await page.locator("#approve").click();
   await page.locator("#trail li").nth(1).waitFor();
+  assert.match(
+    await page.locator('[data-screen="history"] [data-state]').innerText(),
+    /Waiting for follow-up/,
+  );
   await page.locator("#reset").click();
   await page.locator('[data-screen="overview"]').waitFor();
   assert.equal(await page.locator("#trail li").count(), 0);
+  assert.equal(
+    await page.locator('[data-screen="overview"] [data-state]').innerText(),
+    "Needs your review",
+  );
   assert.deepEqual(errors, []);
 });
