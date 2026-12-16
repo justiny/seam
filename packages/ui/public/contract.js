@@ -42,6 +42,16 @@ function evidenceUrl(address) {
 /** Summarize a single change without guessing its motivation or customer impact.
  * @param {PullReview} review */
 function effect(review) {
+  /** @param {string} heading @param {string} before @param {string} after */
+  function compare(heading, before, after) {
+    return el("div", { class: "seam-comparison" }, [
+      el("h3", {}, [heading]),
+      el("dl", {}, [
+        el("div", { class: "seam-stat" }, [el("dt", {}, ["Before"]), el("dd", {}, [before])]),
+        el("div", { class: "seam-stat" }, [el("dt", {}, ["After"]), el("dd", {}, [after])]),
+      ]),
+    ]);
+  }
   const changes = review.contracts.flatMap((file) => file.diff.requirements);
   const [change] = changes;
   if (!change || changes.length !== 1)
@@ -60,7 +70,7 @@ function effect(review) {
       typeof after.max === "number" &&
       before.max !== after.max
     )
-      return `Maximum ${after.part} · ${before.max} → ${after.max}`;
+      return compare(`Maximum ${after.part}`, String(before.max), String(after.max));
     if (
       after.kind === "min-size" &&
       [before.width, before.height, after.width, after.height].every(
@@ -68,7 +78,11 @@ function effect(review) {
       ) &&
       (before.width !== after.width || before.height !== after.height)
     )
-      return `Minimum ${after.part} size · ${before.width} × ${before.height} → ${after.width} × ${after.height} px`;
+      return compare(
+        `Minimum ${after.part} size`,
+        `${before.width} × ${before.height} px`,
+        `${after.width} × ${after.height} px`,
+      );
   }
   return `${change.id} · ${change.change}`;
 }
@@ -80,8 +94,8 @@ function proposal(review) {
     review.author.bot ||
     review.signatures.gate === "machine-code" ||
     /^(Drafted|Written) by an agent through Seam\.$/m.test(review.description);
-  const context = el("section", { class: "seam-stack-2" }, [
-    el("h2", { class: "seam-review-heading" }, [effect(review)]),
+  const context = el("section", { class: "seam-card seam-rationale" }, [
+    el("h2", {}, [`Why ${review.author.login} proposed it`]),
     el("span", { class: "seam-label" }, [
       agent
         ? `Agent proposal · ${review.author.login}`
@@ -104,7 +118,8 @@ function proposal(review) {
     context.append(
       notice("No description was supplied. Ask the author why this change is needed."),
     );
-  if (source) context.append(el("seam-button", { href: source }, ["View proposal on GitHub"]));
+  if (source)
+    context.append(el("a", { class: "seam-link", href: source }, ["View proposal on GitHub"]));
   else
     context.append(
       el("p", { class: "seam-muted" }, ["The original pull request link is unavailable."]),
@@ -185,7 +200,7 @@ export class SeamContract extends HTMLElement {
     const status = el("p", { role: "status" });
     const errors = el("ul", { class: "seam-errors" });
 
-    const pulls = el("section", { class: "seam-stack-2", "aria-labelledby": "waiting" }, [
+    const pulls = el("section", { class: "seam-card", "aria-labelledby": "waiting" }, [
       el("h2", { id: "waiting", class: "seam-label" }, ["Pull requests that change a signed file"]),
     ]);
     if (waiting.github.status !== "ok") {
@@ -215,7 +230,7 @@ export class SeamContract extends HTMLElement {
       );
     }
 
-    const saved = el("section", { class: "seam-stack-2", "aria-labelledby": "saved" }, [
+    const saved = el("section", { class: "seam-card", "aria-labelledby": "saved" }, [
       el("h2", { id: "saved", class: "seam-label" }, ["Proposals saved on this machine"]),
     ]);
     if (proposals.length === 0) {
@@ -287,7 +302,7 @@ export class SeamContract extends HTMLElement {
 
     this.replaceChildren(
       el("div", { class: "seam-stack-6" }, [
-        el("div", { class: "seam-stack-2" }, [
+        el("header", { class: "seam-hero" }, [
           el("h1", {}, ["Reviews"]),
           el("p", { class: "seam-muted" }, [
             "A contract changes only through a pull request that each owner group signs. Review one here, and sign or decline it.",
@@ -320,12 +335,12 @@ export class SeamContract extends HTMLElement {
   #review(review, said) {
     const { gate, rule } = review.signatures;
     const machine = gate === "machine-code";
-    const header = el("div", { class: "seam-stack-2" }, [
+    const header = el("header", { class: "seam-stack-2 seam-hero seam-review-header" }, [
       el("span", { class: "seam-label" }, [`Pull request #${review.number}`]),
-      el("h1", {}, [review.title]),
       el("p", { class: "seam-muted" }, [
         `Opened by ${review.author.login} · into ${review.base} · at commit ${shortBuild(review.headSha)}`,
       ]),
+      el("h1", {}, [review.title]),
       el("p", { class: "seam-review-role" }, [responsibility(review)]),
       el("p", { class: "seam-verdict" }, [
         el("seam-status", {
@@ -342,17 +357,21 @@ export class SeamContract extends HTMLElement {
     ]);
     if (!review.canSign.allowed || !review.open)
       header.querySelector(".seam-review-role")?.setAttribute("id", "why-not");
-    const changes = el("div", { class: "seam-stack-6" }, [proposal(review)]);
-    const evidence = el("div", { class: "seam-stack-6" });
-    const page = el("div", { class: "seam-stack-6" }, [
-      header,
-      el("div", { class: "seam-review-grid" }, [changes, evidence]),
+    const changes = el("section", { class: "seam-card seam-changes" }, [
+      el("h2", {}, ["What changes"]),
     ]);
+    if (review.contracts.length) changes.append(effect(review));
+    const evidence = el("div", { class: "seam-stack-6" });
+    const grid = el("div", { class: "seam-review-grid" }, [
+      el("div", { class: "seam-stack-6" }, [changes, proposal(review)]),
+      evidence,
+    ]);
+    const page = el("div", { class: "seam-stack-6" }, [header, grid]);
 
     for (const file of review.contracts) {
       const { diff } = file;
       const section = el("section", { class: "seam-stack-2", "data-contract": file.path }, [
-        el("h2", { class: "seam-mono" }, [file.path]),
+        el("h3", { class: "seam-mono" }, [file.path]),
         el("p", {}, [
           diff.baseRevision === undefined
             ? `A new contract, at revision ${diff.headRevision ?? "unknown"}.`
@@ -393,30 +412,36 @@ export class SeamContract extends HTMLElement {
               "aria-label": `Changes to ${file.path}`,
             },
             [
-              el("table", { class: "seam-table" }, [
+              el("table", { class: "seam-table seam-table-stack", role: "table" }, [
                 el("caption", { class: "seam-label" }, ["Changes by requirement"]),
-                el("thead", {}, [
+                el("thead", { role: "rowgroup" }, [
                   el(
                     "tr",
-                    {},
+                    { role: "row" },
                     ["Requirement", "Change", "Before", "After"].map((heading) =>
-                      el("th", { scope: "col" }, [heading]),
+                      el("th", { scope: "col", role: "columnheader" }, [heading]),
                     ),
                   ),
                 ]),
                 el(
                   "tbody",
-                  {},
+                  { role: "rowgroup" },
                   diff.requirements.map((change) =>
-                    el("tr", { "data-change": change.change }, [
-                      el("th", { scope: "row" }, [change.id]),
-                      el("td", {}, [change.change[0]?.toUpperCase() + change.change.slice(1)]),
-                      el("td", { class: "seam-mono seam-pre" }, [
-                        fieldLines(change.before, change.fields),
+                    el("tr", { "data-change": change.change, role: "row" }, [
+                      el("th", { scope: "row", role: "rowheader" }, [change.id]),
+                      el("td", { role: "cell", "data-label": "Change" }, [
+                        change.change[0]?.toUpperCase() + change.change.slice(1),
                       ]),
-                      el("td", { class: "seam-mono seam-pre" }, [
-                        fieldLines(change.after, change.fields),
-                      ]),
+                      el(
+                        "td",
+                        { class: "seam-mono seam-pre", role: "cell", "data-label": "Before" },
+                        [fieldLines(change.before, change.fields)],
+                      ),
+                      el(
+                        "td",
+                        { class: "seam-mono seam-pre", role: "cell", "data-label": "After" },
+                        [fieldLines(change.after, change.fields)],
+                      ),
                     ]),
                   ),
                 ),
@@ -439,7 +464,7 @@ export class SeamContract extends HTMLElement {
     if (others.length > 0) {
       changes.append(
         el("section", { class: "seam-stack-2" }, [
-          el("h2", { class: "seam-label" }, ["Other signed files changed"]),
+          el("h3", { class: "seam-label" }, ["Other signed files changed"]),
           el("p", { class: "seam-mono" }, [others.join(", ")]),
         ]),
       );
@@ -447,7 +472,7 @@ export class SeamContract extends HTMLElement {
     if (machine) {
       changes.append(
         el("section", { class: "seam-stack-2", "aria-labelledby": "machine" }, [
-          el("h2", { id: "machine", class: "seam-label" }, ["Code change by a machine account"]),
+          el("h3", { id: "machine", class: "seam-label" }, ["Code change by a machine account"]),
           el("p", {}, [
             `${review.author.login} wrote this change. It changes no signed file. One owner approves it, or a signed rule on ${review.base} covers it.`,
           ]),
@@ -464,11 +489,21 @@ export class SeamContract extends HTMLElement {
       );
     }
 
-    const owners = el("div");
+    const signed = review.groups.filter((group) => !group.missing).length;
     if (review.signedFiles.length)
-      owners.append(
-        el("section", { class: "seam-stack-2", "aria-labelledby": "groups" }, [
-          el("h2", { id: "groups", class: "seam-label" }, ["Owner groups"]),
+      evidence.append(
+        el("section", { class: "seam-card", "aria-labelledby": "groups" }, [
+          el("div", { class: "seam-review-heading" }, [
+            el("h2", { id: "groups" }, ["Owner groups"]),
+            el("span", { class: "seam-mono" }, [`${signed} of ${review.groups.length} signed`]),
+          ]),
+          el(
+            "div",
+            { class: "seam-owner-progress", "aria-hidden": "true" },
+            review.groups.map((group) =>
+              el("span", { "data-state": group.missing ? "needs-person" : "signed" }),
+            ),
+          ),
           el(
             "ul",
             { class: "seam-list" },
@@ -499,8 +534,17 @@ export class SeamContract extends HTMLElement {
         ]),
       );
 
-    const checks = el("section", { class: "seam-stack-2", "aria-labelledby": "checks" }, [
-      el("h2", { id: "checks", class: "seam-label" }, ["Checks on this commit"]),
+    const checks = el("section", { class: "seam-card", "aria-labelledby": "checks" }, [
+      el("div", { class: "seam-review-heading" }, [
+        el("h2", { id: "checks" }, [`Checks on ${shortBuild(review.headSha)}`]),
+        ...(review.checks?.length
+          ? [
+              el("span", { class: "seam-mono" }, [
+                `${review.checks.filter((c) => c.state === "success").length} of ${review.checks.length} passed`,
+              ]),
+            ]
+          : []),
+      ]),
     ]);
     const failures = review.checks?.filter((check) => check.state === "failure") ?? [];
     if (failures.length)
@@ -531,11 +575,11 @@ export class SeamContract extends HTMLElement {
     }
     if (failures.some((check) => !evidenceUrl(check.url)))
       checks.append(el("p", { class: "seam-muted" }, ["Some failed checks have no details link."]));
-    evidence.append(checks, owners);
+    evidence.append(checks);
     if (said)
-      page.append(el("p", { class: "seam-notice", role: "status", tabindex: "-1" }, [said]));
-    else page.append(this.#actions(review));
-    page.append(
+      grid.append(el("p", { class: "seam-notice", role: "status", tabindex: "-1" }, [said]));
+    else grid.append(this.#actions(review));
+    grid.append(
       el("div", {}, [el("seam-button", { href: "/contract.html" }, ["Back to the list"])]),
     );
     this.replaceChildren(page);
@@ -562,20 +606,32 @@ export class SeamContract extends HTMLElement {
     const account = review.viewer?.login ?? "";
     const section = el(
       "section",
-      { class: "seam-form seam-decision", "aria-labelledby": "signature" },
+      { class: "seam-card seam-decision", "aria-labelledby": "signature" },
       [
         el("h2", { id: "signature", class: "seam-section" }, ["Your decision"]),
         el("p", {}, [`GitHub account · ${account || "Unknown"}`]),
         el("p", { class: "seam-mono" }, [`Commit ${review.headSha}`]),
       ],
     );
-    const sign = el("seam-button", { variant: "primary", "data-signs": "" }, ["Sign"]);
+    if (review.open && account && review.canSign.allowed && !review.signatures.satisfied)
+      section.setAttribute("data-state", "needs-person");
+    const scope =
+      review.open &&
+      review.canSign.allowed &&
+      review.signatures.gate === "signed-files" &&
+      review.canSign.groups.length === 1
+        ? review.canSign.groups[0]
+        : null;
+    const sign = el("seam-button", { variant: "primary", "data-signs": "" }, [
+      scope ? `Sign for ${scope}` : "Sign",
+    ]);
     const decline = el("seam-button", { "data-signs": "" }, ["Decline"]);
     const comment = /** @type {HTMLTextAreaElement} */ (
       el("textarea", {
         id: "review-comment",
         class: "seam-input",
         rows: "3",
+        placeholder: "Optional for Sign. Required for Decline.",
         "aria-describedby": "review-effects",
       })
     );
