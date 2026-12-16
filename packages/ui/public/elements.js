@@ -26,7 +26,7 @@ let nextId = 0;
 /** @param {string} prefix */
 const uid = (prefix) => `${prefix}-${++nextId}`;
 
-/** The screens the rail links to, in order. */
+/** The screens the top bar links to, in order. */
 export const SCREENS = [
   { id: "home", label: "Overview", href: "/" },
   { id: "drift", label: "Findings", href: "/drift.html" },
@@ -35,38 +35,63 @@ export const SCREENS = [
   { id: "ledger", label: "History", href: "/ledger.html" },
 ];
 
-/**
- * `<seam-shell active="drift" app="Checkout app" drift-count="2">`: the rail, and the page
- * beside it. Its children become the page. With `counts` it asks the server how many
- * findings are open and shows that beside Findings.
- */
+/** Count only confirmed team work. Screens already loading a list supply its count. */
 export class SeamShell extends HTMLElement {
-  static observedAttributes = ["active", "app", "drift-count"];
+  static observedAttributes = ["active", "app", "drift-count", "review-count"];
   /** @type {HTMLElement | undefined} */
-  #rail;
+  #nav;
 
   connectedCallback() {
-    if (this.#rail !== undefined) return;
+    if (this.#nav !== undefined) return;
     const main = el("main", { class: "seam-main", id: "seam-main", tabindex: "-1" });
     main.append(...this.childNodes);
-    this.#rail = el("nav", { class: "seam-rail", "aria-label": "Seam" });
+    this.#nav = el("nav", { class: "seam-nav", "aria-label": "Seam" });
+    this.#nav.append(
+      el("div", { class: "seam-nav-name" }, [el("strong", {}, ["Seam"]), el("span")]),
+      el(
+        "ul",
+        {},
+        SCREENS.map(({ href, label }) =>
+          el("li", {}, [el("a", { href }, [el("span", {}, [label])])]),
+        ),
+      ),
+    );
     this.append(
       el("a", { class: "seam-skip", href: "#seam-main" }, ["Skip to content"]),
-      this.#rail,
+      this.#nav,
       main,
     );
     this.#render();
-    if (this.hasAttribute("counts")) void this.#count();
+    if (!this.hasAttribute("counts")) return;
+    if (!this.querySelector("seam-drift")) void this.#countFindings();
+    const reviewList =
+      this.querySelector("seam-contract") &&
+      !/^[1-9]\d*$/.test(new URLSearchParams(location.search).get("pull") ?? "");
+    if (!reviewList) void this.#countReviews();
   }
 
-  async #count() {
+  async #countFindings() {
     try {
-      /** @type {import("./api.js").Envelope<{ findings: { state: string }[] }>} */
-      const { data } = await getData("/api/findings");
-      const open = data.findings.filter((finding) => finding.state === "open").length;
-      this.setAttribute("drift-count", String(open));
+      /** @type {import("./api.js").Envelope<{ github: {status:string}, findings: { state: string }[] }>} */
+      const { data, latestScan } = await getData("/api/findings");
+      if (latestScan && data.github.status === "ok") {
+        this.setAttribute(
+          "drift-count",
+          String(data.findings.filter((f) => f.state === "open").length),
+        );
+      }
     } catch {
-      // No count is shown when it cannot be read. The Findings screen says why.
+      // A missing count leaves the link usable.
+    }
+  }
+
+  async #countReviews() {
+    try {
+      /** @type {import("./api.js").Envelope<{github:{status:string},pulls:unknown[]}>} */
+      const { data } = await getData("/api/pulls");
+      if (data.github.status === "ok") this.setAttribute("review-count", String(data.pulls.length));
+    } catch {
+      // Reviews can explain an unavailable queue without blocking other screens.
     }
   }
 
@@ -75,38 +100,34 @@ export class SeamShell extends HTMLElement {
   }
 
   #render() {
-    if (this.#rail === undefined) return;
+    if (this.#nav === undefined) return;
     const active = this.getAttribute("active");
-    const count = this.getAttribute("drift-count");
+
     const project = this.getAttribute("app")?.trim() || "Local project";
     const screen = SCREENS.find((item) => item.id === active);
     const crumb = this.querySelector("[data-breadcrumb]");
     if (crumb && screen) crumb.textContent = `${project} / ${screen.label}`;
-    const focused = this.#rail.querySelector("a:focus")?.getAttribute("href");
-    this.#rail.replaceChildren(
-      el("div", { class: "seam-rail-name" }, [
-        el("strong", {}, ["Seam"]),
-        el("span", {}, [project]),
-      ]),
-      el(
-        "ul",
-        {},
-        SCREENS.map((screen) => {
-          const link = el("a", { href: screen.href }, [el("span", {}, [screen.label])]);
-          if (screen.id === active) link.setAttribute("aria-current", "page");
-          if (screen.id === "drift" && count !== null && count !== "0") {
-            link.append(
-              el("span", { class: "seam-rail-count", "aria-label": `${count} open` }, [count]),
-            );
-          }
-          return el("li", {}, [link]);
-        }),
-      ),
-    );
-    if (focused)
-      [...this.#rail.querySelectorAll("a")]
-        .find((link) => link.getAttribute("href") === focused)
-        ?.focus({ preventScroll: true });
+    const name = this.#nav.querySelector(".seam-nav-name span");
+    if (name) name.textContent = project;
+    // Keep the same links under the pointer and keyboard focus as counts arrive.
+    for (const { id, href } of SCREENS) {
+      const link = this.#nav.querySelector(`a[href="${href}"]`);
+      if (!(link instanceof HTMLAnchorElement)) continue;
+      if (id === active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+      if (id !== "drift" && id !== "contract") continue;
+      const count = this.getAttribute(id === "drift" ? "drift-count" : "review-count");
+      link.querySelector(".seam-nav-count")?.remove();
+      if (count !== null && /^\d+$/.test(count)) {
+        const label = id === "drift" ? "open findings" : "open pull requests changing signed files";
+        link.setAttribute("aria-description", label);
+        link.title = label;
+        link.append(el("span", { class: "seam-nav-count" }, [count]));
+      } else {
+        link.removeAttribute("aria-description");
+        link.removeAttribute("title");
+      }
+    }
   }
 }
 
@@ -276,7 +297,7 @@ export class SeamStatus extends HTMLElement {
  * of a list, placed inside an `li`. With an href the whole row is a link.
  */
 export class SeamRow extends HTMLElement {
-  static observedAttributes = ["heading", "detail", "state", "href", "current"];
+  static observedAttributes = ["heading", "detail", "state", "href", "current", "concern"];
 
   connectedCallback() {
     this.#render();
@@ -293,6 +314,10 @@ export class SeamRow extends HTMLElement {
     const top = el("span", { class: "seam-row-top" }, [
       el("span", { class: "seam-row-heading" }, [this.getAttribute("heading") ?? ""]),
     ]);
+    const concern = this.getAttribute("concern");
+    if (concern && ["appearance", "behavior", "accessibility"].includes(concern)) {
+      top.prepend(el("span", { class: "seam-concern", "data-concern": concern }, [concern]));
+    }
     if (state !== null) top.append(el("seam-status", { state }));
     const row =
       href === null ? el("div", { class: "seam-row" }) : el("a", { class: "seam-row", href });
@@ -414,3 +439,47 @@ customElements.define("seam-tabs", SeamTabs);
 customElements.define("seam-status", SeamStatus);
 customElements.define("seam-row", SeamRow);
 customElements.define("seam-coverage", SeamCoverage);
+
+/** A check distribution. Require all counts so missing data never implies success. */
+export class SeamTrack extends HTMLElement {
+  static observedAttributes = ["pass", "needs-person", "excepted", "fail"];
+
+  connectedCallback() {
+    this.#render();
+  }
+
+  attributeChangedCallback() {
+    if (this.isConnected) this.#render();
+  }
+
+  #render() {
+    const labels = ["passed", "need a person", "excepted", "failed"];
+    const segments = SeamTrack.observedAttributes.map((name, index) => {
+      const raw = this.getAttribute(name);
+      return { name, count: raw && /^\d+$/.test(raw) ? Number(raw) : NaN, label: labels[index] };
+    });
+    if (segments.some((s) => !Number.isSafeInteger(s.count))) {
+      this.replaceChildren("Check results unavailable");
+      return;
+    }
+    const present = segments.filter((s) => s.count > 0);
+    if (!present.length) {
+      this.replaceChildren("No checks recorded");
+      return;
+    }
+    const bar = el("span", { class: "seam-track-bar", "aria-hidden": "true" });
+    for (const { name, count } of present) {
+      const segment = el("span", { "data-state": name });
+      segment.style.flexGrow = String(count);
+      bar.append(segment);
+    }
+    const summary = present
+      .map(
+        ({ count, label, name }) =>
+          `${count} ${name === "needs-person" && count === 1 ? "needs a person" : label}`,
+      )
+      .join(" · ");
+    this.replaceChildren(bar, el("span", { class: "seam-mono" }, [summary]));
+  }
+}
+customElements.define("seam-track", SeamTrack);

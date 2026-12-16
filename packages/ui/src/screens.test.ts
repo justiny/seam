@@ -346,9 +346,9 @@ test('a finding with an open fix reads "change pending" and links the pull reque
   );
   const link = detail.getByRole("link", { name: "Open pull request #7" });
   assert.equal(await link.getAttribute("href"), "https://example.test/pull/7");
-  // The rail counts what is open, not what is pending or verified.
-  await page.waitForSelector(".seam-rail-count");
-  assert.equal(await page.locator(".seam-rail-count").textContent(), "1");
+  // The top bar counts what is open, not what is pending or verified.
+  await page.waitForSelector('[href="/drift.html"] .seam-nav-count');
+  assert.equal(await page.locator('[href="/drift.html"] .seam-nav-count').textContent(), "1");
   await page.close();
 });
 

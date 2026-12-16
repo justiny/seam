@@ -9,9 +9,9 @@
     <script type="module" src="../elements.js"></script>
   </head>
   <body>
-    <seam-shell active="drift" app="Checkout app" drift-count="2">
+    <seam-shell active="lenses" app="Checkout app" drift-count="2" review-count="1">
       <header class="seam-bar">
-        <span>Checkout / Components</span>
+        <span data-breadcrumb>Checkout app / Components</span>
         <seam-coverage
           id="coverage-bar"
           checked="6"
@@ -25,8 +25,39 @@
         <section>
           <h1>Components</h1>
           <p class="seam-muted">
-            Every base element in each of its states. The rail on the left is seam-shell.
+            Shared controls and decision states · Example data
           </p>
+        </section>
+
+        <section aria-labelledby="stats">
+          <h2 id="stats">Scan summary</h2>
+          <dl class="seam-card seam-grid">
+            <div class="seam-stat"><dt>Checks passed</dt><dd>13<small>/16</small></dd></div>
+            <div class="seam-stat"><dt>Open failures</dt><dd>0</dd></div>
+            <div class="seam-stat" data-state="unknown"><dt>Customer outcomes unknown</dt><dd>—</dd></div>
+          </dl>
+          <seam-track pass="13" needs-person="2" excepted="1" fail="0"></seam-track>
+        </section>
+
+        <section aria-labelledby="cards">
+          <h2 id="cards">Decision cards</h2>
+          <div class="seam-grid">
+            <article class="seam-card" data-state="needs-person">
+              <seam-status badge state="needs-person"></seam-status>
+              <h3>Raise the feature limit</h3>
+              <p>Appearance and accessibility still need to sign.</p>
+            </article>
+            <article class="seam-card">
+              <seam-status badge state="pending"></seam-status>
+              <h3>Check the new layout</h3>
+              <p>The next scan will check the mobile checkout.</p>
+            </article>
+            <article class="seam-card" data-state="pass">
+              <seam-status badge state="verified"></seam-status>
+              <h3>Plan card padding</h3>
+              <p>Both scenarios match the signed 24px value.</p>
+            </article>
+          </div>
         </section>
 
         <section aria-labelledby="buttons">
@@ -38,11 +69,15 @@
             <seam-button id="button-link" href="#buttons">Open pull request</seam-button>
             <seam-button id="button-short">OK</seam-button>
           </div>
+          <div class="seam-inline">
+            <a class="seam-link" href="/drift.html">All findings</a>
+            <a class="seam-link" href="https://github.com/justiny/seam">Seam on GitHub</a>
+          </div>
           <p class="seam-muted">Clicked: <output id="clicked">nothing yet</output></p>
         </section>
 
         <section aria-labelledby="tabs">
-          <h2 id="tabs">seam-tabs</h2>
+          <h2 id="tabs">Segmented tabs</h2>
           <seam-tabs id="lenses" label="Lenses">
             <section data-label="Canvas"><p>The component as a scenario draws it.</p></section>
             <section data-label="Structure"><p>Parts, mapped to requirements and tokens.</p></section>
@@ -62,6 +97,9 @@
             <seam-status state="pass"></seam-status>
             <seam-status state="fail"></seam-status>
             <seam-status state="not-checked"></seam-status>
+            <seam-status state="pending"></seam-status>
+            <seam-status state="signed"></seam-status>
+            <seam-status state="skipped"></seam-status>
           </div>
           <p class="seam-muted">Orange is used for "needs a person" and nothing else.</p>
         </section>
@@ -72,6 +110,7 @@
             <li><seam-row
               heading="Padding is not bound to space.6"
               detail="plan-card · checkout-default"
+              concern="appearance"
               state="open"
               href="#rows"
               current
@@ -85,12 +124,21 @@
             <li><seam-row
               heading="Keyboard and screen reader"
               detail="No attestation for revision 4"
+              concern="accessibility"
               state="needs-person"
               href="#rows"
             ></seam-row></li>
             <li><seam-row heading="A row with no link" detail="It is text, not a target" state="verified"></seam-row></li>
             <li><seam-row heading="A row with a heading only"></seam-row></li>
           </ul>
+        </section>
+
+        <section aria-labelledby="tracks">
+          <h2 id="tracks">Check distributions</h2>
+          <seam-track pass="7" needs-person="0" excepted="0" fail="1"></seam-track>
+          <seam-track pass="8" needs-person="0" excepted="0" fail="0"></seam-track>
+          <seam-track pass="0" needs-person="0" excepted="0" fail="0"></seam-track>
+          <seam-track></seam-track>
         </section>
 
         <section aria-labelledby="coverage">

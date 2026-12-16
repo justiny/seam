@@ -60,6 +60,10 @@ export class SeamDrift extends HTMLElement {
         getData("/api/contracts"),
       ]);
       const latest = findings.latestScan;
+      if (latest && findings.data.github.status === "ok") {
+        const open = findings.data.findings.filter((f) => f.state === "open");
+        this.closest("seam-shell")?.setAttribute("drift-count", String(open.length));
+      }
       /** @type {import("./api.js").Envelope<import("../../core/src/bundle.ts").Bundle> | null} */
       const bundle = latest ? await getData("/api/bundles/latest").catch(() => null) : null;
       this.#render(
