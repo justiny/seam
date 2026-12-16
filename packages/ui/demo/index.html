@@ -14,76 +14,165 @@
 <seam-shell>
   <a class="seam-skip" href="#main">Skip to content</a>
   <nav class="seam-nav" aria-label="Checkout demo">
-    <div class="seam-nav-name"><strong>Seam</strong><span>Checkout / Interactive demo</span></div>
+    <div class="seam-nav-name"><strong>Seam</strong><span>Checkout · fictional demo</span></div>
     <ul>
       <li><a href="#overview">Overview</a></li>
-      <li><a href="#findings">Findings</a></li>
+      <li><a href="#findings">Findings <b class="count">1<span class="vh"> open</span></b></a></li>
+      <li><a href="#reviews">Reviews <b class="count" data-slot="queue" data-state="needs-person">1</b><span class="vh"> waiting for you</span></a></li>
       <li><a href="#components">Components</a></li>
-      <li><a href="#reviews">Reviews</a></li>
       <li><a href="#history">History</a></li>
-      <li><a href="#research">Research</a></li>
     </ul>
   </nav>
   <main class="seam-main" id="main" tabindex="-1">
-    <header class="seam-bar">
-      <span>Fictional checkout · Reviews stay in this tab</span>
-      <button type="button" class="seam-button" id="reset">Restart demo</button>
-    </header>
     <noscript>Enable JavaScript to explore the simulated review.</noscript>
-    <div class="seam-page" data-screen="overview">
-      <section>
-        <p class="seam-label">Overview / Checkout</p>
-        <h1>Can shoppers choose the right plan?</h1>
-        <p>You’re Maya, the appearance owner. Compare two fixes for a small tap target, then decide whether the team should change the agreement.</p>
+
+    <div class="screen" data-screen="overview">
+      <section class="hero">
+        <p class="seam-label">Checkout · build c71a420 · scanned May 9</p>
+        <h1 data-when="open">1 review <em>needs you</em></h1>
+        <h1 data-when="decided">Nothing needs you</h1>
+        <p class="lead" data-when="open">You are Maya and you own appearance. One finding is open on mobile. Desktop was not checked, so the scan says nothing about it.</p>
+        <p class="lead" data-when="decided"><span data-slot="summary"></span> One finding is still open on mobile, and desktop was not checked.</p>
       </section>
-      <div class="split">
-        <section class="panel decision">
-          <strong class="attention" data-state>Needs your review</strong>
-          <h2>Raise the minimum button height to 48px?</h2>
-          <p>A larger target may prevent accidental taps. On a small screen, it could push the renewal price out of sight.</p>
-          <div class="seam-inline">
-            <a class="seam-button primary" href="#findings">Inspect the finding →</a>
-            <a class="seam-button" href="#reviews">Open review</a>
+
+      <section data-when="open" aria-labelledby="needs">
+        <div class="head"><h2 id="needs">Needs you</h2><span class="meta">1 item</span></div>
+        <article class="card need" data-state="needs-person">
+          <div class="stack">
+            <div class="head"><p class="status" data-state="needs-person">Needs a person</p><span class="meta">Proposal 12</span></div>
+            <h3>Raise the minimum button height to 48px?</h3>
+            <p class="seam-concern" data-concern="appearance">Appearance review · proposed by Luis</p>
+            <p>A larger target may prevent accidental taps. On a small screen it could push the renewal price out of sight.</p>
+            <div><a class="seam-button primary" href="#reviews">Review proposal →</a></div>
           </div>
-        </section>
-        <section class="panel">
-          <h2>Plan button height</h2>
           <dl class="measurements">
             <div><dt>Observed on mobile</dt><dd>40px</dd></div>
             <div><dt>Signed minimum</dt><dd>44px</dd></div>
             <div><dt>Proposed minimum</dt><dd>48px</dd></div>
           </dl>
-          <a href="#history">Trace the agreement →</a>
+        </article>
+      </section>
+      <section data-when="decided" aria-labelledby="clear">
+        <div class="head"><h2 id="clear">Needs you</h2><span class="meta">0 items</span></div>
+        <article class="card" data-state="pass">
+          <p class="status" data-state="pass">Your response is recorded</p>
+          <h3 data-slot="verdict">Your response to Proposal 12</h3>
+          <p data-slot="followup"></p>
+          <div class="foot"><a href="#reviews">Open the record →</a></div>
+        </article>
+      </section>
+
+      <div class="grid2">
+        <section aria-labelledby="waiting">
+          <div class="head"><h2 id="waiting">Waiting on others</h2><span class="meta" data-slot="waiting-count">1</span></div>
+          <article class="card">
+            <ul class="rows">
+              <li>
+                <span class="seam-concern" data-concern="accessibility">Noor · Accessibility</span>
+                <span class="status" data-state="waiting">Waiting</span>
+                <p>Wants a small-screen check before signing Proposal 12.</p>
+              </li>
+              <li data-when="decided">
+                <span class="seam-concern" data-concern="behavior">Luis · Follow-up</span>
+                <span class="status" data-state="waiting">Waiting</span>
+                <p data-slot="followup"></p>
+              </li>
+            </ul>
+            <div class="foot"><a href="#history">See the trail →</a></div>
+          </article>
+        </section>
+        <section aria-labelledby="open-findings">
+          <div class="head"><h2 id="open-findings">Open findings</h2><span class="meta">1</span></div>
+          <article class="card">
+            <div class="head"><h3>The plan button is 4px too short</h3><span class="status" data-state="fail">Failed</span></div>
+            <p class="tags"><span class="tag">plan-card</span><span class="tag">checkout-mobile</span></p>
+            <p>Restoring the signed 44px closes this. It does not depend on the proposal.</p>
+            <div class="foot"><a href="#findings">Open the finding →</a></div>
+          </article>
         </section>
       </div>
-      <section class="coverage">
-        <h2>Scan coverage · Build c71a420</h2>
-        <p>One failed check on mobile. Desktop was skipped because its fixture was unavailable.</p>
-        <a href="#research">Explore a separate study →</a>
+
+      <section class="panel" aria-labelledby="coverage">
+        <div class="head"><h2 id="coverage">Scan coverage</h2><span class="meta">build c71a420 · May 9</span></div>
+        <dl class="stats">
+          <div class="stat" data-slot="needs-stat" data-state="needs-person"><dt>needs you</dt><dd data-slot="needs">1</dd></div>
+          <div class="stat"><dt>open finding</dt><dd>1</dd></div>
+          <div class="stat"><dt>scenarios checked</dt><dd>1<small>/2</small></dd></div>
+          <div class="stat" data-state="zero"><dt>signed exceptions</dt><dd>0</dd></div>
+        </dl>
+        <ul class="bars">
+          <li>
+            <span class="name">checkout-mobile</span>
+            <span class="track" role="img" aria-label="2 passed, 1 failed"><i></i><i></i><i data-state="fail"></i></span>
+            <span class="val">2 of 3 pass</span>
+          </li>
+          <li>
+            <span class="name">checkout-desktop</span>
+            <span class="track" role="img" aria-label="Not checked"><i data-state="waiting"></i></span>
+            <span class="val">not checked</span>
+          </li>
+        </ul>
+        <p class="legend"><span><i></i>Passed</span><span><i data-state="fail"></i>Failed</span><span><i data-state="waiting"></i>Not checked</span></p>
       </section>
     </div>
-    <div class="seam-page" data-screen="findings" hidden>
-      <section>
-        <p class="seam-label">Findings / Plan card / Mobile</p>
+
+    <div class="screen" data-screen="findings" hidden>
+      <section class="hero">
+        <p class="seam-label">Findings · plan-card · checkout-mobile</p>
         <h1>The plan button is 4px too short</h1>
-        <p>Restoring the signed minimum would fix this failure. Raising the minimum is a separate decision.</p>
+        <p class="lead">Restoring the signed minimum closes this finding. Raising the minimum is a separate decision.</p>
       </section>
-      <div class="compare">
-        <section class="panel"><h2>Signed minimum</h2><strong>44px</strong><p>Agreement · Revision 3</p></section>
-        <section class="panel"><h2>Observed height</h2><strong>40px</strong><p>Failed · 320px viewport</p></section>
+      <div class="grid2">
+        <section class="panel">
+          <h2>Signed minimum</h2>
+          <strong class="big">44<small>px</small></strong>
+          <p class="meta">agreement · revision 3 · signed May 2</p>
+        </section>
+        <section class="panel">
+          <div class="head"><h2>Observed height</h2><span class="status" data-state="fail">Failed</span></div>
+          <strong class="big">40<small>px</small></strong>
+          <p class="meta">320px viewport · build c71a420 · May 9</p>
+        </section>
       </div>
-      <section>
-        <h2>Simulated scan · May 9</h2>
-        <code>c71a420 / checkout-mobile / PlanCard / choose.height / rendered-size</code>
-        <p>The size check tells us how tall the control was. It cannot tell us why shoppers selected the wrong plan.</p>
-        <div class="seam-inline"><a class="seam-button primary" href="#components">Compare fixes →</a><a href="#history">Read the agreement →</a></div>
-      </section>
+      <div class="grid2">
+        <section>
+          <article class="card">
+            <h2>What the scan establishes</h2>
+            <ul class="checks">
+              <li>The button rendered 40px tall on a 320px screen<span>measured by a script</span></li>
+              <li>The button on desktop<span>not checked</span></li>
+              <li>Why shoppers picked the wrong plan<span>not measured</span></li>
+            </ul>
+            <code>c71a420 / checkout-mobile / PlanCard / choose.height / rendered-size</code>
+          </article>
+        </section>
+        <section>
+          <article class="card">
+            <h2>Two ways to close it</h2>
+            <ul class="rows">
+              <li>
+                <strong>Restore 44px</strong>
+                <span class="meta">code fix</span>
+                <p>Keeps the agreement as signed. No signature is needed.</p>
+                <a href="#components/signed">See that layout →</a>
+              </li>
+              <li>
+                <strong>Raise the minimum to 48px</strong>
+                <span class="meta">changes the agreement</span>
+                <p>A new promise. It needs appearance, behavior and accessibility to sign.</p>
+                <a href="#reviews">Open Proposal 12 →</a>
+              </li>
+            </ul>
+          </article>
+        </section>
+      </div>
     </div>
-    <div class="seam-page" data-screen="components" hidden>
-      <section>
-        <p class="seam-label">Components / Plan card / Mobile</p>
+
+    <div class="screen" data-screen="components" hidden>
+      <section class="hero">
+        <p class="seam-label">Components · plan-card · checkout-mobile</p>
         <h1>What happens to the renewal price?</h1>
-        <p>Switch between illustrative layouts for the same checkout. The dashed line marks the bottom of the visible area.</p>
+        <p class="lead">Switch between four layouts of the same card. The dashed line marks the bottom of a 320px screen.</p>
         <div class="seam-tablist" data-options>
           <a class="seam-button" href="#components">Observed</a>
           <a class="seam-button" href="#components/signed">Signed fix</a>
@@ -91,7 +180,7 @@
           <a class="seam-button" href="#components/compact">Less spacing</a>
         </div>
       </section>
-      <div class="compare panel inspection">
+      <div class="panel inspection">
         <div class="preview">
           <strong>Starter</strong><p>$12 for the first month</p>
           <div class="sample">Choose Starter</div>
@@ -101,83 +190,195 @@
           <h2 id="layout">Layout</h2>
           <p id="result"></p>
           <code id="code"></code>
-          <p class="seam-muted">PlanCard.css · Illustration only</p>
+          <p class="meta">PlanCard.css · illustration, measured in this page</p>
         </section>
       </div>
-      <div class="seam-inline"><a class="seam-button primary" href="#reviews">Review the proposal →</a><a href="#findings">Check evidence →</a></div>
+      <div class="seam-inline"><a class="seam-button primary" href="#reviews">Review the proposal →</a><a href="#findings">Open the finding →</a></div>
     </div>
-    <div class="seam-page" data-screen="reviews" hidden>
-      <section>
-        <p class="seam-label">Reviews / Proposal 12 / d203f18</p>
-        <h1>Should 48px become the minimum?</h1>
-        <p>Review as Maya for appearance. Luis supports the behavior change. Noor is waiting for a small-screen check before signing for accessibility.</p>
-        <div class="seam-inline"><a href="#components/proposed">Inspect proposed layout →</a><a href="#history">Signed agreement →</a></div>
+
+    <div class="screen" data-screen="reviews" hidden>
+      <section class="hero">
+        <p class="seam-label">Proposal 12 · opened by Luis · commit d203f18</p>
+        <h1>Raise the minimum button height</h1>
+        <p class="lead" data-slot="role"></p>
       </section>
-      <div class="split">
-        <section class="panel voices">
-          <h2 class="seam-concern" data-concern="behavior">Luis · Behavior</h2>
-          <p>“I saw shoppers hit the adjacent button. I want more room to tap.”</p>
-          <h2 class="seam-concern" data-concern="accessibility">Noor · Accessibility</h2>
-          <p>“Can we keep the full renewal price visible at the same time?”</p>
-          <details><summary>Show simulated agent synthesis</summary>
-            <p>Both concerns involve the same screen. Compare 48px with reduced spacing against the 44px fix. The scan has no evidence about mistaken taps after either change.</p>
-          </details>
-        </section>
-        <section class="panel decision">
-          <strong class="attention" data-state>Needs your review</strong>
-          <h2 class="seam-concern" data-concern="appearance">Maya · Appearance</h2>
-          <p>Simulate a review in this tab. Neither option signs, publishes or merges anything. Reload to clear your responses.</p>
-          <p>Approval supports the larger target. A change request asks for a new layout with the price fully visible.</p>
-          <div class="seam-inline">
-            <button type="button" class="seam-button primary" id="approve">Simulate approval</button>
-            <button type="button" class="seam-button" id="challenge">Request layout changes</button>
-          </div>
-        </section>
-      </div>
-    </div>
-    <div class="seam-page" data-screen="history" hidden>
-      <section>
-        <p class="seam-label">History / Plan card / choose.height</p>
-        <h1>What did the team decide?</h1>
-        <p>Revision 3 remains in effect. The team has no evidence yet that a larger target reduces selection errors.</p>
-      </section>
-      <div class="split">
-        <section class="panel decision">
-          <strong class="attention" data-state>Needs your review</strong>
-          <h2>Proposal 12 · 48px minimum</h2>
-          <ol id="trail"></ol>
-          <p>Noor’s accessibility review is still pending. Luis will repeat the mobile check after a layout change and reopen the discussion if the renewal price is clipped.</p>
-          <a href="#reviews">Return to review →</a>
-        </section>
-        <section class="panel">
-          <h2>May 9 · Scan failed</h2>
-          <p>Build c71a420 rendered a 40px button on mobile.</p>
-          <a href="#findings">Inspect failed check →</a>
-          <h2>May 2 · Revision 3 signed</h2>
-          <p>Maya, Luis and Noor agreed that the plan selection button must be at least 44px tall. No exceptions or delegated changes apply.</p>
-          <code>PlanCard / choose.height / min-height ≥ 44px</code>
-        </section>
-      </div>
-    </div>
-    <div class="seam-page" data-screen="research" hidden>
-      <section>
-        <p class="seam-label">Research / Fictional pilot</p>
-        <h1>Did the summary help people decide?</h1>
-        <p>Six fictional pairs tried usual discussion, a worksheet and the worksheet with an agent summary. Compare their median within-pair differences. This example is independent of your review.</p>
-        <div class="seam-tablist" data-options>
-          <a href="#research" class="seam-button">Agent vs worksheet</a>
-          <a href="#research/worksheet" class="seam-button">Worksheet vs usual</a>
+      <div class="review">
+        <div class="col">
+          <section class="panel" aria-labelledby="changes">
+            <div class="head"><h2 id="changes">What changes</h2><span class="meta">PlanCard agreement · rev 3 → 4</span></div>
+            <div class="head">
+              <dl class="delta">
+                <div><dd>44<small>px</small></dd><dt>signed</dt></div>
+                <div><dd>48<small>px</small></dd><dt>proposed</dt></div>
+              </dl>
+              <p class="tags"><span class="tag">choose.height</span><span class="seam-concern" data-concern="behavior">Behavior</span></p>
+            </div>
+            <p>The plan selection button must be at least 48px tall. No other requirement changes.</p>
+            <div class="foot"><a href="#components/proposed">See the proposed layout →</a><span class="meta">1 changed · 0 exceptions</span></div>
+          </section>
+
+          <section class="panel" aria-labelledby="why">
+            <div class="head"><h2 id="why">Why, in their words</h2><span class="meta">proposal discussion</span></div>
+            <dl class="reasons">
+              <div><dt>Why now</dt><dd>“I saw shoppers hit the adjacent button. I want more room to tap.”<span class="by seam-concern" data-concern="behavior">Luis · Behavior</span></dd></div>
+              <div><dt>Alternative</dt><dd>Restore the signed 44px and leave the agreement alone. That closes the finding without a new promise.<a href="#components/signed">See that layout →</a></dd></div>
+              <div><dt>Tradeoff</dt><dd>At 48px with today’s spacing, the renewal price crosses the bottom of a 320px screen.<span class="by">Measured in Components</span></dd></div>
+              <div><dt>Unresolved</dt><dd>“Can we keep the full renewal price visible at the same time?”<span class="by seam-concern" data-concern="accessibility">Noor · Accessibility</span></dd></div>
+              <div><dt>Not known</dt><dd>Whether a larger target reduces mistaken selections. No scan measures that.</dd></div>
+            </dl>
+            <details>
+              <summary>Simulated agent summary</summary>
+              <p>Both concerns involve the same screen. Compare 48px with reduced spacing against the 44px fix. The scan has no evidence about mistaken taps after either change.</p>
+              <p class="meta">Written by an agent. It is not Luis’s or Noor’s view.</p>
+            </details>
+          </section>
+
+          <section class="panel" data-state="needs-person" data-when="open" aria-labelledby="decide">
+            <div class="head"><h2 id="decide">Your decision</h2><span class="meta">Maya · commit d203f18 · simulated</span></div>
+            <label for="words">Review comment</label>
+            <textarea id="words" rows="3" aria-describedby="hint error"></textarea>
+            <p class="hint" id="hint">Optional when you sign. Required when you request changes. Sign approves this commit for appearance. Request changes sends it back to Luis. In this demo neither posts anywhere.</p>
+            <p class="error" id="error" role="alert" hidden>Say what should change before you request changes.</p>
+            <div class="seam-inline">
+              <button type="button" class="seam-button primary" id="approve">Sign for appearance</button>
+              <button type="button" class="seam-button" id="challenge">Request changes</button>
+            </div>
+          </section>
+          <section class="panel" id="record" tabindex="-1" data-when="decided" aria-labelledby="decided">
+            <div class="head"><h2 id="decided">Your decision</h2><span class="meta">Maya · commit d203f18 · simulated</span></div>
+            <p class="status" data-slot="maya-state"></p>
+            <blockquote data-slot="words"></blockquote>
+            <dl class="reasons">
+              <div><dt>Follow-up</dt><dd data-slot="followup"></dd></div>
+              <div><dt>Reopen if</dt><dd>The renewal price is clipped on a 320px screen, or a later scan fails the size check.</dd></div>
+            </dl>
+            <div class="seam-inline">
+              <a href="#history">See it in History →</a>
+              <button type="button" class="seam-button" id="withdraw">Withdraw my response</button>
+            </div>
+          </section>
         </div>
-      </section>
-      <section class="panel" aria-live="polite">
-        <h2 id="contrast">Comparison</h2>
-        <p id="outcome"></p>
-        <h3 class="seam-label">Could participants challenge the decision?</h3>
-        <p id="caution"></p>
-      </section>
-      <p>Human reviewers checked whether both partners could explain the same choice, reason, tradeoff, commitment and review trigger. Recall alone cannot establish customer impact.</p>
-      <div><a href="#overview">Return to overview →</a></div>
+
+        <div class="col">
+          <section class="panel" aria-labelledby="owners">
+            <div class="head"><h2 id="owners">Owner groups</h2><span class="meta" data-slot="signed-count"></span></div>
+            <span class="track" role="img" data-slot="owner-track"><i data-slot="maya-seg"></i><i data-state="pass"></i><i data-state="waiting"></i></span>
+            <ul class="rows">
+              <li>
+                <span class="seam-concern" data-concern="appearance">Appearance</span>
+                <span class="status" data-slot="maya-state"></span>
+                <p class="meta" data-slot="maya-line"></p>
+              </li>
+              <li>
+                <span class="seam-concern" data-concern="behavior">Behavior</span>
+                <span class="status" data-state="pass">Signed</span>
+                <p class="meta">signed by Luis · d203f18</p>
+              </li>
+              <li>
+                <span class="seam-concern" data-concern="accessibility">Accessibility</span>
+                <span class="status" data-state="waiting">Waiting</span>
+                <p class="meta">waiting for Noor</p>
+              </li>
+            </ul>
+            <p class="meta">All three must sign the same commit before the agreement changes.</p>
+          </section>
+
+          <section class="panel" aria-labelledby="evidence">
+            <div class="head"><h2 id="evidence">Evidence</h2><span class="meta">build c71a420</span></div>
+            <ul class="rows">
+              <li>
+                <span>Button height · mobile</span>
+                <span class="status" data-state="fail">Failed</span>
+                <p class="meta">40px against the signed 44px</p>
+              </li>
+              <li>
+                <span>Button height · desktop</span>
+                <span class="status" data-state="waiting">Not checked</span>
+                <p class="meta">fixture unavailable</p>
+              </li>
+            </ul>
+            <p class="meta">A signature does not clear the failed check.</p>
+            <div class="foot"><a href="#findings">Open the finding →</a></div>
+          </section>
+        </div>
+      </div>
     </div>
+
+    <div class="screen" data-screen="history" hidden>
+      <section class="hero">
+        <p class="seam-label">History · plan-card · choose.height</p>
+        <h1>44px is signed. 48px is a proposal.</h1>
+        <p class="lead" data-slot="history-lead"></p>
+      </section>
+      <section class="panel" aria-label="Where the agreement stands">
+        <dl class="standing">
+          <div><dt>In effect</dt><dd>44px minimum<span class="meta">revision 3 · signed May 2 by Maya, Luis and Noor</span></dd></div>
+          <div><dt>Proposed</dt><dd>48px minimum<span class="meta">Proposal 12 · <span data-slot="signed-count"></span></span></dd></div>
+          <div><dt>Not established</dt><dd>Fewer mistaken taps<span class="meta">no scan or study has measured it</span></dd></div>
+        </dl>
+      </section>
+
+      <section data-when="touched" aria-labelledby="day-now">
+        <div class="head"><h2 id="day-now">This demo session</h2><span class="meta">simulated · clears on reload</span></div>
+        <ol class="entries" id="trail"></ol>
+        <dl class="reasons" data-when="decided">
+          <div><dt>Follow-up</dt><dd data-slot="followup"></dd></div>
+          <div><dt>Reopen if</dt><dd>The renewal price is clipped on a 320px screen, or a later scan fails the size check.</dd></div>
+        </dl>
+      </section>
+      <section aria-labelledby="day-10">
+        <div class="head"><h2 id="day-10">Sunday, May 10</h2><span class="meta">3 entries</span></div>
+        <ol class="entries">
+          <li>
+            <span class="time">4:40 PM</span><span class="who" aria-hidden="true">NO</span>
+            <div><p class="by-line"><strong>Noor</strong><span class="tag">accessibility</span><span class="tag">comment</span></p>
+              <p>“Can we keep the full renewal price visible at the same time?” Waiting for a small-screen check before signing.</p>
+              <p class="meta">Proposal 12 · d203f18</p></div>
+          </li>
+          <li>
+            <span class="time">11:05 AM</span><span class="who" aria-hidden="true">LU</span>
+            <div><p class="by-line"><strong>Luis</strong><span class="tag">behavior</span><span class="tag">signed</span></p>
+              <p>Signed Proposal 12 for behavior.</p>
+              <p class="meta">d203f18</p></div>
+          </li>
+          <li>
+            <span class="time">10:52 AM</span><span class="who" aria-hidden="true">LU</span>
+            <div><p class="by-line"><strong>Luis</strong><span class="tag">plan-card</span><span class="tag">proposed</span></p>
+              <p>Proposed raising the minimum button height from 44px to 48px.</p>
+              <p class="meta">d203f18 · PlanCard agreement · rev 3 → 4</p></div>
+            <a href="#reviews">Proposal 12 →</a>
+          </li>
+        </ol>
+      </section>
+      <section aria-labelledby="day-9">
+        <div class="head"><h2 id="day-9">Saturday, May 9</h2><span class="meta">1 entry</span></div>
+        <ol class="entries">
+          <li>
+            <span class="time">2:10 PM</span><span class="who" data-kind="script" aria-hidden="true">sc</span>
+            <div><p class="by-line"><strong>Scanner</strong><span class="tag">script</span><span class="tag">scan</span></p>
+              <p>Scanned build c71a420. One scenario checked, one not checked, one failing observation.</p>
+              <p class="meta">c71a420 · nobody reviewed this run</p></div>
+            <a href="#findings">Finding →</a>
+          </li>
+        </ol>
+      </section>
+      <section aria-labelledby="day-2">
+        <div class="head"><h2 id="day-2">Saturday, May 2</h2><span class="meta">1 entry</span></div>
+        <ol class="entries">
+          <li>
+            <span class="time">9:30 AM</span><span class="who" aria-hidden="true">3</span>
+            <div><p class="by-line"><strong>Maya, Luis and Noor</strong><span class="tag">plan-card</span><span class="tag">signed</span></p>
+              <p>Signed revision 3: the plan selection button must be at least 44px tall. No exceptions or delegated changes apply.</p>
+              <p class="meta">PlanCard / choose.height / min-height ≥ 44px</p></div>
+          </li>
+        </ol>
+      </section>
+    </div>
+
+    <footer class="demo-foot">
+      <p>Fictional checkout. Your responses stay in this tab and clear on reload. Nothing is signed, published or merged.</p>
+      <button type="button" class="seam-button" id="reset">Restart demo</button>
+    </footer>
   </main>
 </seam-shell>
 </body>
