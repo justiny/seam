@@ -7,6 +7,7 @@ function element(selector) {
 }
 const main = element("main");
 const trail = element("#trail");
+const words = /** @type {HTMLTextAreaElement} */ (element("#words"));
 const layouts = new Map([
   ["components", [40, 20, "Observed layout"]],
   ["components/signed", [44, 20, "Restore the agreement"]],
@@ -14,6 +15,49 @@ const layouts = new Map([
   ["components/compact", [48, 12, "Recover 8px of space"]],
 ]);
 const links = document.querySelectorAll("nav a, [data-options] a");
+const routes = new Set(["overview", "findings", "reviews", "history", ...layouts.keys()]);
+// What Maya's latest response says in each place it appears. One decision, one wording.
+const responses = {
+  open: {
+    state: "needs-person",
+    label: "Needs you",
+    line: "waiting for Maya · you",
+    signed: "1 of 3 signed",
+    role: "You are Maya and you sign for appearance. Behavior is signed. Accessibility is waiting for Noor.",
+    history:
+      "Revision 3 remains in effect. Proposal 12 is waiting for you and for Noor. Nobody has evidence yet that a larger target reduces selection errors.",
+  },
+  signed: {
+    state: "pass",
+    label: "Signed",
+    line: "signed by Maya · you · d203f18",
+    signed: "2 of 3 signed",
+    verdict: "You signed Proposal 12 for appearance",
+    summary: "You signed Proposal 12 for appearance. It still waits for Noor.",
+    followup:
+      "Luis repeats the mobile check once the layout changes and reports to all three owners.",
+    role: "You signed for appearance. Behavior is signed. Accessibility is still waiting for Noor, so the agreement has not changed.",
+    history:
+      "Revision 3 remains in effect. You signed Proposal 12, and it still waits for Noor. Nobody has evidence yet that a larger target reduces selection errors.",
+    entry: "Signed Proposal 12 for appearance.",
+  },
+  changes: {
+    state: "changes",
+    label: "Changes requested",
+    line: "requested by Maya · you · d203f18",
+    signed: "1 of 3 signed · changes requested",
+    verdict: "You sent Proposal 12 back to Luis",
+    summary: "You requested changes to Proposal 12.",
+    followup: "Luis brings back a layout that keeps the renewal price visible at 48px.",
+    role: "You requested changes for appearance. The proposal goes back to Luis, and 44px stays in effect.",
+    history:
+      "Revision 3 remains in effect. You sent Proposal 12 back to Luis. Nobody has evidence yet that a larger target reduces selection errors.",
+    entry: "Requested changes to Proposal 12.",
+  },
+};
+/** @type {keyof typeof responses} */
+let response = "open";
+let comment = "";
 let current = "";
 
 function measure() {
@@ -31,11 +75,12 @@ function measure() {
   element("#code").textContent =
     `.choose { height: ${sample.offsetHeight}px; margin-top: ${getComputedStyle(sample).marginTop}; }`;
 }
+function title() {
+  document.title = `${element("[data-screen]:not([hidden]) h1:not([hidden])").textContent} · Seam demo`;
+}
 function render() {
   const route = location.hash.slice(1);
-  const path = Array.from(links).some((a) => a.getAttribute("href") === `#${route}`)
-    ? route
-    : "overview";
+  const path = routes.has(route) ? route : "overview";
   const screen = path.split("/")[0];
   for (const page of document.querySelectorAll("[data-screen]")) {
     page.toggleAttribute("hidden", page.getAttribute("data-screen") !== screen);
@@ -55,46 +100,126 @@ function render() {
     element("#layout").textContent = `${label} · ${height}px`;
     measure();
   }
-  if (screen === "research") {
-    const agent = path === "research";
-    element("#contrast").textContent = agent ? "Adding the summary" : "Adding the worksheet";
-    element("#outcome").textContent = agent
-      ? "One more item recalled together out of five, with four fewer person-minutes."
-      : "One more item recalled together out of five, with two more person-minutes.";
-    element("#caution").textContent = agent
-      ? "Two of six pairs reported difficulty challenging the decision with the summary, compared with one using only the worksheet. Investigate before expanding use."
-      : "One of six pairs reported difficulty challenging the decision in each condition. Ask which prompt made the extra time worthwhile.";
-  }
-  document.title = `${element("[data-screen]:not([hidden]) h1").textContent} · Seam demo`;
+  title();
   if (current !== screen && (current || route)) {
     main.focus({ preventScroll: true });
-    element("[data-screen]:not([hidden])").scrollIntoView();
+    scrollTo(0, 0);
   }
   current = screen ?? "overview";
 }
+/**
+ * @param {string} name
+ * @param {(node: HTMLElement) => void} change
+ */
+function slot(name, change) {
+  for (const node of document.querySelectorAll(`[data-slot="${name}"]`))
+    if (node instanceof HTMLElement) change(node);
+}
+/**
+ * @param {string} name
+ * @param {string} value
+ */
+function text(name, value) {
+  slot(name, (node) => {
+    node.textContent = value;
+  });
+}
 function update() {
-  for (const label of document.querySelectorAll("[data-state]")) {
-    label.textContent = trail.childElementCount
-      ? "Reviewed in this demo · Waiting for follow-up"
-      : "Needs your review";
-    label.classList.toggle("attention", !trail.childElementCount);
+  const now = responses[response];
+  const decided = response !== "open";
+  const shown = { open: !decided, decided, touched: trail.childElementCount > 0 };
+  for (const node of document.querySelectorAll("[data-when]")) {
+    const when = /** @type {keyof typeof shown} */ (node.getAttribute("data-when"));
+    node.toggleAttribute("hidden", !shown[when]);
   }
+  for (const name of ["maya-state", "maya-seg"])
+    slot(name, (node) => node.setAttribute("data-state", now.state));
+  text("maya-state", now.label);
+  text("maya-line", now.line);
+  text("signed-count", now.signed);
+  text("role", now.role);
+  text("history-lead", now.history);
+  text("queue", decided ? "0" : "1");
+  text("needs", decided ? "0" : "1");
+  text("waiting-count", decided ? "2" : "1");
+  for (const name of ["queue", "needs-stat"])
+    slot(name, (node) => node.setAttribute("data-state", decided ? "zero" : "needs-person"));
+  slot("owner-track", (node) =>
+    node.setAttribute(
+      "aria-label",
+      `Appearance ${now.label.toLowerCase()}, behavior signed, accessibility waiting`,
+    ),
+  );
+  if ("verdict" in now) {
+    text("verdict", now.verdict);
+    text("summary", now.summary);
+    text("followup", now.followup);
+    // Keep a missing reason visible. Never write one for the reviewer.
+    text("words", comment ? `“${comment}”` : "No comment recorded.");
+  }
+  title();
 }
-/** @param {string} decision */
-function review(decision) {
-  const event = document.createElement("li");
-  event.textContent = `Maya · ${decision}`;
-  trail.append(event);
+/**
+ * Add to the top of this session's trail. Earlier entries stay as they were written.
+ * @param {string} what
+ * @param {string} quote
+ */
+function record(what, quote) {
+  const entry = document.createElement("li");
+  const time = Object.assign(document.createElement("span"), {
+    className: "time",
+    textContent: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+  });
+  const who = Object.assign(document.createElement("span"), {
+    className: "who",
+    textContent: "MA",
+  });
+  who.setAttribute("aria-hidden", "true");
+  const body = document.createElement("div");
+  const by = Object.assign(document.createElement("p"), { className: "by-line" });
+  by.append(
+    Object.assign(document.createElement("strong"), { textContent: "Maya · you" }),
+    Object.assign(document.createElement("span"), { className: "tag", textContent: "appearance" }),
+  );
+  body.append(by, Object.assign(document.createElement("p"), { textContent: what }));
+  if (quote) body.append(Object.assign(document.createElement("p"), { textContent: `“${quote}”` }));
+  body.append(
+    Object.assign(document.createElement("p"), {
+      className: "meta",
+      textContent: "d203f18 · simulated",
+    }),
+  );
+  entry.append(time, who, body);
+  trail.prepend(entry);
+}
+/** @param {"signed" | "changes"} kind */
+function review(kind) {
+  const error = element("#error");
+  comment = words.value.trim();
+  // A request for changes needs a reason someone else can act on.
+  error.hidden = kind === "signed" || comment !== "";
+  if (!error.hidden) return words.focus();
+  response = kind;
+  record(responses[kind].entry, comment);
   update();
-  location.hash = "history";
+  element("#record").focus();
 }
-element("#approve").onclick = () => review("Supported a larger tap target on d203f18.");
-element("#challenge").onclick = () =>
-  review("Requested a revised layout on d203f18 to keep the renewal price visible.");
+element("#approve").onclick = () => review("signed");
+element("#challenge").onclick = () => review("changes");
+element("#withdraw").onclick = () => {
+  response = "open";
+  record("Withdrew the response to Proposal 12.", "");
+  update();
+  words.focus();
+};
 element("#reset").onclick = () => {
   trail.replaceChildren();
+  response = "open";
+  words.value = "";
+  element("#error").hidden = true;
   element("details").removeAttribute("open");
   update();
+  if (location.hash === "#overview") render();
   location.hash = "overview";
 };
 element(".seam-skip").onclick = (event) => {
@@ -105,4 +230,5 @@ window.addEventListener("hashchange", render);
 window.addEventListener("resize", () => {
   if (current === "components") measure();
 });
+update();
 render();

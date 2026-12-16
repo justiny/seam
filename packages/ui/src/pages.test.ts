@@ -58,7 +58,7 @@ async function exerciseDemo(t: TestContext, dir: string, base: string) {
   assert.deepEqual(await loadedFaces(page), Array(4).fill("loaded"));
   for (const width of [1200, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const screen of ["overview", "findings", "components", "reviews", "history", "research"]) {
+    for (const screen of ["overview", "findings", "reviews", "components", "history"]) {
       await page.locator(`nav a[href="#${screen}"]`).click();
       await page.locator(`[data-screen="${screen}"]`).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, screen);
@@ -69,6 +69,9 @@ async function exerciseDemo(t: TestContext, dir: string, base: string) {
       );
       assert.deepEqual(await violations(page), [], screen);
       if (screen === "overview") {
+        // The queue leads: one item, one primary action, and the three heights beside it.
+        assert.equal(await page.locator("h1:visible").innerText(), "1 review needs you");
+        assert.equal(await page.locator('[data-screen="overview"] .primary:visible').count(), 1);
         assert.deepEqual(await page.locator(".measurements dd").allTextContents(), [
           "40px",
           "44px",
@@ -97,30 +100,73 @@ async function exerciseDemo(t: TestContext, dir: string, base: string) {
       }
     }
   }
-  await page.getByText("Worksheet vs usual").click();
-  await page.getByText(/two more person-minutes/).waitFor();
   await page.goto(`${base}#components/proposed`);
   await page.reload();
   assert.match(await page.locator("#result").innerText(), /crosses/);
   await page.getByText("Review the proposal →").click();
   await page.locator("summary").click();
   await page.getByText(/Both concerns/).waitFor();
+
+  // A request for changes needs the reviewer's own reason. Nothing is recorded without one.
+  const count = page.locator('nav a[href="#reviews"] .count');
   await page.locator("#challenge").press("Enter");
-  await page.locator("#trail li").waitFor();
-  assert.match(await page.locator("#trail").innerText(), /Requested/);
-  await page.getByText("Return to review →").click();
+  await page.locator("#error").waitFor();
+  assert.equal(await page.locator("#trail li").count(), 0);
+  assert.equal(await count.innerText(), "1");
+  await page.locator("#words").fill("Keep the renewal price visible.");
+  await page.locator("#challenge").press("Enter");
+
+  // The same page becomes the record: her words, who follows up, and what reopens it.
+  const record = page.locator("#record");
+  await record.waitFor();
+  assert.ok(await record.evaluate((el) => el === document.activeElement));
+  assert.match(await record.innerText(), /Changes requested/);
+  assert.match(await record.innerText(), /“Keep the renewal price visible.”/);
+  assert.match(await record.innerText(), /Luis brings back a layout/);
+  assert.match(await record.innerText(), /Reopen if/i);
+  assert.equal(await count.innerText(), "0");
+  assert.equal(await page.locator("#approve").isVisible(), false);
+  for (const width of [1200, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.deepEqual(
+      (await targets(page)).filter((t) => t.width < 44 || t.height < 44),
+      [],
+    );
+    assert.deepEqual(await violations(page), []);
+  }
+  await page.locator('nav a[href="#overview"]').click();
+  await page.locator('[data-screen="overview"]').waitFor();
+  assert.equal(await page.locator("h1:visible").innerText(), "Nothing needs you");
+  assert.match(await page.locator('[data-screen="overview"]').innerText(), /Luis · Follow-up/);
+
+  // Changing her mind adds to the trail. It never rewrites an earlier entry.
+  await page.locator('nav a[href="#reviews"]').click();
+  await page.locator("#withdraw").click();
+  await page.locator("#words").fill("");
   await page.locator("#approve").click();
-  await page.locator("#trail li").nth(1).waitFor();
-  assert.match(
-    await page.locator('[data-screen="history"] [data-state]').innerText(),
-    /Waiting for follow-up/,
-  );
+  await record.waitFor();
+  assert.match(await record.innerText(), /No comment recorded/);
+  assert.match(await page.locator('[data-screen="reviews"]').innerText(), /2 of 3 signed/);
+  await page.getByText("See it in History →").click();
+  await page.locator('[data-screen="history"]').waitFor();
+  assert.deepEqual(await page.locator("#trail li p:nth-child(2)").allTextContents(), [
+    "Signed Proposal 12 for appearance.",
+    "Withdrew the response to Proposal 12.",
+    "Requested changes to Proposal 12.",
+  ]);
+  // One signature does not change the agreement, and no scan speaks to mistaken taps.
+  const standing = await page.locator(".standing").innerText();
+  assert.match(standing, /44px minimum/);
+  assert.match(standing, /2 of 3 signed/);
+  assert.match(standing, /no scan or study has measured it/);
+  assert.equal(await page.locator('.who[data-kind="script"]').count(), 1);
+  assert.deepEqual(await violations(page), []);
+
   await page.locator("#reset").click();
   await page.locator('[data-screen="overview"]').waitFor();
   assert.equal(await page.locator("#trail li").count(), 0);
-  assert.equal(
-    await page.locator('[data-screen="overview"] [data-state]').innerText(),
-    "Needs your review",
-  );
+  assert.equal(await page.locator("h1:visible").innerText(), "1 review needs you");
+  assert.equal(await count.innerText(), "1");
   assert.deepEqual(errors, []);
 }
