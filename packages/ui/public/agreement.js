@@ -1,5 +1,5 @@
 import { returnLink, scanLink, statement } from "./agreement-links.js";
-import { dateTimeLabel, getData, runTime, shortBuild } from "./api.js";
+import { dateTimeLabel, getData, plural, runTime, shortBuild } from "./api.js";
 import { el, retryRead } from "./elements.js";
 
 /** @typedef {import("../../server/src/index.ts").LensesData} LensesData */
@@ -8,12 +8,21 @@ import { el, retryRead } from "./elements.js";
 /** @param {string} text */
 const note = (text) => el("p", { class: "seam-muted" }, [text]);
 
+/** @param {string} label @param {string} value */
+function measurement(label, value) {
+  return el("div", { class: "seam-stat" }, [el("dt", {}, [label]), el("dd", {}, [value])]);
+}
+
 /** @param {LensesData} data @param {Requirement} requirement @param {string} scenario */
 function result({ contract, scan, scenarios, observations, history }, requirement, scenario) {
-  const row = el("div", { class: "seam-stack-1" }, [el("h3", {}, [scenario])]);
+  const heading = el("div", { class: "agreement-line" }, [el("h3", {}, [scenario])]);
+  const row = el("article", { class: "seam-card agreement-result", "data-scenario": scenario }, [
+    heading,
+  ]);
   const coverage = scenarios.find((item) => item.id === scenario);
   const matches = observations.filter(
     (item) =>
+      item.contract === contract.id &&
       item.requirement === requirement.id &&
       item.check === requirement.kind &&
       item.scenario === scenario,
@@ -21,25 +30,31 @@ function result({ contract, scan, scenarios, observations, history }, requiremen
   const observation = matches.length === 1 ? matches[0] : undefined;
   const change = history[requirement.id]?.[0];
   const measured = scan && runTime(scan.run);
+  let reason = "";
   if (!scan || scan.revision !== contract.revision) {
-    row.append(note("Unverified · No matching signed revision in the latest scan."));
+    reason = "No matching signed revision in the latest scan.";
   } else if (change && (!measured || measured.getTime() <= Date.parse(change.time))) {
-    row.append(note("Unverified · This scan does not follow the recorded change."));
+    reason = "This scan does not follow the recorded change.";
   } else if (!coverage?.checked || !observation) {
-    row.append(note(`Unverified · ${coverage?.reason ?? "No unique observation for this check"}.`));
+    reason = `${coverage?.reason ?? "No unique observation for this check"}.`;
+  }
+  if (reason || !scan || !observation) {
+    row.append(note(`Unverified · ${reason}`));
   } else {
     const status =
       observation.outcome === "fail"
         ? "Failed"
         : observation.outcome === "needs-person" || requirement.kind === "manual"
-          ? "Needs a person"
+          ? "needs-person"
           : scan.pending
-            ? "Unverified · Rollout pending"
+            ? "pending"
             : "Passed";
+    heading.append(el("seam-status", { state: status }));
+    if (status === "pending") row.append(note("Unverified · Rollout pending"));
     row.append(
-      el("p", {}, [
-        el("strong", {}, [status]),
-        ` · Expected ${observation.expected} · Observed ${observation.observed}`,
+      el("dl", { class: "agreement-values" }, [
+        measurement("Expected", observation.expected),
+        measurement("Observed", observation.observed),
       ]),
     );
     const source = observation.evidence;
@@ -55,7 +70,7 @@ function result({ contract, scan, scenarios, observations, history }, requiremen
         ),
       );
       row.append(image);
-    } else if (source) row.append(note(source));
+    } else if (source) row.append(el("code", { class: "seam-muted" }, [source]));
     else if (observation.outcome === "fail")
       row.append(note("No capture recorded for this check."));
   }
@@ -64,7 +79,12 @@ function result({ contract, scan, scenarios, observations, history }, requiremen
       exception.requirement === requirement.id &&
       (!exception.scenario || exception.scenario === scenario)
     )
-      row.append(note(`Signed exception · ${exception.reason}`));
+      row.append(
+        el("div", { class: "agreement-exception" }, [
+          el("strong", {}, ["Signed exception"]),
+          el("p", {}, [exception.reason]),
+        ]),
+      );
   }
   return row;
 }
@@ -75,22 +95,51 @@ function agreement(data, query) {
   const selected = query.get("requirement") ?? contract.requirements[0]?.id;
   const requirement = contract.requirements.find((r) => r.id === selected);
   const component = contract.id;
-  const scope = el("section", {}, [
+  const scope = el("section", { class: "seam-card agreement-context" }, [
     el("h2", {}, ["Scope and responsibility"]),
-    el("p", {}, [`Covers ${contract.scenarios.join(", ")}.`]),
-    ...Object.entries(contract.owners).map(([area, people]) =>
-      el("p", {}, [el("strong", {}, [area]), ` · ${people.join(", ")}`]),
+    el("div", { class: "seam-tags" }, [
+      "Covers",
+      ...contract.scenarios.map((id) => el("span", {}, [id])),
+    ]),
+    el(
+      "dl",
+      { class: "agreement-owners" },
+      Object.entries(contract.owners).map(([area, people]) =>
+        el("div", { class: "agreement-line" }, [
+          el("dt", { class: "seam-concern", "data-concern": area }, [area]),
+          el("dd", { class: "seam-mono" }, [people.join(", ") || "No owner named"]),
+        ]),
+      ),
     ),
     ...data.rules.map((rule) =>
-      el("p", {}, [
-        `${rule.name} · ${rule.signedBy.join(", ")} authorized ${rule.agent} to merge literal-to-token changes when rendering stays unchanged.`,
+      el("div", { class: "agreement-rule" }, [
+        el("strong", { class: "seam-mono" }, [`Rule · ${rule.name}`]),
+        el("p", {}, [
+          `${rule.signedBy.join(", ")} authorized ${rule.agent} to merge literal-to-token changes when rendering stays unchanged.`,
+        ]),
       ]),
     ),
   ]);
   if (contract.outOfScope?.length)
-    scope.append(note(`Out of scope · ${contract.outOfScope.join(", ")}`));
+    scope.append(
+      el("div", { class: "seam-tags" }, [
+        "Out of scope",
+        ...contract.outOfScope.map((id) => el("span", {}, [id])),
+      ]),
+    );
   if (data.unreadableRules) scope.append(note("Some rules could not be read."));
   else if (!data.rules.length) scope.append(note("No delegated merge rule for this component."));
+  const choices = el(
+    "nav",
+    { class: "agreement-options", "aria-label": "Requirements" },
+    contract.requirements.map((r) => {
+      const params = new URLSearchParams(query);
+      params.set("requirement", r.id);
+      const link = el("a", { href: `?${params}` }, [r.id]);
+      if (r === requirement) link.setAttribute("aria-current", "page");
+      return link;
+    }),
+  );
   const picker = el(
     "select",
     { id: "requirement", class: "seam-input" },
@@ -104,20 +153,27 @@ function agreement(data, query) {
     });
   }
   const page = el("div", { class: "seam-stack-6 seam-inspection-body" }, [
-    el("div", { class: "seam-stack-2" }, [
+    el("header", { class: "seam-hero" }, [
       el("span", { class: "seam-label" }, [
         `Current signed agreement · Revision ${contract.revision}`,
       ]),
       el("h1", {}, [component]),
-      note(`.seam/contracts/${component}.json`),
+      el("code", { class: "seam-muted" }, [`.seam/contracts/${component}.json`]),
     ]),
-    el("div", { class: "seam-field" }, [
+    el("div", { class: "seam-field agreement-picker" }, [
       el("label", { for: "requirement" }, ["Requirement"]),
       picker,
+      choices,
     ]),
   ]);
   if (!requirement) {
-    page.append(note("This requirement is unavailable in the current agreement."), scope);
+    page.append(
+      note("This requirement is unavailable in the current agreement."),
+      el("seam-button", { href: `/lenses.html?component=${encodeURIComponent(component)}` }, [
+        "Component overview",
+      ]),
+      scope,
+    );
     return page;
   }
   const scenario = query.get("scenario");
@@ -125,17 +181,40 @@ function agreement(data, query) {
     (a, b) => Number(b === scenario) - Number(a === scenario),
   );
   const time = scan && runTime(scan.run);
-  const evidence = el("section", {}, [
-    el("h2", {}, ["Latest scan"]),
-    note(
-      scan
-        ? `${time ? dateTimeLabel(time) : scan.run} · Build ${shortBuild(scan.build)} · ${scan.revision === null ? "No matching contract" : `Revision ${scan.revision}`}${scan.pending ? " · Rollout pending" : ""}`
-        : "No scan available. Run seam pull to look for a recorded scan. A merge alone leaves verification outstanding.",
-    ),
+  const meta = el("div", { class: "agreement-line" }, [
+    el("span", { class: "seam-label" }, [requirement.kind]),
+  ]);
+  if ("token" in requirement) {
+    const value = data.tokens[requirement.token];
+    meta.append(
+      el("code", { class: "seam-muted" }, [
+        value === undefined
+          ? `${requirement.token} · unresolved`
+          : `${requirement.token} = ${value}`,
+      ]),
+    );
+  }
+  const evidence = el("section", { class: "seam-card agreement-terms" }, [
+    meta,
+    el("h2", { class: "seam-title" }, [statement(requirement)]),
+    el("div", { class: "agreement-line" }, [
+      el("h3", {}, ["Latest scan"]),
+      note(
+        scan
+          ? `${time ? dateTimeLabel(time) : scan.run} · Build ${shortBuild(scan.build)} · ${scan.revision === null ? "No matching contract" : `Revision ${scan.revision}`}${scan.pending ? " · Rollout pending" : ""}`
+          : "No scan available. Run seam pull to look for a recorded scan. A merge alone leaves verification outstanding.",
+      ),
+    ]),
   ]);
   if (scenario && !scenarios.includes(scenario))
     evidence.append(note(`${scenario} is outside the current scope.`));
-  evidence.append(...scenarios.map((id) => result(data, requirement, id)));
+  evidence.append(
+    el(
+      "div",
+      { class: "agreement-results" },
+      scenarios.map((id) => result(data, requirement, id)),
+    ),
+  );
   const preview = new URLSearchParams({ component, lens: "canvas" });
   if (scenario && scenarios.includes(scenario)) preview.set("scenario", scenario);
   if (scan)
@@ -145,8 +224,13 @@ function agreement(data, query) {
         el("seam-button", { href: `/lenses.html?${preview}` }, ["Open live preview"]),
       ]),
     );
-  const changes = el("section", {}, [el("h2", {}, ["Requirement changes"])]);
   const history = data.history[requirement.id] ?? [];
+  const changes = el("section", { class: "seam-card agreement-context" }, [
+    el("div", { class: "agreement-line" }, [
+      el("h2", {}, ["Requirement changes"]),
+      el("span", { class: "seam-mono" }, [plural(history.length, "change")]),
+    ]),
+  ]);
   if (!history.length)
     changes.append(
       note("No commit recorded for this requirement. Authorization is unknown."),
@@ -160,18 +244,19 @@ function agreement(data, query) {
       from: location.pathname + location.search,
     });
     changes.append(
-      el("div", { class: "seam-stack-2" }, [
-        el("p", {}, [
-          `${change.change === "added" ? "Added" : change.change === "removed" ? "Removed" : "Changed"}${change.fields?.length ? ` ${change.fields.join(", ")}` : ""} · Revision ${change.revision ?? "unknown"} · ${change.subject}`,
+      el("div", { class: "agreement-change" }, [
+        el("span", { class: "seam-label" }, [
+          `${change.change === "added" ? "Added" : change.change === "removed" ? "Removed" : "Changed"}${change.fields?.length ? ` ${change.fields.join(", ")}` : ""} · Revision ${change.revision ?? "unknown"}`,
         ]),
+        el("p", {}, [change.subject]),
         note(`Author ${change.author} · ${dateTimeLabel(new Date(change.time))}`),
-        el("seam-button", { href: `/ledger.html?${params}` }, [
+        el("a", { class: "seam-link", href: `/ledger.html?${params}` }, [
           `Decision history for ${shortBuild(change.commit)}`,
         ]),
       ]),
     );
   }
-  page.append(el("p", {}, [statement(requirement)]), evidence, changes, scope);
+  page.append(evidence, el("div", { class: "agreement-contexts" }, [changes, scope]));
   return page;
 }
 
