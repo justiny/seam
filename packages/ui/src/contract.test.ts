@@ -655,6 +655,8 @@ test("Overview offers only the viewer's outstanding concern and falls back to te
   await page.goto(url);
   await page.waitForSelector("seam-overview[ready]");
   const home = page.locator("seam-overview");
+  assert.equal(await home.locator("h1").textContent(), "1 review needs you");
+  assert.equal(await home.locator(".seam-concern").textContent(), "appearance");
   assert.ok(await home.getByText("Your review is needed").isVisible());
   assert.ok(await home.getByText(/Review for appearance/).isVisible());
   assert.equal(await home.locator("seam-row a").getAttribute("href"), "/contract.html?pull=7");
@@ -671,11 +673,13 @@ test("Overview offers only the viewer's outstanding concern and falls back to te
   });
   await page.reload();
   await page.waitForSelector("seam-overview[ready]");
+  assert.equal(await home.locator("h1").textContent(), "Team reviews");
   assert.equal(await home.getByText("Your review is needed").count(), 0);
   assert.ok(await home.getByText(/Waiting for behavior, accessibility/).isVisible());
   await page.route("**/api/pulls/7", (route) => route.abort());
   await page.reload();
   await page.waitForSelector("seam-overview[ready]");
+  assert.equal(await home.locator("h1").textContent(), "Review assignments unconfirmed");
   assert.ok(await home.getByText(/Some review details are unavailable/).isVisible());
   assert.ok(await home.getByText("Team reviews").isVisible());
   await home.getByRole("link", { name: /Raise the feature limit/ }).click();

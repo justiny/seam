@@ -297,7 +297,17 @@ export class SeamStatus extends HTMLElement {
  * of a list, placed inside an `li`. With an href the whole row is a link.
  */
 export class SeamRow extends HTMLElement {
-  static observedAttributes = ["heading", "detail", "state", "href", "current", "concern"];
+  static observedAttributes = [
+    "heading",
+    "detail",
+    "state",
+    "href",
+    "current",
+    "concern",
+    "component",
+    "scenario",
+    "action",
+  ];
 
   connectedCallback() {
     this.#render();
@@ -323,7 +333,21 @@ export class SeamRow extends HTMLElement {
       href === null ? el("div", { class: "seam-row" }) : el("a", { class: "seam-row", href });
     if (href !== null && this.hasAttribute("current")) row.setAttribute("aria-current", "true");
     row.append(top);
+    const tags = el("span", { class: "seam-tags" });
+    for (const attr of ["component", "scenario"]) {
+      const value = this.getAttribute(attr);
+      if (value) tags.append(el("span", {}, [value]));
+    }
+    if (tags.childElementCount) row.append(tags);
     if (detail !== null) row.append(el("span", { class: "seam-row-detail" }, [detail]));
+    const action = this.getAttribute("action");
+    if (href && action)
+      row.append(
+        el("span", { class: "seam-row-action" }, [
+          action,
+          el("span", { "aria-hidden": "true" }, [" →"]),
+        ]),
+      );
     this.replaceChildren(row);
   }
 }

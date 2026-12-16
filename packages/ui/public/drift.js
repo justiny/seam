@@ -100,15 +100,30 @@ export class SeamDrift extends HTMLElement {
     const unchecked = scenarios.filter((scenario) => !scenario.checked);
     const checked = scenarios.length - unchecked.length;
 
-    const list = el("aside", { class: "seam-split-list" }, [
-      el("div", {}, [
-        el("h1", {}, ["Findings"]),
-        el("p", { class: "seam-muted" }, [
-          "Compare the agreement with what Seam observed. A later passing scan verifies a fix.",
-        ]),
+    const open = findings.filter((f) => f.state === "open").length;
+    const verified = findings.filter((f) => f.state === "verified").length;
+    const heading = !envelope.latestScan
+      ? "Waiting for the first scan"
+      : github.status !== "ok"
+        ? "Pending fixes unconfirmed"
+        : open
+          ? plural(open, "open finding")
+          : unchecked.length
+            ? "Scan coverage incomplete"
+            : "No open findings";
+    const summary = [
+      plural(findings.length, "recorded finding"),
+      `${verified} verified`,
+      plural(findings.filter((f) => f.state === "excepted").length, "signed exception"),
+      `${plural(unchecked.length, "scenario")} not checked`,
+    ];
+    const hero = el("header", { class: "seam-hero" }, [
+      el("h1", {}, [heading]),
+      el("p", {}, [
+        envelope.latestScan ? summary.join(" · ") : "A later passing scan verifies a fix.",
       ]),
     ]);
-
+    const list = el("aside", { class: "seam-split-list seam-card", "aria-label": "Finding list" });
     if (github.status !== "ok" && envelope.latestScan !== null) {
       list.append(
         notice(
@@ -130,35 +145,46 @@ export class SeamDrift extends HTMLElement {
         ),
       );
     } else {
-      list.append(
-        el(
-          "ul",
-          { class: "seam-list", "aria-label": "Findings" },
-          grouped.map((items) => {
-            const rows = items.map((finding) => {
-              const row = el("seam-row", {
-                heading: title(finding, contracts),
-                detail: `${finding.contract} · ${finding.scenario}`,
-                state: finding.state,
-                href: `?finding=${encodeURIComponent(finding.key)}`,
-              });
-              row.addEventListener("click", (event) => {
-                if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-                  history.replaceState({ row: finding.key, top: scrollY }, "");
-                }
-              });
-              if (finding === selected) row.setAttribute("current", "");
-              return row;
+      const active = grouped.filter((items) => items.some((item) => item.state !== "verified"));
+      const passed = grouped.filter((items) => items.every((item) => item.state === "verified"));
+      /** @param {Finding[][]} sets */
+      const entries = (sets) =>
+        sets.map((items) => {
+          const rows = items.map((finding) => {
+            const row = el("seam-row", {
+              heading: title(finding, contracts),
+              component: finding.contract,
+              scenario: finding.scenario,
+              state: finding.state,
+              href: `?finding=${encodeURIComponent(finding.key)}`,
             });
-            return el("li", { class: "seam-finding-group" }, [
-              ...(items.length > 1
-                ? [el("span", { class: "seam-label" }, ["Related checks · same scan"])]
-                : []),
-              ...rows,
-            ]);
-          }),
-        ),
-      );
+            row.addEventListener("click", (event) => {
+              if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                history.replaceState({ row: finding.key, top: scrollY }, "");
+              }
+            });
+            if (finding === selected) row.setAttribute("current", "");
+            return row;
+          });
+          return el("li", { class: "seam-finding-group" }, [
+            ...(items.length > 1
+              ? [el("span", { class: "seam-label" }, ["Related checks · same scan"])]
+              : []),
+            ...rows,
+          ]);
+        });
+      const rows = el("ul", { class: "seam-list", "aria-label": "Findings" }, entries(active));
+      if (passed.length) {
+        const count = passed.flat().length;
+        const more = el("details", {}, [
+          el("summary", {}, [plural(count, "verified finding")]),
+          el("ul", { class: "seam-list" }, entries(passed)),
+        ]);
+        if (selected && passed.some((items) => items.includes(selected)))
+          more.setAttribute("open", "");
+        rows.append(el("li", {}, [more]));
+      }
+      list.append(rows);
     }
 
     if (unchecked.length > 0 && envelope.latestScan !== null) {
@@ -200,7 +226,7 @@ export class SeamDrift extends HTMLElement {
         ]),
       );
     }
-    this.replaceChildren(page);
+    this.replaceChildren(hero, page);
     const navigation = /** @type {PerformanceNavigationTiming | undefined} */ (
       performance.getEntriesByType("navigation")[0]
     );
@@ -211,6 +237,7 @@ export class SeamDrift extends HTMLElement {
         (item) => item.getAttribute("href") === `?finding=${encodeURIComponent(returning)}`,
       );
     if (row) {
+      row.closest("details")?.setAttribute("open", "");
       scrollTo(0, history.state.top);
       row.querySelector("a")?.focus({ preventScroll: true });
     } else if (location.hash === "#not-checked" && wanted === null) {
@@ -246,20 +273,28 @@ export class SeamDrift extends HTMLElement {
       (item) => item.outcome === "pass" && sameProperty(item, finding, contracts),
     );
 
-    const detail = el("section", { class: "seam-split-detail", "aria-labelledby": "finding" }, [
-      el("div", { class: "seam-stack-1" }, [
-        el("span", { class: "seam-label" }, [`${finding.contract} · ${kindLabel(finding.check)}`]),
-        el("h2", { id: "finding", tabindex: "-1", class: "seam-title" }, [
-          title(finding, contracts),
+    const detail = el(
+      "section",
+      { class: "seam-split-detail seam-card", "aria-labelledby": "finding" },
+      [
+        el("div", { class: "seam-stack-1" }, [
+          el("span", { class: "seam-label" }, [
+            `${finding.contract} · ${kindLabel(finding.check)}`,
+          ]),
+          el("h2", { id: "finding", tabindex: "-1", class: "seam-title" }, [
+            title(finding, contracts),
+          ]),
+          el("span", { class: "seam-mono" }, [finding.requirement]),
+          el("seam-status", { state: finding.state, badge: "" }),
         ]),
-        el("span", { class: "seam-mono" }, [finding.requirement]),
-        el("seam-status", { state: finding.state }),
-      ]),
-      el("p", { class: "seam-why" }, this.#why(finding, github)),
+        el("p", { class: "seam-why" }, this.#why(finding, github)),
+      ],
+    );
+    const actions = el("div", { class: "seam-inline" }, [
+      agreementLink(finding.contract, finding.requirement, finding.scenario),
     ]);
-    detail.append(agreementLink(finding.contract, finding.requirement, finding.scenario));
     if (finding.pullRequest !== undefined) {
-      detail.append(
+      actions.append(
         el("div", {}, [
           el("seam-button", { href: finding.pullRequest.url }, [
             `Open pull request #${finding.pullRequest.number}`,
@@ -294,6 +329,7 @@ export class SeamDrift extends HTMLElement {
       ]),
     );
 
+    detail.append(actions);
     const caption =
       mine === null ? "Observations" : `Observations of ${mine} in ${finding.scenario}`;
     detail.append(

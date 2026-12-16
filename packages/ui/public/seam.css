@@ -377,6 +377,15 @@ a.seam-row:hover {
   background: var(--seam-color-surface-sunken);
 }
 
+.seam-actions .seam-row {
+  padding: 24px;
+  gap: 12px;
+  height: 100%;
+  border-radius: inherit;
+}
+.seam-split-list .seam-row {
+  border-radius: var(--seam-radius-inner);
+}
 seam-row[current] .seam-row {
   background: var(--seam-color-surface-selected);
 }
@@ -589,45 +598,42 @@ seam-coverage {
 
 seam-drift {
   display: block;
-  flex: 1;
+  padding: var(--seam-space-8) var(--seam-gutter);
 }
-
 .seam-split {
-  display: flex;
-  flex-wrap: wrap;
-  min-height: 100%;
+  margin-top: clamp(24px, 4vw, 56px);
+  display: grid;
+  grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 24px;
 }
-
-.seam-split-list {
-  flex: 1 1 360px;
-  max-width: 400px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--seam-space-4);
-  padding: var(--seam-space-8) var(--seam-space-6);
-  border-right: 1px solid var(--seam-color-border);
+.seam-split-list:only-child {
+  grid-column: 1 / -1;
 }
-
+.seam-split-list .seam-list {
+  border: 0;
+}
+.seam-split-list seam-row[current] .seam-row {
+  background: var(--seam-color-surface);
+  box-shadow: inset 0 0 0 1px var(--seam-color-border-strong);
+}
 .seam-split-list section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--seam-space-2);
-  margin-top: var(--seam-space-4);
+  margin-top: 16px;
 }
-
-.seam-split-list h1 {
-  margin-bottom: var(--seam-space-1);
+.seam-split .seam-split-detail {
+  gap: 24px;
 }
-
-.seam-split-detail {
-  flex: 999 1 480px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--seam-space-8);
-  padding: var(--seam-space-10) var(--seam-space-12);
+.seam-split-detail .seam-title {
+  font-size: clamp(24px, 2.5vw, 34px);
 }
-
+.seam-split-detail .seam-stack-1 {
+  gap: 10px;
+}
+@media (max-width: 920px) {
+  .seam-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .seam-why {
   max-width: 640px;
   color: var(--seam-color-text-soft);
@@ -649,7 +655,8 @@ seam-drift {
 
 .seam-value {
   font-family: var(--seam-font-mono);
-  font-size: 22px;
+  font-size: clamp(24px, 3vw, 44px);
+  letter-spacing: -0.04em;
   overflow-wrap: anywhere;
 }
 
@@ -783,16 +790,6 @@ seam-drift {
 }
 
 @media (max-width: 720px) {
-  .seam-split-list {
-    max-width: none;
-    border-right: 0;
-    border-bottom: 1px solid var(--seam-color-border);
-  }
-
-  .seam-split-detail {
-    padding: var(--seam-space-8) var(--seam-space-6);
-  }
-
   .seam-pair {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1102,31 +1099,114 @@ seam-agreement .seam-input {
   background: var(--seam-color-surface-sunken);
 }
 
-/* Overview keeps team decisions and scan evidence independently readable. */
+/* Overview and Findings share the same hierarchy for decisions and evidence. */
+.seam-hero h1 {
+  font-size: clamp(36px, 5vw, 64px);
+  line-height: 1.04;
+  max-width: 22ch;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.seam-hero [data-state="needs-person"] {
+  color: var(--seam-color-needs-person);
+}
+.seam-hero p {
+  margin-top: 16px;
+  color: var(--seam-color-text-soft);
+  font-size: clamp(16px, 1.5vw, 20px);
+}
+.seam-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 4px;
+}
+.seam-tags span {
+  padding: 2px 6px;
+  border: 1px solid var(--seam-color-border);
+  border-radius: 6px;
+  font: 400 12px / 1.5 var(--seam-font-mono);
+  color: var(--seam-color-text-soft);
+}
 .seam-overview {
-  max-width: 1220px;
+  max-width: none;
 }
 seam-overview {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 52px);
+}
+.seam-work {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 24px;
   align-items: start;
-  gap: var(--seam-space-10);
 }
 .seam-queue h2 {
-  font-size: 18px;
+  font-size: 22px;
   letter-spacing: -0.02em;
-  padding-bottom: var(--seam-space-3);
-  border-bottom: 1px solid var(--seam-color-border-strong);
 }
-.seam-queue > p,
-.seam-queue > seam-button {
-  margin-top: var(--seam-space-3);
-}
+.seam-work .seam-queue,
 seam-overview aside {
   background: var(--seam-color-surface-sunken);
-  padding: var(--seam-space-5);
-  border-radius: var(--seam-radius);
+  border: 1px solid var(--seam-color-border);
+  border-radius: var(--seam-radius-panel);
+  padding: clamp(16px, 2vw, 32px);
 }
+.seam-work .seam-queue:only-child {
+  grid-column: 1 / -1;
+}
+.seam-actions seam-row {
+  border: 1px solid color-mix(in srgb, var(--seam-color-needs-person) 36%, transparent);
+  border-radius: var(--seam-radius-panel);
+}
+.seam-actions .seam-row-heading {
+  font-size: 20px;
+  flex-basis: 100%;
+}
+.seam-actions .seam-row-top {
+  gap: 10px;
+}
+.seam-actions .seam-concern {
+  order: 1;
+}
+.seam-actions seam-status {
+  order: 2;
+}
+.seam-assignments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 450px), 1fr));
+  gap: 24px;
+}
+seam-overview aside .seam-link {
+  margin-left: auto;
+  color: var(--seam-color-text);
+}
+.seam-row-action {
+  font-size: var(--seam-text-detail);
+  border-top: 1px solid var(--seam-color-border);
+  padding-top: 16px;
+  margin-top: auto;
+}
+.seam-tracks > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  gap: 16px;
+  align-items: center;
+  padding-block: 12px;
+  border-top: 1px solid var(--seam-color-border);
+}
+@media (max-width: 660px) {
+  .seam-tracks > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .seam-queue .seam-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.seam-split-list summary,
+.seam-queue summary,
 .seam-tools summary {
   min-height: var(--seam-target);
   line-height: var(--seam-target);
@@ -1139,13 +1219,6 @@ seam-overview aside {
   padding: var(--seam-space-3);
   background: var(--seam-color-surface-sunken);
 }
-@media (max-width: 1080px) {
-  seam-overview {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--seam-space-6);
-  }
-}
-
 /* Composable summary and decision surfaces. Keep the label with its value. */
 .seam-grid {
   display: grid;
@@ -1243,4 +1316,14 @@ seam-status[badge] {
 ) {
   border-color: color-mix(in srgb, var(--seam-color-pass) 30%, transparent);
   background: color-mix(in srgb, var(--seam-color-pass) 10%, var(--seam-color-surface));
+}
+.seam-split-detail .seam-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 208px), 1fr));
+}
+.seam-split-detail .seam-facts > div {
+  border-top: 1px solid var(--seam-color-border);
+  padding-top: 12px;
+}
+.seam-split-detail .seam-facts dd {
+  font-size: var(--seam-text-detail);
 }
