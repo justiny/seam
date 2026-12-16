@@ -6,9 +6,9 @@ From the repository root with Node 26 and npm 11.19 or newer, run `npm ci` and t
 
 ## Try the hosted Carbon pilot
 
-Open [the review](https://seam-demo.pages.dev/) to see the request, inspect the scan and try the two practice layouts. Open [Compare responses](https://seam-demo.pages.dev/compare/) and choose **Try a fictional pair** to explore a disagreement. In [Follow-through](https://seam-demo.pages.dev/follow-through/), choose **Try the fictional follow-up** to see what happened after the trial.
+Open [the review](https://seam-demo.pages.dev/pilot/) to see the request, inspect the scan and try the two practice layouts. Open [Compare responses](https://seam-demo.pages.dev/pilot/compare/) and choose **Try a fictional pair** to explore a disagreement. In [Follow-through](https://seam-demo.pages.dev/pilot/follow-through/), choose **Try the fictional follow-up** to see what happened after the trial.
 
-Two people can also download independent responses to the same hosted scan, then select both files on one device. The browser reads these files locally. The site saves no shared history. Download your work before leaving the page. The [checkout demo](https://seam-demo.pages.dev/checkout/) remains separate.
+Two people can also download independent responses to the same hosted scan, then select both files on one device. The browser reads these files locally. The site saves no shared history. Download your work before leaving the page. The [Seam demo](https://seam-demo.pages.dev/) is the site's main page.
 
 ## Try it before reading the implementation
 

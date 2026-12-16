@@ -12,30 +12,50 @@ export async function buildCloudflare(root: string) {
   const template = readFileSync(join(output, "index.html"), "utf8")
     .replaceAll('href="./', 'href="/')
     .replaceAll('src="./', 'src="/');
+  // The Seam demo is the site. The Carbon pilot lives under /pilot/.
   for (const [route, title] of [
-    ["compare", "Compare responses"],
-    ["follow-through", "Follow-through"],
+    ["pilot", "Payment density review"],
+    ["pilot/compare", "Compare responses"],
+    ["pilot/follow-through", "Follow-through"],
   ] as const) {
-    mkdirSync(join(output, route));
+    mkdirSync(join(output, route), { recursive: true });
     writeFileSync(
       join(output, route, "index.html"),
       template.replace("Payment density review", title),
     );
   }
+  // The demo's files stay in /checkout/. The root page loads them from there.
   const checkout = join(output, "checkout");
   buildDemo(checkout);
-  const path = join(checkout, "index.html");
   const anchor = '<li><a href="#history">History</a></li>';
-  const demo = readFileSync(path, "utf8");
+  const demo = readFileSync(join(checkout, "index.html"), "utf8");
   if (!demo.includes(anchor)) {
     throw new Error(
       "The checkout demo's navigation changed: the Carbon pilot link has nowhere to go.",
     );
   }
-  writeFileSync(path, demo.replace(anchor, `${anchor}<li><a href="/">Carbon pilot</a></li>`));
+  let home = demo.replace(anchor, `${anchor}<li><a href="/pilot/">Carbon pilot</a></li>`);
+  for (const asset of ["tokens.css", "seam.css", "demo.css", "demo.js"]) {
+    const from = asset.endsWith(".js") ? `src="${asset}"` : `href="${asset}"`;
+    if (!home.includes(from)) throw new Error(`The checkout demo no longer loads ${asset}.`);
+    home = home.replace(from, from.replace(asset, `/checkout/${asset}`));
+  }
+  writeFileSync(join(output, "index.html"), home);
+  // Browsers keep the fragment across a redirect, so old links such as
+  // /checkout/#components/proposed land on the same screen at the root.
+  writeFileSync(
+    join(output, "_redirects"),
+    [
+      "/checkout/ / 301",
+      "/checkout/index.html / 301",
+      "/compare/ /pilot/compare/ 301",
+      "/follow-through/ /pilot/follow-through/ 301",
+      "",
+    ].join("\n"),
+  );
   writeFileSync(
     join(output, "404.html"),
-    '<!doctype html><html lang="en"><title>Seam · Page missing</title><a href="/">Return to the Carbon pilot</a></html>',
+    '<!doctype html><html lang="en"><title>Seam · Page missing</title><a href="/">Return to Seam</a></html>',
   );
   writeFileSync(
     join(output, "_headers"),

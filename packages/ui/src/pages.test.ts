@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -15,7 +15,7 @@ test("GitHub Pages serves the demo under the project prefix", async (t) => {
   await exerciseDemo(t, dir, "https://example.test/seam/demo/");
 });
 
-test("Cloudflare Pages isolates the Carbon review, practice app and previous checkout", async (t) => {
+test("Cloudflare Pages serves the Seam demo at the root and the Carbon pilot under /pilot/", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "seam-cloudflare-"));
   const output = join(root, "dist-cloudflare");
   mkdirSync(output);
@@ -32,19 +32,34 @@ test("Cloudflare Pages isolates the Carbon review, practice app and previous che
       "404.html",
       "index.html",
       "checkout",
-      "compare",
-      "follow-through",
+      "pilot",
       "practice",
       "review.css",
       "review.js",
       "brief.md",
       "_headers",
+      "_redirects",
       "tokens.css",
       "fonts",
     ].sort(),
   );
-  for (const folder of ["compare", "follow-through"])
+  assert.deepEqual(readdirSync(join(output, "pilot")).sort(), [
+    "compare",
+    "follow-through",
+    "index.html",
+  ]);
+  for (const folder of ["pilot/compare", "pilot/follow-through"])
     assert.deepEqual(readdirSync(join(output, folder)), ["index.html"]);
+  assert.equal(
+    readFileSync(join(output, "_redirects"), "utf8"),
+    [
+      "/checkout/ / 301",
+      "/checkout/index.html / 301",
+      "/compare/ /pilot/compare/ 301",
+      "/follow-through/ /pilot/follow-through/ 301",
+      "",
+    ].join("\n"),
+  );
   for (const asset of readdirSync(join(output, "practice")))
     assert.match(
       asset,
@@ -71,6 +86,12 @@ test("Cloudflare Pages isolates the Carbon review, practice app and previous che
   const page = await context.newPage();
   page.setDefaultTimeout(6000);
   await page.goto(server.url);
+  assert.equal(await page.locator("h1:visible").innerText(), "1 review needs you");
+  assert.deepEqual(await loadedFaces(page), Array(4).fill("loaded"));
+  await page.goto(`${server.url}#components/proposed`);
+  await page.locator('[data-screen="components"]').waitFor();
+  await page.getByText("Carbon pilot", { exact: true }).click();
+  await page.waitForURL(`${server.url}pilot/`);
   await page.getByText("16 automated checks passed").waitFor();
   for (const density of ["Standard", "Compact"]) {
     const opened = context.waitForEvent("page");
@@ -80,11 +101,12 @@ test("Cloudflare Pages isolates the Carbon review, practice app and previous che
     assert.equal(await tab.locator("tbody tr").count(), 12);
     await tab.close();
   }
-  for (const path of ["", "compare/", "follow-through/"]) {
+  for (const path of ["pilot/", "pilot/compare/", "pilot/follow-through/"]) {
     await page.goto(server.url + path);
     await page.locator("nav [aria-current]").waitFor();
-    if (path === "compare/") await page.getByText("Try a fictional pair").click();
-    if (path === "follow-through/") await page.getByText("Try the fictional follow-up").click();
+    if (path === "pilot/compare/") await page.getByText("Try a fictional pair").click();
+    if (path === "pilot/follow-through/")
+      await page.getByText("Try the fictional follow-up").click();
     for (const width of [1360, 390, 320]) {
       await page.setViewportSize({ width, height: 844 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -97,10 +119,8 @@ test("Cloudflare Pages isolates the Carbon review, practice app and previous che
     await page.reload();
     await page.locator("nav [aria-current]").waitFor();
   }
-  await page.goto(`${server.url}#components/proposed`);
-  await page.waitForURL(`${server.url}checkout/#components/proposed`);
-  await page.getByText("Carbon pilot", { exact: true }).click();
-  await page.getByText("16 automated checks passed").waitFor();
+  await page.getByText("Seam demo", { exact: true }).waitFor();
+  assert.equal(await page.getByText("Seam demo", { exact: true }).getAttribute("href"), "/");
   assert.deepEqual(unexpected, []);
 });
 
