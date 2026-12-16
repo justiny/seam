@@ -1,0 +1,73 @@
+{
+  "id": "reconciliation",
+  "revision": 1,
+  "source": {
+    "code": "examples/reconciliation/src/app.tsx",
+    "tokens": "tokens/tokens.json",
+    "styles": ["examples/reconciliation/src/app.css"]
+  },
+  "owners": {
+    "appearance": ["justiny"],
+    "behavior": ["justiny"],
+    "accessibility": ["justiny"]
+  },
+  "scenarios": ["standard-desktop", "compact-desktop", "standard-phone", "compact-phone"],
+  "requirements": [
+    {
+      "id": "comparison-target",
+      "kind": "min-size",
+      "part": "compare-tr-8703",
+      "width": 44,
+      "height": 44
+    },
+    {
+      "id": "wrapped-target",
+      "kind": "min-size",
+      "part": "compare-tr-8705",
+      "width": 44,
+      "height": 44
+    },
+    {
+      "id": "transfer-identity",
+      "kind": "accessible-name",
+      "part": "compare-tr-8703",
+      "pattern": "Atlas Supply North.*TR-8703"
+    },
+    {
+      "id": "initial-accessibility",
+      "kind": "axe"
+    },
+    {
+      "id": "distinguishable-payments",
+      "kind": "manual",
+      "statement": "The reviewer can distinguish the full payer, transfer ID, reference or missing-reference notice, and amount for similar transfers without horizontal page scrolling."
+    },
+    {
+      "id": "deliberate-match",
+      "kind": "manual",
+      "statement": "An operator can confirm a match only after selecting a transfer with the same payer, reference and amount. A missing reference blocks matching. Agreement on all three fields never confirms automatically."
+    },
+    {
+      "id": "hold-and-recover",
+      "kind": "manual",
+      "statement": "The reviewer can hold even an exact match with a nonblank reason, see both IDs and the reason in batch history and undo the latest action to restore the invoice and transfer."
+    },
+    {
+      "id": "selection-continuity",
+      "kind": "manual",
+      "statement": "Changing density preserves the selected transfer and draft hold reason. Changing the search clears the selection and its actions."
+    },
+    {
+      "id": "keyboard-comparison",
+      "kind": "manual",
+      "statement": "Using keyboard and screen reader, the reviewer can identify and select a transfer, hear the invoice comparison and discrepancies, clear the selection and return to the same transfer."
+    }
+  ],
+  "exceptions": [],
+  "outOfScope": [
+    "Adopting Compact as the default",
+    "Bank settlement or identity verification",
+    "Throughput and error-rate claims",
+    "Permanent records of operator actions"
+  ]
+}

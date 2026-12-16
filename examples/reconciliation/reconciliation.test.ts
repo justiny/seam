@@ -132,3 +132,27 @@ test("both densities keep controls usable, the comparison in view and the page w
     }
   }
 });
+
+test("an exact match remains optional and a density change preserves a draft hold", async (t) => {
+  const page = await open(t, 390);
+  await page.goto(new URL("?fixture=payments-compact", server.url).href);
+  const compact = page.getByRole("button", { name: "Compact" });
+  assert.equal(await compact.getAttribute("aria-pressed"), "true");
+  await page.locator("#TR-8703").press("Enter");
+  const match = page.getByRole("button", { name: "Match payment" });
+  assert.ok(await match.isEnabled());
+  assert.equal(await page.locator(".history").count(), 0);
+  await page.getByText("Hold for review").click();
+  await page.locator("textarea").fill("Awaiting second review");
+  await page.getByText("Standard").click();
+  assert.equal(await page.locator("textarea").inputValue(), "Awaiting second review");
+  await page.getByText("Confirm hold").click();
+  const entry = await page.locator(".history li").innerText();
+  for (const text of ["On hold", "INV-1048", "TR-8703", "Awaiting second review"])
+    assert.ok(entry.includes(text));
+  await page.getByText("Undo last").click();
+  await page.locator("#TR-8703").waitFor();
+  assert.match(await page.locator(".invoice").innerText(), /INV-1048/);
+  await page.getByText("Reset batch").click();
+  assert.equal(await compact.getAttribute("aria-pressed"), "true");
+});

@@ -26,7 +26,8 @@ interface Entry {
 function App() {
   const [log, setLog] = useState<Entry[]>([]);
   const [selected, select] = useState<Payment>();
-  const [compact, density] = useState(false);
+  const initialCompact = new URLSearchParams(location.search).get("fixture") === "payments-compact";
+  const [compact, density] = useState(initialCompact);
   const [query, search] = useState("");
   const [holding, hold] = useState(false);
   const [reason, explain] = useState("");
@@ -78,14 +79,14 @@ function App() {
           type="button"
           className="reset"
           onClick={() => {
-            density(false);
+            density(initialCompact);
             move([]);
           }}
         >
           Reset batch <Reset />
         </button>
       </header>
-      <main>
+      <main data-seam="reconciliation">
         <div className="intro">
           <div>
             <p className="eyebrow">Accounts receivable / May 12, 2026</p>
@@ -269,6 +270,7 @@ function App() {
                         <button
                           type="button"
                           id={p.id}
+                          data-seam-part={`compare-${p.id.toLowerCase()}`}
                           className="pick"
                           aria-pressed={selected === p}
                           onClick={() => choose(p)}
