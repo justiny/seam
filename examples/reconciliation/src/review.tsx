@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { money, payments } from "./data.ts";
 import "./review.css";
 
+import { History } from "./history.tsx";
 import {
   agreement,
   automated,
@@ -323,6 +324,9 @@ function Review() {
         <div className="wrap line">
           <strong>Seam</strong>
           <span>Local pilot · Fictional team</span>
+          <a href="./index.html#history" target="_blank" rel="noreferrer">
+            Follow-through →
+          </a>
           <a href="./index.html#together" target="_blank" rel="noreferrer">
             Compare responses →
           </a>
@@ -422,4 +426,13 @@ function Review() {
   );
 }
 const root = document.getElementById("root");
-if (root) createRoot(root).render(location.hash === "#together" ? <Together /> : <Review />);
+if (root)
+  createRoot(root).render(
+    location.hash === "#history" ? (
+      <History />
+    ) : location.hash === "#together" ? (
+      <Together />
+    ) : (
+      <Review />
+    ),
+  );

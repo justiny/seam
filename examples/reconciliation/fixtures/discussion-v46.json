@@ -1,0 +1,115 @@
+{
+  "format": "seam-deliberation-v1",
+  "mode": "Fictional example",
+  "authority": "Self-reported accounts only. No GitHub approval or rollout.",
+  "status": "Both confirmed the account",
+  "question": "Should we show more payments at once?",
+  "proposal": "Make the rows shorter on desktop and phone. Keep the same payment details and confirmation step.",
+  "run": "20261216T170754812Z-local-pilot-d5caa33",
+  "build": "d5caa332749bfd4f74255a77ab2bf711f5a07cf6",
+  "revision": 1,
+  "originalResponses": [
+    {
+      "status": "Practice response · self-reported, unsigned",
+      "preparedAt": "2026-12-16T17:23:36.635Z",
+      "question": "Should we show more payments at once?",
+      "request": "https://github.com/justiny/seam/blob/d5caa332749bfd4f74255a77ab2bf711f5a07cf6/docs/pilot/transaction-density.md",
+      "proposal": "Make the rows shorter on desktop and phone. Keep the same payment details and confirmation step.",
+      "agreement": "https://github.com/justiny/seam/blob/d5caa332749bfd4f74255a77ab2bf711f5a07cf6/.seam/pilots/reconciliation/README.md",
+      "revision": 1,
+      "build": "d5caa332749bfd4f74255a77ab2bf711f5a07cf6",
+      "run": "20261216T170754812Z-local-pilot-d5caa33",
+      "automatedEvidenceCompleteAndPassing": true,
+      "coverage": {
+        "checked": ["standard-desktop", "compact-desktop", "standard-phone", "compact-phone"],
+        "notChecked": []
+      },
+      "rowCounts": {
+        "standard-desktop": 9,
+        "compact-desktop": 12,
+        "standard-phone": 3,
+        "compact-phone": 4
+      },
+      "manualChecksPending": [
+        "distinguishable-payments",
+        "deliberate-match",
+        "hold-and-recover",
+        "selection-continuity",
+        "keyboard-comparison"
+      ],
+      "author": "Sam",
+      "choice": "Compact everywhere",
+      "reason": "I want analysts to see more transfers without losing their place.",
+      "priority": "Reduce scrolling",
+      "evidence": "Desktop · 9 → 12 full rows. Phone · 3 → 4 full rows.",
+      "uncertainty": "Does seeing more rows save time?",
+      "reservation": null,
+      "revisit": "A reviewer picks the wrong transfer.",
+      "followUp": null
+    },
+    {
+      "status": "Practice response · self-reported, unsigned",
+      "preparedAt": "2026-12-16T17:23:36.636Z",
+      "question": "Should we show more payments at once?",
+      "request": "https://github.com/justiny/seam/blob/d5caa332749bfd4f74255a77ab2bf711f5a07cf6/docs/pilot/transaction-density.md",
+      "proposal": "Make the rows shorter on desktop and phone. Keep the same payment details and confirmation step.",
+      "agreement": "https://github.com/justiny/seam/blob/d5caa332749bfd4f74255a77ab2bf711f5a07cf6/.seam/pilots/reconciliation/README.md",
+      "revision": 1,
+      "build": "d5caa332749bfd4f74255a77ab2bf711f5a07cf6",
+      "run": "20261216T170754812Z-local-pilot-d5caa33",
+      "automatedEvidenceCompleteAndPassing": true,
+      "coverage": {
+        "checked": ["standard-desktop", "compact-desktop", "standard-phone", "compact-phone"],
+        "notChecked": []
+      },
+      "rowCounts": {
+        "standard-desktop": 9,
+        "compact-desktop": 12,
+        "standard-phone": 3,
+        "compact-phone": 4
+      },
+      "manualChecksPending": [
+        "distinguishable-payments",
+        "deliberate-match",
+        "hold-and-recover",
+        "selection-continuity",
+        "keyboard-comparison"
+      ],
+      "author": "Rae",
+      "choice": "Keep Standard",
+      "reason": "The cost of matching the wrong payment falls on Finance and the payer.",
+      "priority": "Prevent incorrect matches",
+      "evidence": "Two Atlas Supply North transfers differ by one digit in the reference.",
+      "uncertainty": "Can a reviewer spot that difference under time pressure?",
+      "reservation": "A target size check cannot tell me that.",
+      "revisit": "Analysts can distinguish the transfers in a timed trial.",
+      "followUp": null
+    }
+  ],
+  "supersededDrafts": [],
+  "discussion": {
+    "common": "Avoid payment errors",
+    "difference": "Density preference",
+    "choice": "Pilot on desktop",
+    "reason": "More visible rows",
+    "tradeoff": "May miss a reference",
+    "revisit": "Any wrong selection"
+  },
+  "accounts": [
+    {
+      "author": "Sam",
+      "recordedAt": "2026-12-16T17:23:36.814Z",
+      "stance": "confirm",
+      "objection": null,
+      "followUp": null
+    },
+    {
+      "author": "Rae",
+      "recordedAt": "2026-12-16T17:23:36.906Z",
+      "stance": "confirm",
+      "objection": null,
+      "followUp": null
+    }
+  ],
+  "followUp": "Unassigned"
+}

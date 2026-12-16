@@ -8,6 +8,7 @@ import { chromium } from "playwright";
 import { smallTargets, violations } from "../../packages/ui/src/browser.ts";
 import { deliberate } from "./deliberation-checks.ts";
 import { collect } from "./evidence.ts";
+import { followThrough } from "./history-checks.ts";
 import { buildReview } from "./review.ts";
 
 test("a local review connects the measured batch to an unsigned, editable response", async (t) => {
@@ -109,6 +110,10 @@ test("a local review connects the measured batch to an unsigned, editable respon
   );
   await page.reload();
   assert.equal(await page.getByLabel("Your name").inputValue(), "");
+  await t.test(
+    "history preserves a V4.6 export, owner reports, evidence and linked decisions",
+    () => followThrough(page),
+  );
   assert.deepEqual(external, []);
   const gap = "compact-phone";
   result.bundle.coverage.checked = result.bundle.coverage.checked.filter((id) => id !== gap);

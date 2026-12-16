@@ -61,10 +61,10 @@ export function responseRecord(read: (key: string) => string, follow: boolean) {
 export type Recommendation = ReturnType<typeof responseRecord>;
 export type Pair = [Recommendation, Recommendation];
 
-function object(value: unknown): value is Record<string, unknown> {
+export function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-function same(value: unknown, expected: unknown): boolean {
+export function same(value: unknown, expected: unknown): boolean {
   if (Array.isArray(expected))
     return (
       Array.isArray(value) &&
@@ -81,12 +81,12 @@ function same(value: unknown, expected: unknown): boolean {
     );
   return value === expected;
 }
-function words(value: unknown): value is string {
+export function words(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
 // Reconstruct the supported response shape. Never carry unknown file fields into a download.
-export function parseResponse(text: string): Recommendation {
+export function parseResponse(text: string, historical = false): Recommendation {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -124,6 +124,50 @@ export function parseResponse(text: string): Recommendation {
     follow !== null,
   );
   normalized.preparedAt = raw.preparedAt;
+  if (historical) {
+    // A V4.6 export belongs to its own scan. Never substitute the open folder's measurements.
+    const coverage = raw.coverage;
+    const rows = raw.rowCounts;
+    if (
+      !words(raw.build) ||
+      !/^[a-f0-9]{40}$/.test(raw.build) ||
+      !words(raw.run) ||
+      !/^\d{8}T\d{9}Z-local-pilot-[a-f0-9]{7}$/.test(raw.run) ||
+      !raw.run.endsWith(raw.build.slice(0, 7)) ||
+      !object(coverage) ||
+      !Array.isArray(coverage.checked) ||
+      !Array.isArray(coverage.notChecked) ||
+      !coverage.checked.every(words) ||
+      !coverage.notChecked.every(
+        (g) => object(g) && words(g.scenario) && words(g.reason) && Object.keys(g).length === 2,
+      ) ||
+      !object(rows) ||
+      typeof raw.automatedEvidenceCompleteAndPassing !== "boolean"
+    )
+      throw invalid;
+    const checked = coverage.checked;
+    const ids = [...coverage.checked, ...coverage.notChecked.map((g) => g.scenario)];
+    if (
+      !same(ids.sort(), [...contract.scenarios].sort()) ||
+      Object.keys(coverage).length !== 2 ||
+      Object.entries(rows).some(
+        ([id, n]) =>
+          !ids.includes(id) || typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 12,
+      ) ||
+      Object.keys(rows).some((id) => !checked.includes(id)) ||
+      (raw.automatedEvidenceCompleteAndPassing && Object.keys(rows).length !== ids.length)
+    )
+      throw invalid;
+    normalized.run = raw.run;
+    normalized.build = raw.build;
+    normalized.request = request.replace(build, raw.build);
+    normalized.agreement = agreement.replace(build, raw.build);
+    normalized.automatedEvidenceCompleteAndPassing = raw.automatedEvidenceCompleteAndPassing;
+    normalized.coverage = { checked: coverage.checked, notChecked: coverage.notChecked };
+    normalized.rowCounts = Object.fromEntries(
+      Object.entries(rows).map(([key, value]) => [key, Number(value)]),
+    );
+  }
   for (const key of [
     "run",
     "build",
