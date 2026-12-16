@@ -1,5 +1,5 @@
 .seam-page {
-  width: 100%;
+  max-width: var(--seam-width);
 }
 .seam-page a:not(.seam-button),
 summary {
@@ -31,9 +31,8 @@ details[open] summary::before {
 }
 .panel,
 .preview {
-  padding: var(--seam-space-6);
   border: 1px solid var(--seam-color-border-strong);
-  border-radius: var(--seam-radius);
+  border-radius: var(--seam-radius-panel);
 }
 .attention {
   color: var(--seam-color-needs-person);
@@ -43,15 +42,18 @@ details[open] summary::before {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
   gap: 24px;
 }
-.compare strong {
+.compare > section > strong {
   display: block;
-  font-size: var(--seam-text-heading);
+  font: 500 clamp(40px, 6vw, 64px) / 1.15 var(--seam-font-mono);
 }
 .preview {
   position: relative;
   padding: 16px;
+  width: 100%;
   max-width: 320px;
-  background: var(--seam-color-surface-sunken);
+  justify-self: center;
+  background: var(--seam-color-surface);
+  border-radius: var(--seam-radius-inner);
   font-size: 14px;
   line-height: 22px;
 }
@@ -77,13 +79,135 @@ details[open] summary::before {
   margin: 0;
   padding-left: 20px;
 }
-@media (max-width: 410px) {
-  .seam-page,
-  .panel,
-  .seam-bar {
-    padding: 16px;
-  }
-}
+
 #trail:empty {
   display: none;
+}
+.seam-page h1 {
+  max-width: 25ch;
+  font-size: clamp(34px, 5vw, 60px);
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.seam-page h2 {
+  font-size: 21px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.seam-page p:not(.seam-label) {
+  max-width: 72ch;
+  color: var(--seam-color-text-soft);
+}
+.seam-page code {
+  font-size: var(--seam-text-detail);
+  color: var(--seam-color-text-muted);
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: var(--seam-space-5);
+}
+.panel {
+  padding: clamp(18px, 3vw, 32px);
+  background: var(--seam-color-surface-sunken);
+  border-color: var(--seam-color-border);
+}
+.decision h2:not(.seam-concern),
+#outcome {
+  font: 500 clamp(24px, 3vw, 34px) / 1.15 var(--seam-font-display);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.decision > :last-child {
+  margin-top: auto;
+  padding-top: var(--seam-space-4);
+}
+[data-state] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--seam-text-detail);
+}
+[data-state]::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border: 1px dashed currentColor;
+  border-radius: 2px;
+}
+.attention::before {
+  background: currentColor;
+  border-style: solid;
+}
+.measurements {
+  margin: 0;
+}
+.measurements div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--seam-color-border-strong);
+}
+.measurements dt {
+  font-size: var(--seam-text-detail);
+  color: var(--seam-color-text-soft);
+}
+.measurements dd {
+  margin: 0;
+  font: 500 24px / 1.25 var(--seam-font-mono);
+}
+.coverage,
+details,
+.voices h2:not(:first-child),
+#trail li,
+.panel h3 {
+  padding-top: var(--seam-space-4);
+  border-top: 1px solid var(--seam-color-border-strong);
+}
+.inspection {
+  align-items: center;
+}
+.inspection code {
+  padding: 16px;
+  background: var(--seam-color-surface);
+  border-radius: var(--seam-radius-inner);
+}
+[data-options] {
+  margin-top: var(--seam-space-2);
+}
+[data-options] a:not([aria-current]) {
+  background: transparent;
+  border-color: transparent;
+}
+[data-options] a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 800px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .seam-bar span {
+    flex: 1 1 120px;
+  }
+  .seam-page {
+    gap: var(--seam-space-5);
+  }
+}
+@media (max-width: 560px) {
+  [data-options] {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-options] a {
+    padding-inline: 6px;
+  }
+  .inspection {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
 }
