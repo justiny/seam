@@ -1,13 +1,14 @@
 import type { Bundle, Contract, Scenario } from "@seam/core";
 
 declare const EVIDENCE: {
+  hosted: boolean;
   bundle: Bundle;
   contract: Contract;
   scenarios: Scenario[];
   counts: Record<string, number>;
   complete: boolean;
 };
-export const { bundle, contract, counts, scenarios, complete } = EVIDENCE;
+export const { bundle, contract, counts, scenarios, complete, hosted } = EVIDENCE;
 export const build = bundle.inputs.build;
 const source = `https://github.com/justiny/seam/blob/${build}/`;
 export const request = `${source}docs/pilot/transaction-density.md`;
@@ -178,7 +179,7 @@ export function parseResponse(text: string, historical = false): Recommendation 
     "automatedEvidenceCompleteAndPassing",
   ] as const) {
     if (!same(raw[key], normalized[key]))
-      throw new Error("Evidence differs. Both people must use copies of this exact review folder.");
+      throw new Error("Evidence differs. Use two responses from the same scan as this review.");
   }
   if (!same({ priority: "", evidence: "", uncertainty: "", ...raw }, normalized)) throw invalid;
   return normalized;

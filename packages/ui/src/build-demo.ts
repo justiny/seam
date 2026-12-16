@@ -3,7 +3,7 @@ import { basename, resolve } from "node:path";
 
 // Only these public assets may enter the Pages artifact. Never copy a checkout or scan.
 export function buildDemo(destination: string) {
-  mkdirSync(resolve(destination, "fonts"), { recursive: true });
+  copyDemoFonts(destination);
   for (const asset of [
     "demo/index.html",
     "demo/demo.css",
@@ -13,6 +13,10 @@ export function buildDemo(destination: string) {
   ]) {
     copyFileSync(resolve(import.meta.dirname, "..", asset), resolve(destination, basename(asset)));
   }
+}
+
+export function copyDemoFonts(destination: string) {
+  mkdirSync(resolve(destination, "fonts"), { recursive: true });
   for (const name of [
     "space-grotesk-latin-wght-normal.woff2",
     "inter-latin-wght-normal.woff2",

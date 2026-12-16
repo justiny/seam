@@ -1,26 +1,23 @@
-import {
-  copyFileSync,
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { writeBundle } from "@seam/scanner";
 import { build } from "esbuild";
+import { copyDemoFonts } from "../../packages/ui/src/build-demo.ts";
 import { cleanCommit, collect } from "./evidence.ts";
 
 const dir = import.meta.dirname;
 const root = resolve(dir, "../..");
-export async function buildReview(out: string, result: Awaited<ReturnType<typeof collect>>) {
+export async function buildReview(
+  out: string,
+  result: Awaited<ReturnType<typeof collect>>,
+  hosted = false,
+) {
   const { bundle, artifacts, contract, scenarios, counts, markdown, complete } = result;
   const written = writeBundle(out, bundle, artifacts);
   if (!written.ok) throw new Error(JSON.stringify(written.errors));
   writeFileSync(join(out, "brief.md"), markdown);
   const ui = join(root, "packages/ui/public");
-  cpSync(join(ui, "fonts"), join(out, "fonts"), { recursive: true });
+  copyDemoFonts(out);
   copyFileSync(join(ui, "tokens.css"), join(out, "tokens.css"));
   copyFileSync(join(dir, "review.html"), join(out, "index.html"));
   await build({
@@ -31,6 +28,7 @@ export async function buildReview(out: string, result: Awaited<ReturnType<typeof
     outdir: out,
     define: {
       EVIDENCE: JSON.stringify({
+        hosted,
         bundle,
         contract,
         scenarios,
