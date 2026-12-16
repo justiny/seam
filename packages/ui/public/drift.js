@@ -334,29 +334,36 @@ export class SeamDrift extends HTMLElement {
       mine === null ? "Observations" : `Observations of ${mine} in ${finding.scenario}`;
     detail.append(
       el("div", { class: "seam-scroll", role: "region", tabindex: "0", "aria-label": caption }, [
-        el("table", { class: "seam-table" }, [
+        // Explicit roles keep the table readable to assistive technology when it stacks on a phone.
+        el("table", { class: "seam-table seam-table-stack", role: "table" }, [
           el("caption", { class: "seam-label" }, [caption]),
-          el("thead", {}, [
+          el("thead", { role: "rowgroup" }, [
             el(
               "tr",
-              {},
+              { role: "row" },
               ["Check", "Expected", "Observed", "Evidence", "State"].map((heading) =>
-                el("th", { scope: "col" }, [heading]),
+                el("th", { scope: "col", role: "columnheader" }, [heading]),
               ),
             ),
           ]),
           el(
             "tbody",
-            {},
+            { role: "rowgroup" },
             related.map((other) =>
-              el("tr", {}, [
-                el("th", { scope: "row" }, [kindLabel(other.check)]),
-                el("td", { class: "seam-mono" }, [other.failed.expected]),
-                el("td", { class: "seam-mono" }, [other.failed.observed]),
-                el("td", { class: "seam-mono seam-path" }, [
+              el("tr", { role: "row" }, [
+                el("th", { scope: "row", role: "rowheader" }, [kindLabel(other.check)]),
+                el("td", { class: "seam-mono", role: "cell", "data-label": "Expected" }, [
+                  other.failed.expected,
+                ]),
+                el("td", { class: "seam-mono", role: "cell", "data-label": "Observed" }, [
+                  other.failed.observed,
+                ]),
+                el("td", { class: "seam-mono seam-path", role: "cell", "data-label": "Evidence" }, [
                   other.failed.evidence ?? "None recorded",
                 ]),
-                el("td", {}, [el("seam-status", { state: other.state })]),
+                el("td", { role: "cell", "data-label": "State" }, [
+                  el("seam-status", { state: other.state }),
+                ]),
               ]),
             ),
           ),

@@ -956,3 +956,29 @@ test("an incomplete scan and an unknown queue never get a clean headline", async
     await page.close();
   }
 });
+
+test("on a phone the observations stack so no caption or value is clipped", async () => {
+  const page = await open(`${base}/drift.html${finding(BINDING)}`, "seam-drift", {
+    width: 390,
+    height: 844,
+  });
+  const region = page.locator(".seam-scroll:has(.seam-table-stack)");
+  assert.deepEqual(
+    await region.evaluate((node) => [node.scrollWidth <= node.clientWidth, node.clientWidth > 0]),
+    [true, true],
+  );
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  const labels = await region
+    .locator("tbody tr")
+    .first()
+    .locator("td")
+    .evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell, "::before").content));
+  assert.deepEqual(
+    labels.map((label) => label.replaceAll('"', "").split(" / ")[0]),
+    ["Expected", "Observed", "Evidence", "State"],
+  );
+  assert.equal(await page.getByRole("table").getByRole("row").count(), 3);
+  assert.equal(await page.getByRole("columnheader").count(), 5);
+  assert.deepEqual(await violations(page), []);
+  await page.close();
+});
