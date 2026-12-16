@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { type Bundle, type Contract, loadContract, loadScenarios, type Scenario } from "@seam/core";
@@ -142,7 +142,7 @@ export function brief(
   return { complete, markdown: lines.join("\n") };
 }
 
-export async function collect(commit: string) {
+export async function collect(commit: string, practiceDir?: string) {
   const dir = mkdtempSync(join(tmpdir(), "reconciliation-scan-"));
   try {
     stage(dir);
@@ -173,8 +173,11 @@ export async function collect(commit: string) {
         console.error("Row comparison unavailable", error);
         return new Map<string, number>();
       });
+      if (practiceDir) cpSync(site, practiceDir, { recursive: true });
       return {
         bundle,
+        contract: contract.contract,
+        scenarios: scenarios.scenarios,
         counts,
         artifacts,
         ...brief(bundle, contract.contract, scenarios.scenarios, counts),

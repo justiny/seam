@@ -34,3 +34,13 @@ Start with the full rows at each width. Then check the actual target sizes, acce
 Ask one colleague to compare the Atlas payments by keyboard and another to try holding the missing reference. Switch roles. Would either person limit Compact to desktop, keep Standard everywhere or defer the choice? Record the reasons separately in the proposal, including what might change each person's mind. No response is submitted by this command.
 
 [How the evidence is collected](../../docs/adr/0050-reconciliation-evidence.md)
+
+## Review the decision together
+
+Run `npm run pilot:review` from a clean commit after the Chromium setup above. Open the printed `index.html` directly. To give a colleague the same evidence, share the entire generated review folder. The two GitHub source links need a connection. Everything else runs offline.
+
+1. Read the request from Operations and the concern from Finance Controls. Check how many complete rows fit on desktop and phone. Expand the scan to see the actual results and manual requirements.
+2. Open **Try Standard** and **Try Compact** in turn. Both start a fresh batch from the scanned build in another tab. Try matching INV-1048 by keyboard. Compare the distinguishing details with a colleague.
+3. Choose **Try a response**. Explain your recommendation and any disagreement in your own words. Follow-up stays unassigned unless you volunteer. Preview and edit, then download the JSON before reloading. Keep each person's file separate and compare the run IDs before discussing the responses.
+
+A response contains the name or alias and notes you enter. Share it deliberately. This exercise records no GitHub review, owner approval, manual attestation or production change. The app does not collect participants’ answers. See [the scope and screenshots](../../docs/adr/0051-decision-experience.md).
