@@ -2015,7 +2015,7 @@ seam-button[data-link="back"] .seam-button::before {
   color: var(--seam-color-needs-person);
 }
 .seam-stat[data-state="zero"] dd {
-  color: var(--seam-color-border-input);
+  color: var(--seam-color-text-muted);
 }
 .seam-scan-meta {
   padding-top: 16px;
