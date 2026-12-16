@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { chromium } from "playwright";
+import { serve } from "../../../examples/reconciliation/serve.ts";
 import { loadedFaces, targets, violations } from "./browser.ts";
 import { buildCloudflare } from "./build-cloudflare.ts";
 import { buildDemo } from "./build-demo.ts";
@@ -14,13 +15,93 @@ test("GitHub Pages serves the demo under the project prefix", async (t) => {
   await exerciseDemo(t, dir, "https://example.test/seam/demo/");
 });
 
-test("Cloudflare Pages serves only the demo at the root, even after a dirty build", async (t) => {
+test("Cloudflare Pages isolates the Carbon review, practice app and previous checkout", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "seam-cloudflare-"));
   const output = join(root, "dist-cloudflare");
   mkdirSync(output);
   writeFileSync(join(output, "stale.json"), "{}");
-  assert.equal(buildCloudflare(root), output);
-  await exerciseDemo(t, output, "https://example.pages.dev/");
+  assert.equal(await buildCloudflare(root), output);
+  const scan = readdirSync(output).filter((path) =>
+    /^\d{8}T\d{9}Z-local-pilot-[0-9a-f]{7}\.json$/.test(path),
+  );
+  assert.equal(scan.length, 1);
+  assert.deepEqual(
+    readdirSync(output).sort(),
+    [
+      ...scan,
+      "404.html",
+      "index.html",
+      "checkout",
+      "compare",
+      "follow-through",
+      "practice",
+      "review.css",
+      "review.js",
+      "brief.md",
+      "_headers",
+      "tokens.css",
+      "fonts",
+    ].sort(),
+  );
+  for (const folder of ["compare", "follow-through"])
+    assert.deepEqual(readdirSync(join(output, folder)), ["index.html"]);
+  for (const asset of readdirSync(join(output, "practice")))
+    assert.match(
+      asset,
+      /^(index\.html|app\.(js|css)|[a-z-]+-LICENSE\.txt|IBMPlexSans-\w+-\w+\.woff2)$/,
+    );
+  await exerciseDemo(t, join(output, "checkout"), "https://example.pages.dev/checkout/");
+  const server = await serve(output);
+  t.after(server.close);
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const unexpected: string[] = [];
+  await context.route("**/*", (route) => {
+    const req = route.request();
+    if (
+      req.url().startsWith(server.url) &&
+      req.method() === "GET" &&
+      !["xhr", "fetch"].includes(req.resourceType())
+    )
+      return route.continue();
+    unexpected.push(req.url());
+    return route.abort();
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  await page.goto(server.url);
+  await page.getByText("16 automated checks passed").waitFor();
+  for (const density of ["Standard", "Compact"]) {
+    const opened = context.waitForEvent("page");
+    await page.getByText(`Try ${density}`).press("Enter");
+    const tab = await opened;
+    await tab.locator(`table[data-density="${density.toLowerCase()}"]`).waitFor({ timeout: 6000 });
+    assert.equal(await tab.locator("tbody tr").count(), 12);
+    await tab.close();
+  }
+  for (const path of ["", "compare/", "follow-through/"]) {
+    await page.goto(server.url + path);
+    await page.locator("nav [aria-current]").waitFor();
+    if (path === "compare/") await page.getByText("Try a fictional pair").click();
+    if (path === "follow-through/") await page.getByText("Try the fictional follow-up").click();
+    for (const width of [1360, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.deepEqual(
+        (await targets(page)).filter((t) => t.width < 44 || t.height < 44),
+        [],
+      );
+      assert.deepEqual(await violations(page), []);
+    }
+    await page.reload();
+    await page.locator("nav [aria-current]").waitFor();
+  }
+  await page.goto(`${server.url}#components/proposed`);
+  await page.waitForURL(`${server.url}checkout/#components/proposed`);
+  await page.getByText("Carbon pilot", { exact: true }).click();
+  await page.getByText("16 automated checks passed").waitFor();
+  assert.deepEqual(unexpected, []);
 });
 
 async function exerciseDemo(t: TestContext, dir: string, base: string) {

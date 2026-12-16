@@ -359,3 +359,45 @@ input:is([type="radio"], [type="checkbox"]):checked::before {
     justify-content: flex-start;
   }
 }
+.pilot nav {
+  display: flex;
+  gap: 0 20px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 14px;
+}
+.pilot nav a,
+.pilot nav b {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.pilot nav b {
+  color: var(--seam-color-text);
+  box-shadow: inset 0 -2px var(--seam-color-text);
+}
+.pilot nav a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 980px) {
+  .pilot {
+    padding: 12px 0;
+    row-gap: 0;
+  }
+  .pilot nav {
+    width: 100%;
+  }
+}
+@media (max-width: 570px) {
+  .pilot nav {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 0 12px;
+    justify-content: start;
+  }
+  .pilot nav a,
+  .pilot nav b {
+    font-size: 13px;
+  }
+}

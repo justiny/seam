@@ -1,6 +1,8 @@
 import { type FormEvent, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { money, payments } from "./data.ts";
+import { PilotNav } from "./pilot-nav.tsx";
+import { hosted } from "./responses.ts";
 import "./review.css";
 
 import { History } from "./history.tsx";
@@ -147,7 +149,7 @@ function Checks() {
         <a href={agreement} target="_blank" rel="noreferrer">
           Agreement →
         </a>
-        <a href="brief.md" download>
+        <a href={hosted ? "/brief.md" : "brief.md"} download>
           Scan brief ↓
         </a>
         <a href={`${bundle.run}.json`} download>
@@ -320,28 +322,40 @@ function Response() {
 function Review() {
   return (
     <>
-      <header>
-        <div className="wrap line">
-          <strong>Seam</strong>
-          <span>Local pilot · Fictional team</span>
-          <a href="./index.html#history" target="_blank" rel="noreferrer">
-            Follow-through →
-          </a>
-          <a href="./index.html#together" target="_blank" rel="noreferrer">
-            Compare responses →
-          </a>
-          <button
-            type="button"
-            onClick={() => {
-              const section = document.getElementById("response");
-              section?.focus();
-              section?.scrollIntoView();
-            }}
-          >
-            Try a response ↓
-          </button>
-        </div>
-      </header>
+      {hosted ? (
+        <PilotNav />
+      ) : (
+        <header>
+          <div className="wrap line">
+            <strong>Seam</strong>
+            <span>Local pilot · Fictional team</span>
+            <a
+              href={hosted ? "/follow-through/" : "./index.html#history"}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Follow-through →
+            </a>
+            <a
+              href={hosted ? "/compare/" : "./index.html#together"}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Compare responses →
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                const section = document.getElementById("response");
+                section?.focus();
+                section?.scrollIntoView();
+              }}
+            >
+              Try a response ↓
+            </button>
+          </div>
+        </header>
+      )}
       <main className="wrap">
         <span className="label">Northline Finance / Reconciliation</span>
         <h1>{question}</h1>
@@ -349,6 +363,22 @@ function Review() {
           An agent suggests replacing Standard with Compact. Try both layouts, then explain your
           recommendation. This exercise leaves the agreement unchanged.
         </p>
+        {hosted && (
+          <div className="links">
+            <button
+              className="primary"
+              type="button"
+              onClick={() => {
+                const target = document.getElementById("response");
+                target?.focus();
+                target?.scrollIntoView();
+              }}
+            >
+              Try a response ↓
+            </button>
+            <span className="meta">Practice only · Responses stay in your browser</span>
+          </div>
+        )}
         {!complete && (
           <p className="warning">
             This run has failures or missing evidence. Inspect the scan before responding.
@@ -393,7 +423,7 @@ function Review() {
                     key={name}
                     target="_blank"
                     rel="noreferrer"
-                    href={`practice/index.html?fixture=payments-${name.toLowerCase()}`}
+                    href={`${hosted ? "/practice/" : "practice/index.html"}?fixture=payments-${name.toLowerCase()}`}
                   >
                     Try {name} →
                   </a>
@@ -417,7 +447,12 @@ function Review() {
             Each person should download their own response before seeing the other’s. Bring both
             files from this review to the same device.
           </p>
-          <a className="launch" href="./index.html#together" target="_blank" rel="noreferrer">
+          <a
+            className="launch"
+            href={hosted ? "/compare/" : "./index.html#together"}
+            target="_blank"
+            rel="noreferrer"
+          >
             Compare two responses →
           </a>
         </section>
@@ -426,11 +461,17 @@ function Review() {
   );
 }
 const root = document.getElementById("root");
-if (root)
+if (
+  hosted &&
+  location.pathname === "/" &&
+  /^#(overview|findings|components|reviews|history|research)(\/|$)/.test(location.hash)
+) {
+  location.replace("/checkout/" + location.hash);
+} else if (root)
   createRoot(root).render(
-    location.hash === "#history" ? (
+    (hosted ? location.pathname === "/follow-through/" : location.hash === "#history") ? (
       <History />
-    ) : location.hash === "#together" ? (
+    ) : (hosted ? location.pathname === "/compare/" : location.hash === "#together") ? (
       <Together />
     ) : (
       <Review />

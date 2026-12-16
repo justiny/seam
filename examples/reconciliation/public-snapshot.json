@@ -1,0 +1,356 @@
+{
+  "digest": "80ad3d6bf6c8b78e733503df29f6880414208e28cdc1990bb84e548ee7541a67",
+  "counts": {
+    "standard-desktop": 9,
+    "compact-desktop": 12,
+    "standard-phone": 3,
+    "compact-phone": 4
+  },
+  "bundle": {
+    "run": "20261216T182352522Z-local-pilot-f608bde",
+    "runner": "local-pilot",
+    "scanner": "0.1.0",
+    "inputs": {
+      "target": "http://127.0.0.1:43193/",
+      "build": "f608bde693dfcb0ed42dd01d8337121e3971cc31",
+      "contracts": [
+        {
+          "id": "reconciliation",
+          "revision": 1,
+          "commit": "f608bde693dfcb0ed42dd01d8337121e3971cc31",
+          "tokens": "7cb1cdf156c3"
+        }
+      ]
+    },
+    "coverage": {
+      "checked": ["standard-desktop", "compact-desktop", "standard-phone", "compact-phone"],
+      "notChecked": []
+    },
+    "observations": [
+      {
+        "contract": "reconciliation",
+        "requirement": "comparison-target",
+        "scenario": "standard-desktop",
+        "check": "min-size",
+        "expected": ">= 44x44",
+        "observed": "143x60",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "wrapped-target",
+        "scenario": "standard-desktop",
+        "check": "min-size",
+        "expected": ">= 44x44",
+        "observed": "311x60",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "transfer-identity",
+        "scenario": "standard-desktop",
+        "check": "accessible-name",
+        "expected": "name matches /Atlas Supply North.*TR-8703/",
+        "observed": "\"Compare Atlas Supply North TR-8703 $4,820.00\"",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "initial-accessibility",
+        "scenario": "standard-desktop",
+        "check": "axe",
+        "expected": "no axe violations",
+        "observed": "no axe violations",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "distinguishable-payments",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "standard-desktop"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "deliberate-match",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "standard-desktop"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "hold-and-recover",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "standard-desktop"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "selection-continuity",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "standard-desktop"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "keyboard-comparison",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "standard-desktop"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "comparison-target",
+        "scenario": "compact-desktop",
+        "check": "min-size",
+        "expected": ">= 44x44",
+        "observed": "202x44",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "wrapped-target",
+        "scenario": "compact-desktop",
+        "check": "min-size",
+        "expected": ">= 44x44",
+        "observed": "370x44",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "transfer-identity",
+        "scenario": "compact-desktop",
+        "check": "accessible-name",
+        "expected": "name matches /Atlas Supply North.*TR-8703/",
+        "observed": "\"Compare Atlas Supply North TR-8703 $4,820.00\"",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "initial-accessibility",
+        "scenario": "compact-desktop",
+        "check": "axe",
+        "expected": "no axe violations",
+        "observed": "no axe violations",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "distinguishable-payments",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "compact-desktop"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "deliberate-match",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "compact-desktop"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "hold-and-recover",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "compact-desktop"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "selection-continuity",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "compact-desktop"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "keyboard-comparison",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "compact-desktop"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "comparison-target",
+        "scenario": "standard-phone",
+        "check": "min-size",
+        "expected": ">= 44x44",
+        "observed": "182x60",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "wrapped-target",
+        "scenario": "standard-phone",
+        "check": "min-size",
+        "expected": ">= 44x44",
+        "observed": "188.78x70",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "transfer-identity",
+        "scenario": "standard-phone",
+        "check": "accessible-name",
+        "expected": "name matches /Atlas Supply North.*TR-8703/",
+        "observed": "\"Compare Atlas Supply North TR-8703 · INV-1048 · May 12 $4,820.00\"",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "initial-accessibility",
+        "scenario": "standard-phone",
+        "check": "axe",
+        "expected": "no axe violations",
+        "observed": "no axe violations",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "distinguishable-payments",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "standard-phone"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "deliberate-match",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "standard-phone"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "hold-and-recover",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "standard-phone"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "selection-continuity",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "standard-phone"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "keyboard-comparison",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "standard-phone"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "comparison-target",
+        "scenario": "compact-phone",
+        "check": "min-size",
+        "expected": ">= 44x44",
+        "observed": "188.78x44",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "wrapped-target",
+        "scenario": "compact-phone",
+        "check": "min-size",
+        "expected": ">= 44x44",
+        "observed": "188.78x59",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "transfer-identity",
+        "scenario": "compact-phone",
+        "check": "accessible-name",
+        "expected": "name matches /Atlas Supply North.*TR-8703/",
+        "observed": "\"Compare Atlas Supply North TR-8703 · INV-1048 · May 12 $4,820.00\"",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "initial-accessibility",
+        "scenario": "compact-phone",
+        "check": "axe",
+        "expected": "no axe violations",
+        "observed": "no axe violations",
+        "outcome": "pass"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "distinguishable-payments",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "compact-phone"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "deliberate-match",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "compact-phone"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "hold-and-recover",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "compact-phone"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "selection-continuity",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "compact-phone"
+      },
+      {
+        "contract": "reconciliation",
+        "requirement": "keyboard-comparison",
+        "expected": "attested for revision 1",
+        "observed": "missing: no attestation",
+        "outcome": "needs-person",
+        "check": "manual",
+        "scenario": "compact-phone"
+      }
+    ]
+  }
+}

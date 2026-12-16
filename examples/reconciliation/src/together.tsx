@@ -1,9 +1,11 @@
 import { type FormEvent, useRef, useState } from "react";
+import { PilotNav } from "./pilot-nav.tsx";
 import {
   bundle,
   complete,
   contract,
   counts,
+  hosted,
   manual,
   type Pair,
   proposal,
@@ -344,7 +346,11 @@ function Decision({ pair, sample }: { pair: Pair; sample: boolean }) {
               </a>
               <p>
                 Keep the downloaded file. Open it in{" "}
-                <a href="./index.html#history" target="_blank" rel="noreferrer">
+                <a
+                  href={hosted ? "/follow-through/" : "./index.html#history"}
+                  target="_blank"
+                  rel="noreferrer"
+                >
                   Follow-through →
                 </a>{" "}
                 to record what happens next.
@@ -381,15 +387,19 @@ export function Together() {
   }
   return (
     <>
-      <header>
-        <div className="wrap line">
-          <strong>Seam</strong>
-          <span>{sample ? "Fictional example" : "Local pilot · Unsigned"}</span>
-          <a href="./index.html" target="_blank" rel="noreferrer">
-            Open individual review →
-          </a>
-        </div>
-      </header>
+      {hosted ? (
+        <PilotNav sample={sample} />
+      ) : (
+        <header>
+          <div className="wrap line">
+            <strong>Seam</strong>
+            <span>{sample ? "Fictional example" : "Local pilot · Unsigned"}</span>
+            <a href="./index.html" target="_blank" rel="noreferrer">
+              Open individual review →
+            </a>
+          </div>
+        </header>
+      )}
       <main className="wrap together">
         <span className="label">
           Northline Finance / {sample ? "Example discussion" : "Shared deliberation"}
@@ -416,8 +426,8 @@ export function Together() {
           <section className="panel intake">
             <h2>Start independently</h2>
             <p>
-              Each person should download a response from a copy of this same review before reading
-              the other’s. Select both JSON files together when you’re ready to share them.
+              Each person should download a response from this same review before reading the
+              other’s. Select both JSON files together when you’re ready to share them.
             </p>
             <label>
               Two individual responses
@@ -438,7 +448,10 @@ export function Together() {
                 {error}
               </p>
             )}
-            <p>Files stay in this tab. Names are self-reported. Reloading clears your work.</p>
+            <p>
+              Files are read in this tab and never uploaded. Names are self-reported. Reloading
+              clears your work.
+            </p>
             <button type="button" disabled={busy} onClick={() => show(examples(), true)}>
               Try a fictional pair →
             </button>
@@ -462,7 +475,7 @@ export function Together() {
                 Compare the original reasons above before writing the discussion. Each participant
                 must accept any follow-up again.
               </p>
-              <a href="brief.md" download>
+              <a href={hosted ? "/brief.md" : "brief.md"} download>
                 Download the scan brief ↓
               </a>
             </aside>

@@ -12,6 +12,8 @@ import {
   taskUpdate,
   updates,
 } from "./history-record.ts";
+import { PilotNav } from "./pilot-nav.tsx";
+import { hosted } from "./responses.ts";
 import { type Account, fields, Position, prompts, type Terms } from "./together.tsx";
 import "./history.css";
 
@@ -459,15 +461,19 @@ export function History() {
   }
   return (
     <>
-      <header>
-        <div className="wrap line">
-          <strong>Seam</strong>
-          <span>Follow-through · Offline pilot</span>
-          <a href="./index.html" target="_blank" rel="noreferrer">
-            Individual review →
-          </a>
-        </div>
-      </header>
+      {hosted ? (
+        <PilotNav />
+      ) : (
+        <header>
+          <div className="wrap line">
+            <strong>Seam</strong>
+            <span>Follow-through · Offline pilot</span>
+            <a href="./index.html" target="_blank" rel="noreferrer">
+              Individual review →
+            </a>
+          </div>
+        </header>
+      )}
       <main className="wrap together history" ref={main} tabIndex={-1}>
         {journal ? (
           <Ledger initial={journal} />
