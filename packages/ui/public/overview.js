@@ -32,40 +32,93 @@ function findingRow(finding, contracts) {
       ? `Last passed ${dateTimeLabel(date)}`
       : (finding.reason ??
         `Expected ${finding.failed.expected} · Observed ${finding.failed.observed}`);
-  return row(
-    title(finding, contracts),
-    `${finding.contract} · ${finding.scenario} · ${context}`,
-    `/drift.html?finding=${encodeURIComponent(finding.key)}`,
-    finding.state,
-  );
+  return el("seam-row", {
+    heading: title(finding, contracts),
+    component: finding.contract,
+    scenario: finding.scenario,
+    detail: context,
+    href: `/drift.html?finding=${encodeURIComponent(finding.key)}`,
+    state: finding.state,
+  });
+}
+
+/** @param {string} label @param {number} value @param {number} [total] */
+function stat(label, value, total) {
+  const number = el("dd", {}, [String(value)]);
+  if (total !== undefined) number.append(el("small", {}, [`/${total}`]));
+  return el("div", { class: "seam-stat" }, [el("dt", {}, [label]), number]);
+}
+
+/** @param {import("../../core/src/bundle.ts").Bundle} scan @param {Finding[]} covered */
+function distribution(scan, covered) {
+  const tracks = el("div", { class: "seam-tracks" });
+  for (const id of scan.coverage.checked) {
+    const checks = scan.observations.filter((o) => o.scenario === id);
+    const failed = checks.filter((o) => o.outcome === "fail");
+    const excepted = failed.filter((o) =>
+      covered.some(
+        (f) =>
+          f.scenario === id &&
+          f.contract === o.contract &&
+          f.requirement === o.requirement &&
+          f.check === o.check,
+      ),
+    );
+    tracks.append(
+      el("div", {}, [
+        el("span", { class: "seam-mono" }, [id]),
+        el("seam-track", {
+          pass: String(checks.filter((o) => o.outcome === "pass").length),
+          "needs-person": String(checks.filter((o) => o.outcome === "needs-person").length),
+          excepted: String(excepted.length),
+          fail: String(failed.length - excepted.length),
+        }),
+      ]),
+    );
+  }
+  return tracks;
 }
 
 /** Render each source independently so a GitHub outage never hides local evidence. */
 class SeamOverview extends HTMLElement {
+  #headline = el("h1", {}, ["Checking review assignments…"]);
+  #summary = el("p", {}, ["Loading findings…"]);
+
   connectedCallback() {
     const reviews = el("div", {}, [note("Checking reviews…")]);
-    const work = el("div", { class: "seam-stack-6" }, [note("Loading findings…")]);
+    const work = el("div", { class: "seam-work" });
+    const manual = el("div");
+    manual.hidden = true;
     const coverage = el("aside", { class: "seam-stack-6", "aria-label": "Scan summary" }, [
       note("Loading coverage…"),
     ]);
-    this.replaceChildren(el("div", { class: "seam-stack-6" }, [reviews, work]), coverage);
+    this.replaceChildren(
+      el("header", { class: "seam-hero" }, [this.#headline, this.#summary]),
+      coverage,
+      el("div", { class: "seam-assignments" }, [reviews, manual]),
+      work,
+    );
     /** @type {Promise<Findings>} */
     const findings = getData("/api/findings");
-    const reviewTask = this.#reviews(reviews).catch(() =>
+    const reviewTask = this.#reviews(reviews).catch(() => {
+      this.#headline.textContent = "Review assignments unavailable";
       reviews.replaceChildren(
         section("Team reviews", [
           unavailable("GitHub reviews are unavailable. The queue is unknown."),
         ]),
-      ),
-    );
-    const scanTask = this.#scan(coverage, findings).catch(() =>
+      );
+    });
+    const scanTask = this.#scan(coverage, manual, findings).catch(() =>
       coverage.replaceChildren(
         section("Scan coverage", [unavailable("Scan coverage is unavailable.")]),
       ),
     );
-    const workTask = this.#work(work, findings).catch(() =>
-      work.replaceChildren(section("Team findings", [unavailable("Findings are unavailable.")])),
-    );
+    const workTask = this.#work(work, findings).catch(() => {
+      this.#summary.textContent = "Findings are unavailable.";
+      work.replaceChildren(
+        section("Team findings", [unavailable("Could not load the team queue.")]),
+      );
+    });
     void Promise.all([reviewTask, scanTask, workTask]).then(() => this.setAttribute("ready", ""));
   }
 
@@ -76,6 +129,7 @@ class SeamOverview extends HTMLElement {
     if (data.github.status !== "ok") throw new Error("Unavailable reviews");
     this.closest("seam-shell")?.setAttribute("review-count", String(data.pulls.length));
     if (!data.pulls.length) {
+      this.#headline.textContent = "No reviews waiting";
       panel.replaceChildren(
         section("Team reviews", [note("No open pull requests change a signed file.")]),
       );
@@ -133,18 +187,35 @@ class SeamOverview extends HTMLElement {
           : missing.length
             ? `Waiting for ${missing.join(", ")}`
             : "View review";
-      const target = own.length ? mine : team;
-      target.push(
-        row(
-          pull.title,
-          `#${pull.number} · ${pull.author} · ${action}`,
-          `/contract.html?pull=${pull.number}`,
-          own.length ? "needs-person" : "",
-        ),
+      const link = row(
+        pull.title,
+        `#${pull.number} · ${pull.author} · ${action}`,
+        `/contract.html?pull=${pull.number}`,
+        own.length ? "needs-person" : "",
       );
+      if (own.length) {
+        link.setAttribute("action", "Review proposal");
+        if (own.length === 1 && own[0]) link.setAttribute("concern", own[0]);
+        mine.push(link);
+      } else team.push(link);
+    }
+    if (mine.length) {
+      this.#headline.replaceChildren(
+        `${plural(mine.length, "review")} `,
+        el("span", { "data-state": "needs-person" }, [
+          mine.length === 1 ? "needs you" : "need you",
+        ]),
+      );
+    } else {
+      this.#headline.textContent = items.some((item) => !item.review?.viewer)
+        ? "Review assignments unconfirmed"
+        : "Team reviews";
     }
     const sections = [];
-    if (mine.length) sections.push(section("Your review is needed", mine));
+    if (mine.length)
+      sections.push(
+        section("Your review is needed", [el("div", { class: "seam-grid seam-actions" }, mine)]),
+      );
     if (items.some((item) => !item.review))
       team.unshift(
         unavailable("Some review details are unavailable. Assignments may be incomplete."),
@@ -168,6 +239,7 @@ class SeamOverview extends HTMLElement {
     const [result, contracts] = await Promise.all([request, getData("/api/contracts")]);
     const { findings, github } = result.data;
     if (!result.latestScan) {
+      this.#summary.textContent = "Waiting for the first scan.";
       panel.replaceChildren(
         section("Team findings", [note("Findings will appear after the first scan.")]),
       );
@@ -194,20 +266,33 @@ class SeamOverview extends HTMLElement {
       this.closest("seam-shell")?.setAttribute("drift-count", String(open.length));
       if (!active.length) active.push(note("No open findings in the available evidence."));
     }
+    const summary = [
+      github.status === "ok" ? plural(open.length, "open finding") : "Pending fixes unconfirmed",
+    ];
+    if (pending.length) summary.push(`${plural(pending.length, "change")} awaiting verification`);
+    const exceptions = signed.filter((item) => item.state === "excepted").length;
+    if (exceptions) summary.push(plural(exceptions, "signed exception"));
+    if (signed.length > exceptions) summary.push(plural(signed.length - exceptions, "dismissal"));
+    this.#summary.textContent = summary.join(" · ");
     panel.replaceChildren(section("Team findings", active));
     if (pending.length) panel.append(section("Waiting for verification", rows(pending)));
     if (signed.length) panel.append(section("Signed exceptions and dismissals", rows(signed)));
-    if (verified.length)
+    if (verified.length) {
+      const recent = el("details", verified.length === 1 ? { open: "" } : {}, [
+        el("summary", {}, [plural(Math.min(verified.length, 3), "recent pass", "recent passes")]),
+        ...rows(verified.slice(0, 3)),
+      ]);
       panel.append(
         section("Recently verified", [
-          ...rows(verified.slice(0, 3)),
+          recent,
           el("seam-button", { href: "/drift.html" }, ["All findings"]),
         ]),
       );
+    }
   }
 
-  /** @param {HTMLElement} panel @param {Promise<Findings>} request */
-  async #scan(panel, request) {
+  /** @param {HTMLElement} panel @param {HTMLElement} handTests @param {Promise<Findings>} request */
+  async #scan(panel, handTests, request) {
     /** @type {import("./api.js").Envelope<{scenarios:{id:string,checked:boolean,reason?:string}[]}>} */
     const { latestScan, data } = await getData("/api/coverage");
     if (!latestScan) {
@@ -220,9 +305,11 @@ class SeamOverview extends HTMLElement {
     }
     const missing = data.scenarios.filter((s) => !s.checked);
     const coverage = section("Scan coverage", [
-      note(`Build ${shortBuild(latestScan.build)}`),
-      el("p", {}, [
-        `${plural(data.scenarios.length - missing.length, "scenario")} checked · ${missing.length} not checked`,
+      el("div", { class: "seam-inline seam-muted" }, [
+        note(`Build ${shortBuild(latestScan.build)}`),
+        el("p", {}, [
+          `${plural(data.scenarios.length - missing.length, "scenario")} checked · ${missing.length} not checked`,
+        ]),
       ]),
       ...missing.map((s) =>
         row(s.id, s.reason ?? "No reason recorded", "/drift.html#not-checked", "not-checked"),
@@ -238,15 +325,33 @@ class SeamOverview extends HTMLElement {
     const observations = bundle.data.observations;
     const failures = observations.filter((o) => o.outcome === "fail");
     const manual = observations.filter((o) => o.outcome === "needs-person");
-    coverage.append(el("p", {}, [plural(failures.length, "failing observation")]));
-    if (failures.length) {
-      const result = await request.catch(() => null);
-      if (result?.latestScan?.run === latestScan.run) {
-        const covered = result.data.findings.filter(
-          (item) => item.failed.run === latestScan.run && item.state === "excepted",
-        );
-        if (covered.length) coverage.append(note(`${covered.length} covered by signed exceptions`));
-      }
+    const footer = el("div", { class: "seam-inline seam-muted" }, [
+      el("p", {}, [plural(failures.length, "failing observation")]),
+    ]);
+    coverage.append(footer);
+    const result = failures.length ? await request.catch(() => null) : null;
+    const covered =
+      result?.latestScan?.run === latestScan.run
+        ? result.data.findings.filter(
+            (item) => item.failed.run === latestScan.run && item.state === "excepted",
+          )
+        : [];
+    if (covered.length) footer.append(note(`${covered.length} covered by signed exceptions`));
+    const stats = el("dl", { class: "seam-grid seam-stats" }, [
+      stat("Scenarios checked", data.scenarios.length - missing.length, data.scenarios.length),
+      stat(
+        "Checks passed",
+        observations.filter((o) => o.outcome === "pass").length,
+        observations.length,
+      ),
+      stat("Manual checks due", manual.length),
+      stat("Failed checks", failures.length),
+    ]);
+    coverage.querySelector("h2")?.after(stats, distribution(bundle.data, covered));
+    const cards = el("div", { class: "seam-grid seam-actions" });
+    if (manual.length) {
+      handTests.hidden = false;
+      handTests.append(section("Manual checks for the team", [cards]));
     }
     for (const item of manual) {
       const query = new URLSearchParams({
@@ -254,11 +359,18 @@ class SeamOverview extends HTMLElement {
         scenario: item.scenario,
         lens: "structure",
       });
-      coverage.append(
-        row(item.requirement, item.scenario, `/lenses.html?${query}`, "needs-person"),
+      cards.append(
+        el("seam-row", {
+          heading: item.requirement.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase()),
+          action: "Inspect requirement",
+          component: item.contract,
+          scenario: item.scenario,
+          href: `/lenses.html?${query}`,
+          state: "needs-person",
+        }),
       );
     }
-    coverage.append(el("seam-button", { href: "/ledger.html" }, ["Scan history"]));
+    footer.append(el("a", { class: "seam-link", href: "/ledger.html" }, ["Scan history"]));
   }
 }
 customElements.define("seam-overview", SeamOverview);

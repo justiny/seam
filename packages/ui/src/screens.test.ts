@@ -202,7 +202,12 @@ const rows = (page: Page, list: string) =>
     .locator(`${list} seam-row`)
     .evaluateAll((all) =>
       all.map((row) =>
-        ["heading", "detail", "state"].map((name) => row.getAttribute(name)).join(" | "),
+        [
+          row.getAttribute("heading"),
+          row.getAttribute("detail") ??
+            [...row.querySelectorAll(".seam-tags span")].map((tag) => tag.textContent).join(" · "),
+          row.getAttribute("state"),
+        ].join(" | "),
       ),
     );
 
@@ -838,6 +843,16 @@ test("related checks stay in their scenario and retain links, passes and signed 
   const exception = home.locator("seam-row[state=excepted]");
   assert.match(await exception.innerText(), /seven features on purpose/);
   assert.equal(await home.locator("seam-row[state=open]").count(), 3);
+  assert.deepEqual(await home.locator(".seam-stats dd").allTextContents(), [
+    "2/2",
+    "1/5",
+    "0",
+    "4",
+  ]);
+  assert.deepEqual(await home.locator("seam-track").allTextContents(), [
+    "1 passed · 1 failed",
+    "1 excepted · 2 failed",
+  ]);
   assert.ok(await home.getByText("4 failing observations").isVisible());
   assert.ok(await home.getByText("1 covered by signed exceptions").isVisible());
   await home.close();
@@ -868,6 +883,9 @@ test("an outstanding hand test and a missing bundle never look like a successful
   ]);
   const url = await serve(sampleRoot([scan]), new FakeGitHub([]));
   const page = await overview(url, 390);
+  assert.equal(await page.locator("h1").textContent(), "No reviews waiting");
+  assert.equal(await page.locator("seam-track").textContent(), "1 needs a person");
+  assert.ok(await page.getByText("Manual checks for the team").isVisible());
   const hand = page.locator("seam-row[state=needs-person] a");
   assert.equal(
     await hand.getAttribute("href"),
@@ -877,6 +895,7 @@ test("an outstanding hand test and a missing bundle never look like a successful
   await page.route("**/api/bundles/latest", (route) => route.abort());
   await page.reload();
   await page.waitForSelector("seam-overview[ready]");
+  assert.equal(await page.locator("seam-track, .seam-stat").count(), 0);
   assert.ok(await page.getByText("Results for this scan are unavailable.").isVisible());
   assert.equal(await page.getByText(/0 failing/).count(), 0);
   await page.locator("seam-row[state=not-checked] a").click();
@@ -905,4 +924,35 @@ test("different failing scans stay separate even for the same property and scena
   assert.equal((await observations(page)).length, 1);
   assert.equal(await page.locator(".seam-finding-group").count(), 2);
   await page.close();
+});
+
+test("verified findings disclose their links and reopen on selection and Back", async () => {
+  const page = await open(`${base}/drift.html`, "seam-drift", { width: 390, height: 844 });
+  assert.equal(await page.locator("h1").textContent(), "1 open finding");
+  const verified = page.locator("seam-row[state=verified] a");
+  assert.equal(await verified.isVisible(), false);
+  await page.locator(".seam-split-list summary").press("Enter");
+  assert.ok(await verified.isVisible());
+  await verified.press("Enter");
+  await page.waitForSelector("#finding:focus");
+  assert.equal(await verified.getAttribute("aria-current"), "true");
+  assert.ok(await verified.isVisible());
+  await page.goBack();
+  await page.waitForSelector("seam-drift[ready]");
+  assert.ok(await verified.evaluate((link) => link === document.activeElement));
+  await page.close();
+});
+
+test("an incomplete scan and an unknown queue never get a clean headline", async () => {
+  const root = sampleRoot([
+    bundle(RUN_1, BUILD_1, [observation("target-size", "min-size", "44x44", "44x44")]),
+  ]);
+  for (const [url, label] of [
+    [await serve(root, new FakeGitHub([])), "Scan coverage incomplete"],
+    [await serve(root), "Pending fixes unconfirmed"],
+  ] as const) {
+    const page = await drift(url);
+    assert.equal(await page.locator("h1").textContent(), label);
+    await page.close();
+  }
 });
