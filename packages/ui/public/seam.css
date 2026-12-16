@@ -29,6 +29,19 @@ p {
   margin: 0;
 }
 
+h1,
+h2,
+h3,
+.seam-title,
+.seam-row-heading {
+  font-family: var(--seam-font-display);
+}
+
+code,
+pre {
+  font-family: var(--seam-font-mono);
+}
+
 h1 {
   font-size: var(--seam-text-heading);
   font-weight: var(--seam-weight-strong);
@@ -372,9 +385,12 @@ seam-status[state="fail"] .seam-status-mark {
 
 seam-status[state="verified"],
 seam-status[state="pass"],
+seam-status[state="signed"] {
+  color: var(--seam-color-pass);
+}
+
 seam-status[state="excepted"],
 seam-status[state="dismissed"],
-seam-status[state="signed"],
 seam-status[state="skipped"],
 seam-status[state="not-checked"] {
   color: var(--seam-color-text-muted);

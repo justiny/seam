@@ -43,3 +43,21 @@ export async function targets(page: Page): Promise<Target[]> {
 export async function smallTargets(page: Page): Promise<Target[]> {
   return (await targets(page)).filter((t) => t.width < 44 || t.height < 44);
 }
+
+/** Exercise both variable families and both static mono faces, including lazy loads. */
+export async function loadedFaces(page: Page) {
+  return page.evaluate(async () => {
+    const fonts = [
+      '600 24px "Space Grotesk"',
+      "400 16px Inter",
+      '400 12px "IBM Plex Mono"',
+      '500 12px "IBM Plex Mono"',
+    ];
+    return Promise.all(
+      fonts.map(async (font) => {
+        const [face] = await document.fonts.load(font);
+        return face?.status;
+      }),
+    );
+  });
+}
