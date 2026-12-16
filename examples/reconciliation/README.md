@@ -20,3 +20,7 @@ Operations wants more transfers visible. Finance controls wants reviewers to cat
 Ask each reviewer which details they used, which ones they nearly missed and where they would allow Compact. Keep their reasons separate. Switching density here only changes this view. Neither layout has been adopted as policy.
 
 [Selection and measurements](../../docs/adr/0047-reference-system.md) · [Scope and screenshots](../../docs/adr/0048-reconciliation.md)
+
+## Review the agreement
+
+Read the [pilot terms and decision checklist](../../.seam/pilots/reconciliation/README.md) after trying the batch. Open the same starting state in [Standard](http://127.0.0.1:4174/?fixture=payments-standard) or [Compact](http://127.0.0.1:4174/?fixture=payments-compact). Reset returns to that link’s starting density. The ordinary URL starts in Standard.

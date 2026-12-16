@@ -1,0 +1,38 @@
+[
+  {
+    "id": "standard-desktop",
+    "route": "/",
+    "locator": "[data-seam=\"reconciliation\"]:has(table[data-density=\"standard\"])",
+    "state": "default",
+    "fixture": "payments-standard",
+    "viewport": "1360x960",
+    "theme": "light"
+  },
+  {
+    "id": "compact-desktop",
+    "route": "/",
+    "locator": "[data-seam=\"reconciliation\"]:has(table[data-density=\"compact\"])",
+    "state": "default",
+    "fixture": "payments-compact",
+    "viewport": "1360x960",
+    "theme": "light"
+  },
+  {
+    "id": "standard-phone",
+    "route": "/",
+    "locator": "[data-seam=\"reconciliation\"]:has(table[data-density=\"standard\"])",
+    "state": "default",
+    "fixture": "payments-standard",
+    "viewport": "320x844",
+    "theme": "light"
+  },
+  {
+    "id": "compact-phone",
+    "route": "/",
+    "locator": "[data-seam=\"reconciliation\"]:has(table[data-density=\"compact\"])",
+    "state": "default",
+    "fixture": "payments-compact",
+    "viewport": "320x844",
+    "theme": "light"
+  }
+]

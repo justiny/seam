@@ -16,6 +16,8 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@seam/core": "0.1.0",
+    "@seam/scanner": "0.1.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "esbuild": "0.28.2",
