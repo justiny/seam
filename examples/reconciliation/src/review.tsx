@@ -1,32 +1,25 @@
-import type { Bundle, Contract, Scenario } from "@seam/core";
 import { type FormEvent, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { money, payments } from "./data.ts";
 import "./review.css";
 
-declare const EVIDENCE: {
-  bundle: Bundle;
-  contract: Contract;
-  scenarios: Scenario[];
-  counts: Record<string, number>;
-  complete: boolean;
-};
-const { bundle, contract, counts, scenarios, complete } = EVIDENCE;
-const build = bundle.inputs.build;
-const source = `https://github.com/justiny/seam/blob/${build}/`;
-const request = `${source}docs/pilot/transaction-density.md`;
-const agreement = `${source}.seam/pilots/reconciliation/README.md`;
-const automated = bundle.observations.filter((o) => o.check !== "manual");
-const manual = contract.requirements.filter((r) => r.kind === "manual");
-const question = "Should we show more payments at once?";
-const proposal =
-  "Make the rows shorter on desktop and phone. Keep the same payment details and confirmation step.";
-const choices = [
-  "Keep Standard",
-  "Compact on desktop only",
-  "Compact everywhere",
-  "Defer the change",
-];
+import {
+  agreement,
+  automated,
+  build,
+  bundle,
+  choices,
+  complete,
+  contract,
+  counts,
+  manual,
+  proposal,
+  question,
+  request,
+  responseRecord,
+  scenarios,
+} from "./responses.ts";
+import { Together } from "./together.tsx";
 
 function Evidence() {
   const [phone, setPhone] = useState(location.hash === "#phone");
@@ -164,37 +157,6 @@ function Checks() {
   );
 }
 
-function responseRecord(read: (key: string) => string, follow: boolean) {
-  return {
-    status: "Practice response · self-reported, unsigned",
-    preparedAt: new Date().toISOString(),
-    question,
-    request,
-    proposal,
-    agreement,
-    revision: contract.revision,
-    build,
-    run: bundle.run,
-    automatedEvidenceCompleteAndPassing: complete,
-    coverage: bundle.coverage,
-    rowCounts: counts,
-    manualChecksPending: manual.map((r) => r.id),
-    author: read("author"),
-    choice: read("choice"),
-    reason: read("reason"),
-    reservation: read("reservation") || null,
-    revisit: read("revisit"),
-    followUp: follow
-      ? {
-          owner: read("author"),
-          task: read("task"),
-          recipient: read("recipient"),
-          due: read("due"),
-        }
-      : null,
-  };
-}
-
 function Response() {
   const [follow, setFollow] = useState(false);
   const [record, setRecord] = useState<ReturnType<typeof responseRecord> | null>(null);
@@ -254,6 +216,21 @@ function Response() {
           Why this choice, and who bears the downside?
           <textarea name="reason" required />
         </label>
+        <details>
+          <summary>What shaped your recommendation? (optional)</summary>
+          <label>
+            Which priority matters most?
+            <input name="priority" />
+          </label>
+          <label>
+            What evidence did you use?
+            <textarea name="evidence" />
+          </label>
+          <label>
+            What remains uncertain?
+            <textarea name="uncertainty" />
+          </label>
+        </details>
         <label>
           Unresolved disagreement (optional)
           <textarea name="reservation" />
@@ -296,6 +273,9 @@ function Response() {
           <h2>{record.choice}</h2>
           <strong>Reason and tradeoff</strong>
           <p>{record.reason}</p>
+          {record.priority && <p>Priority · {record.priority}</p>}
+          {record.evidence && <p>Evidence · {record.evidence}</p>}
+          {record.uncertainty && <p>Uncertainty · {record.uncertainty}</p>}
           <strong>Unresolved disagreement</strong>
           <p>{record.reservation || "None recorded"}</p>
           <strong>Reconsider when</strong>
@@ -324,7 +304,7 @@ function Response() {
             </button>
             <a
               className="primary"
-              download={`response-${bundle.run}.json`}
+              download={`response-${bundle.run}-${record.preparedAt.replace(/\D/g, "")}.json`}
               href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(record, null, 2))}`}
             >
               Download response ↓
@@ -343,6 +323,9 @@ function Review() {
         <div className="wrap line">
           <strong>Seam</strong>
           <span>Local pilot · Fictional team</span>
+          <a href="./index.html#together" target="_blank" rel="noreferrer">
+            Compare responses →
+          </a>
           <button
             type="button"
             onClick={() => {
@@ -424,9 +407,19 @@ function Review() {
           </div>
         </div>
         <Response />
+        <section className="next">
+          <h2>Ready to compare?</h2>
+          <p>
+            Each person should download their own response before seeing the other’s. Bring both
+            files from this review to the same device.
+          </p>
+          <a className="launch" href="./index.html#together" target="_blank" rel="noreferrer">
+            Compare two responses →
+          </a>
+        </section>
       </main>
     </>
   );
 }
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<Review />);
+if (root) createRoot(root).render(location.hash === "#together" ? <Together /> : <Review />);

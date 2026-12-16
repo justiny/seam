@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { smallTargets, violations } from "../../packages/ui/src/browser.ts";
+import { deliberate } from "./deliberation-checks.ts";
 import { collect } from "./evidence.ts";
 import { buildReview } from "./review.ts";
 
@@ -93,6 +94,19 @@ test("a local review connects the measured batch to an unsigned, editable respon
     recipient: "Operations",
     due: "2030-03-08",
   });
+  await page.getByText("Edit response").click();
+  await page.getByLabel("Your name").fill("Rui");
+  await page.getByText("What shaped your recommendation").click();
+  await page.getByLabel("Which priority").fill("Accurate selection");
+  await page.getByLabel("What evidence").fill("Two similar payments");
+  await page.getByLabel("What remains uncertain").fill("Error rate");
+  await submit.click();
+  const second = await download();
+  assert.equal(second.priority, "Accurate selection");
+  await t.test(
+    "two independent responses remain traceable through disagreement, revision and follow-up",
+    () => deliberate(page, first, second),
+  );
   await page.reload();
   assert.equal(await page.getByLabel("Your name").inputValue(), "");
   assert.deepEqual(external, []);

@@ -1,0 +1,108 @@
+.next,
+.discussion,
+.together aside {
+  border-top: 1px solid var(--seam-color-border-strong);
+  padding: 32px 0;
+}
+.together {
+  padding-bottom: 64px;
+}
+.together h1 {
+  max-width: 980px;
+}
+.together h2 {
+  margin: 12px 0;
+}
+.together h1:focus,
+.discussion h2:focus {
+  outline: none;
+  scroll-margin: 30px;
+}
+.together :is(h2, legend) {
+  text-wrap: balance;
+}
+.intake,
+.discussion > p {
+  max-width: 740px;
+}
+.intake input::file-selector-button {
+  min-height: 44px;
+  margin-right: 12px;
+  font: inherit;
+  cursor: pointer;
+}
+.pair,
+.terms {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin: 32px 0;
+}
+.together dl {
+  margin-bottom: 0;
+}
+.together dt {
+  color: var(--seam-color-text-muted);
+  font-size: 14px;
+}
+.together dd {
+  white-space: pre-wrap;
+  margin: 4px 0 20px;
+}
+.pair dd:last-child {
+  margin-bottom: 0;
+}
+.pair .panel {
+  min-width: 0;
+}
+.pair .label {
+  color: var(--seam-color-text-soft);
+}
+.discussion .label {
+  color: var(--seam-color-needs-person);
+}
+.discussion form {
+  margin-top: 32px;
+}
+.discussion legend {
+  font: 600 24px var(--seam-font-display);
+}
+.together .terms {
+  margin-bottom: 16px;
+  gap: 12px 36px;
+}
+.together .terms div {
+  border-top: 1px solid var(--seam-color-border);
+  padding-top: 12px;
+}
+@media (max-width: 760px) {
+  .pair,
+  .terms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.measurements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 32px;
+  padding: 16px 0;
+  border-block: 1px solid var(--seam-color-border-strong);
+  font-size: 14px;
+}
+.measurements span {
+  font-family: var(--seam-font-mono);
+}
+@media (min-width: 761px) {
+  .position,
+  .position dl {
+    display: grid;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+  .position {
+    grid-row: span 16;
+  }
+  .position dl {
+    grid-row: span 14;
+  }
+}
