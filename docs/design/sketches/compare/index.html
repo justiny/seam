@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sketch · Compare production with a recommendation · Seam</title>
+    <link rel="icon" href="../../../../packages/ui/public/favicon.svg" />
+    <link rel="stylesheet" href="../../../../packages/ui/public/tokens.css" />
+    <link rel="stylesheet" href="../../../../packages/ui/public/seam.css" />
+    <link rel="stylesheet" href="compare.css" />
+    <script defer src="compare.js"></script>
+  </head>
+  <body>
+    <main class="compare">
+      <p class="sketch-note">
+        Design sketch. Every person, build and number here is fictional, and nothing is posted
+        anywhere.
+      </p>
+      <header class="hero">
+        <p class="seam-label">Components · plan-card · checkout-mobile · Proposal 12</p>
+        <h1>Should the button grow to 48px?</h1>
+        <p class="lead">
+          The left screen is what customers have today. The right screen is the option you pick.
+          Both are the same 320px checkout, so the only differences are the ones being decided.
+        </p>
+      </header>
+
+      <div class="layout">
+        <div class="col">
+          <section class="panel stage-panel" aria-labelledby="stage-title">
+            <div class="head">
+              <h2 id="stage-title">Side by side</h2>
+              <div class="seam-inline">
+                <button class="seam-button" type="button" data-mode="side" aria-pressed="true">
+                  Side by side
+                </button>
+                <button class="seam-button" type="button" data-mode="overlay" aria-pressed="false">
+                  Overlay
+                </button>
+                <button class="seam-button" type="button" id="measure" aria-pressed="true">
+                  Measurements
+                </button>
+              </div>
+            </div>
+
+            <div class="stage" data-mode="side">
+              <figure data-side="now">
+                <figcaption>
+                  <strong>In production now</strong>
+                  <span class="meta">Live · build c71a420 · scanned May 9</span>
+                </figcaption>
+                <div class="frame" data-frame="now"></div>
+                <dl class="readout" data-readout="now"></dl>
+              </figure>
+              <figure data-side="next">
+                <figcaption>
+                  <strong data-slot="next-title">Recommended</strong>
+                  <span class="meta" data-slot="next-source"></span>
+                </figcaption>
+                <div class="frame" data-frame="next"></div>
+                <dl class="readout" data-readout="next"></dl>
+              </figure>
+            </div>
+            <label class="wipe" hidden>
+              <span>Production</span>
+              <input type="range" id="wipe" min="0" max="100" value="50" aria-label="Reveal the option over production" />
+              <span data-slot="wipe-next">Option</span>
+            </label>
+
+            <div class="try">
+              <h3>Try a value</h3>
+              <label>
+                <span>Button height <output data-out="h"></output></span>
+                <input type="range" id="try-h" min="40" max="56" step="1" />
+              </label>
+              <label>
+                <span>Space above the button <output data-out="g"></output></span>
+                <input type="range" id="try-g" min="8" max="24" step="1" />
+              </label>
+              <p class="meta">
+                Dragging changes the right screen only. A value nobody has proposed is measured in
+                this page, not by a scan.
+              </p>
+            </div>
+            <p class="meta coverage">
+              Desktop was not checked in the latest scan, so no desktop preview is shown.
+            </p>
+          </section>
+        <section class="panel decision" aria-labelledby="decide-title" data-state="needs-person">
+          <div class="head">
+            <h2 id="decide-title">Your decision</h2>
+            <span class="meta">Maya · appearance · simulated</span>
+          </div>
+          <p data-slot="looking"></p>
+          <label class="why" hidden>
+            <span data-slot="why-label">Your reasons</span>
+            <textarea id="why" rows="3"></textarea>
+          </label>
+          <p class="error" role="alert" hidden></p>
+          <div class="seam-inline">
+            <button class="seam-button primary" type="button" id="sign">Sign</button>
+            <button class="seam-button" type="button" id="changes">Request changes</button>
+          </div>
+          <p class="record" role="status" hidden></p>
+        </section>
+        </div>
+
+        <div class="col">
+          <section class="panel" aria-labelledby="options-title">
+            <div class="head">
+              <h2 id="options-title">Options</h2>
+              <span class="meta">compared with production</span>
+            </div>
+            <div class="options" role="radiogroup" aria-labelledby="options-title"></div>
+          </section>
+
+          <section class="panel recommendation" aria-labelledby="rec-title">
+            <div class="head">
+              <h2 id="rec-title">Agent recommendation</h2>
+              <span class="meta">written by an agent</span>
+            </div>
+            <p class="pick">Grow the button to 48px and reduce the space above it to 12px.</p>
+            <dl class="reasons">
+              <div>
+                <dt>Rests on</dt>
+                <dd>
+                  The button meets the proposed 48px. The renewal price stays on a 320px screen.
+                  The open finding closes.
+                </dd>
+              </div>
+              <div>
+                <dt>Could not check</dt>
+                <dd>
+                  Desktop, which the scan skipped. Whether a larger button reduces mistaken taps.
+                  No scan measures that.
+                </dd>
+              </div>
+              <div>
+                <dt>Set aside</dt>
+                <dd>
+                  48px with today’s spacing hides the renewal price. The 44px fix keeps the
+                  price visible but does not answer Luis’s concern about mistaken taps.
+                </dd>
+              </div>
+            </dl>
+            <p class="meta">This is not Luis’s, Noor’s or your view. A person still signs.</p>
+          </section>
+
+        </div>
+      </div>
+    </main>
+
+    <template id="checkout">
+      <p class="step">Step 2 of 3</p>
+      <h3>Choose a plan</h3>
+      <div class="plan">
+        <strong>Starter</strong>
+        <p>$12 for the first month</p>
+        <ul>
+          <li>3 projects</li>
+          <li>Email support</li>
+          <li>Cancel any time</li>
+        </ul>
+        <div class="choose">Choose Starter<span class="redline" aria-hidden="true"></span></div>
+        <p class="renewal">Renews at $24 per month</p>
+      </div>
+      <div class="fold" aria-hidden="true"><span>Bottom of a 320 × 568 screen</span></div>
+    </template>
+  </body>
+</html>

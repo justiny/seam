@@ -44,16 +44,13 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.seam-button.primary,
-[data-options] .seam-button[aria-current],
-.sample {
+.seam-button.primary {
   color: var(--seam-color-on-inverse);
   background: var(--seam-color-inverse);
   border-color: var(--seam-color-inverse);
   font-weight: 500;
 }
-.seam-button.primary:hover,
-[data-options] .seam-button[aria-current]:hover {
+.seam-button.primary:hover {
   background: var(--seam-color-text-soft);
 }
 
@@ -367,54 +364,268 @@
   color: var(--seam-color-text-muted);
 }
 
-/* Components. The preview's geometry is the evidence: keep its type and spacing fixed. */
-.preview {
+/* Components. Production beside one option. Each frame's geometry is the evidence, so its
+   type and spacing are fixed and the product keeps its own light look. */
+.compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+  align-items: start;
+  gap: 24px;
+}
+.stage {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-evenly;
+  gap: 24px;
+}
+.stage figure {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  width: min(320px, 100%);
+  margin: 0;
+}
+.stage figcaption {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-height: 44px;
+}
+.frame {
   position: relative;
+  height: calc(var(--fold) + 44px);
   padding: 16px;
-  width: 100%;
-  max-width: 320px;
-  justify-self: center;
-  background: var(--seam-color-surface);
-  border: 1px solid var(--seam-color-border-strong);
+  overflow: hidden;
   border-radius: var(--seam-radius-inner);
-  font-size: 14px;
-  line-height: 22px;
+  background: #f4f4f1;
 }
-.screen .preview p {
-  font-size: 14px;
+.screen .frame :is(p, li, strong, div) {
+  color: #16181a;
+  font: 400 14px / 20px var(--seam-font-sans);
 }
-.preview::after {
-  content: "";
-  position: absolute;
-  bottom: auto;
-  left: 0;
-  right: 0;
-  top: 156px;
-  border-top: 1px dashed var(--seam-color-text-soft);
+.screen .frame .step {
+  color: #5c5e60;
+  font-size: 12px;
+  line-height: 16px;
 }
-.sample {
-  margin: 20px 0 10px;
+.screen .frame .title {
+  margin: 2px 0 12px;
+  font: 600 20px / 28px var(--seam-font-sans);
+}
+.plan {
+  padding: 16px;
+  border: 1px solid #d6d6d1;
+  border-radius: 10px;
+  background: #fff;
+}
+.screen .frame .plan strong {
+  display: block;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 24px;
+}
+.plan ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+.screen .frame .plan .choose {
+  position: relative;
   display: grid;
   place-items: center;
-  border-radius: var(--seam-radius);
+  height: var(--h);
+  margin-top: var(--g);
+  border-radius: 8px;
+  background: #16181a;
+  color: #fff;
+  font-weight: 500;
 }
 .renewal {
+  margin-top: 10px;
   text-align: center;
 }
-.screen .inspection {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
-  align-items: center;
+/* Everything under the fold is off screen until the shopper scrolls. */
+.fold {
+  position: absolute;
+  inset: var(--fold) 0 0;
+  border-top: 2px dashed #16181a;
+  background: repeating-linear-gradient(135deg, #16181ad9 0 6px, #16181ab3 6px 12px);
 }
-.inspection code {
-  padding: 16px;
+.fold span {
+  position: absolute;
+  inset: 10px 0 auto;
+  color: #fff;
+  font: 500 11px / 1.5 var(--seam-font-mono);
+  text-align: center;
+}
+.redline {
+  position: absolute;
+  inset: 0 10px 0 auto;
+  width: 7px;
+  border: solid #fff;
+  border-width: 1px 1px 1px 0;
+}
+.redline::after {
+  content: attr(data-value);
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  translate: 0 -50%;
+  font: 500 11px / 1 var(--seam-font-mono);
+  white-space: nowrap;
+}
+.stage[data-measure="off"] .redline {
+  display: none;
+}
+.readout {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.readout div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--seam-color-border-soft);
+}
+.readout dt {
+  font: 400 12px / 1.6 var(--seam-font-mono);
+  color: var(--seam-color-text-muted);
+}
+.readout dd {
+  margin: 0;
+  font-size: var(--seam-text-detail);
+}
+/* A mark and a word. The word carries the meaning. */
+.readout dd::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--seam-color-pass);
+}
+.readout dd[data-state="fail"]::before {
+  border-radius: 1px;
+  background: repeating-linear-gradient(
+    120deg,
+    var(--seam-color-text-muted) 0 3px,
+    transparent 3px 5px
+  );
+  outline: 1px solid var(--seam-color-text-muted);
+}
+/* Overlay: both screens share one spot and the slider reveals the option over production. */
+.stage[data-mode="overlay"] {
+  display: grid;
+  justify-content: center;
+  grid-template-columns: min(320px, 100%);
+}
+.stage[data-mode="overlay"] figure {
+  grid-area: 1 / 1;
+  width: auto;
+}
+.stage[data-mode="overlay"] figure[data-side="now"] :is(figcaption, .readout) {
+  visibility: hidden;
+}
+.stage[data-mode="overlay"] figure[data-side="next"] .frame {
+  clip-path: inset(0 0 0 var(--wipe, 50%));
+}
+.stage[data-mode="overlay"] figure[data-side="next"] .frame::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 var(--wipe, 50%);
+  width: 2px;
+  background: #16181a;
+}
+.wipe,
+.try div {
+  display: grid;
+  gap: 2px;
+}
+.wipe {
+  width: min(320px, 100%);
+  margin-inline: auto;
+}
+.wipe[hidden] {
+  display: none;
+}
+.screen input[type="range"] {
+  width: 100%;
+  min-height: var(--seam-target);
+  accent-color: var(--seam-color-text);
+}
+.screen #code {
+  padding: 12px 16px;
   background: var(--seam-color-surface);
   border-radius: var(--seam-radius-inner);
   font-size: var(--seam-text-detail);
 }
-[data-options] a:not([aria-current]) {
-  background: transparent;
-  border-color: transparent;
+.try {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--seam-color-border-soft);
+}
+.try :is(h3, p) {
+  grid-column: 1 / -1;
+}
+.screen .try h3 {
+  font-size: 18px;
+}
+.try label {
+  display: flex;
+  justify-content: space-between;
+}
+.try output {
+  font-family: var(--seam-font-mono);
+  font-weight: 400;
+}
+/* Each option is a link, so it can be shared and reloaded. */
+.options {
+  display: grid;
+  gap: 8px;
+}
+.screen .options .option {
+  display: grid;
+  gap: 4px;
+  width: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--seam-color-border);
+  border-radius: var(--seam-radius-inner);
+  background: var(--seam-color-surface);
+  font-size: 15px;
+}
+.screen .options .option[aria-current] {
+  border-color: var(--seam-color-text);
+  background: var(--seam-color-surface-selected);
+}
+.option .top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.option .detail {
+  color: var(--seam-color-text-soft);
+  font-size: var(--seam-text-detail);
+  font-weight: 400;
+}
+.compare .reasons.stacked div {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.screen .panel .pick {
+  color: var(--seam-color-text);
+  font: 500 20px / 1.35 var(--seam-font-display);
+}
+.screen [data-slot="note"]:empty,
+#suggested:empty,
+#compare-hint:empty {
+  display: none;
 }
 
 /* Review */
@@ -639,6 +850,7 @@ details[open] summary::before {
 @media (max-width: 900px) {
   .grid2,
   .review,
+  .compare,
   .need,
   .standing {
     grid-template-columns: minmax(0, 1fr);
@@ -655,16 +867,12 @@ details[open] summary::before {
   }
 }
 @media (max-width: 560px) {
-  [data-options] {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .try {
+    grid-template-columns: minmax(0, 1fr);
   }
-  [data-options] a {
-    padding-inline: 6px;
-  }
-  .screen .inspection {
-    padding: 12px;
+  /* A narrow frame has no room for the height label. The readout below still states it. */
+  .redline {
+    display: none;
   }
   .reasons div {
     grid-template-columns: minmax(0, 1fr);

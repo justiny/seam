@@ -171,30 +171,108 @@
 
     <div class="screen" data-screen="components" hidden>
       <section class="hero">
-        <p class="seam-label">Components · plan-card · checkout-mobile</p>
+        <p class="seam-label">Components · plan-card · checkout-mobile · Proposal 12</p>
         <h1>What happens to the renewal price?</h1>
-        <p class="lead">Switch between four layouts of the same card. The dashed line marks the bottom of a 320px screen.</p>
-        <div class="seam-tablist" data-options>
-          <a class="seam-button" href="#components">Observed</a>
-          <a class="seam-button" href="#components/signed">Signed fix</a>
-          <a class="seam-button" href="#components/proposed">Proposed</a>
-          <a class="seam-button" href="#components/compact">Less spacing</a>
-        </div>
+        <p class="lead">The left screen is what shoppers have today. The right screen is the option you pick. The dark band marks the bottom of a 320px screen.</p>
       </section>
-      <div class="panel inspection">
-        <div class="preview">
-          <strong>Starter</strong><p>$12 for the first month</p>
-          <div class="sample">Choose Starter</div>
+      <div class="compare">
+        <div class="col">
+          <section class="panel" aria-labelledby="stage-title">
+            <div class="head">
+              <h2 id="stage-title">Production and one option</h2>
+              <div class="seam-inline">
+                <button type="button" class="seam-button" id="overlay" aria-pressed="false">Overlay</button>
+                <button type="button" class="seam-button" id="measure" aria-pressed="true">Measurements</button>
+              </div>
+            </div>
+            <div class="stage">
+              <figure data-side="now">
+                <figcaption><strong>In production now</strong><span class="meta">Build c71a420 · scanned May 9</span></figcaption>
+                <div class="frame" data-frame="now"></div>
+                <dl class="readout" data-readout="now"></dl>
+              </figure>
+              <figure data-side="next">
+                <figcaption><strong id="next-title"></strong><span class="meta" id="next-source"></span></figcaption>
+                <div class="frame" data-frame="next"></div>
+                <dl class="readout" data-readout="next" aria-live="polite"></dl>
+              </figure>
+            </div>
+            <div class="wipe" hidden>
+              <label for="wipe">Reveal the option over production</label>
+              <input type="range" id="wipe" min="0" max="100" value="50">
+            </div>
+            <code id="code"></code>
+            <div class="try">
+              <h3>Try a value</h3>
+              <div><label for="try-h">Button height <output id="out-h" for="try-h"></output></label><input type="range" id="try-h" min="40" max="56"></div>
+              <div><label for="try-g">Space above the button <output id="out-g" for="try-g"></output></label><input type="range" id="try-g" min="8" max="24"></div>
+              <p class="meta">Dragging changes the right screen only. A value nobody has proposed is not a build, and no scan has measured it.</p>
+            </div>
+            <p class="meta">Both screens are illustrations, drawn and measured in this page. Desktop was not checked, so it is not shown.</p>
+          </section>
+
+          <section class="panel" data-state="needs-person" data-when="open" aria-labelledby="compare-decide">
+            <div class="head"><h2 id="compare-decide">Your decision</h2><span class="meta">Maya · appearance · simulated</span></div>
+            <p id="looking"></p>
+            <p class="hint" id="consequence"></p>
+            <label for="compare-words">Review comment</label>
+            <textarea id="compare-words" rows="3" aria-describedby="consequence compare-hint compare-error"></textarea>
+            <p class="hint" id="compare-hint"></p>
+            <p class="error" id="compare-error" role="alert" hidden>Say what should change before you request changes.</p>
+            <div class="seam-inline">
+              <button type="button" class="seam-button primary" id="compare-primary">Decide</button>
+              <button type="button" class="seam-button" id="compare-changes">Request changes</button>
+            </div>
+            <p class="hint" id="suggested" role="status"></p>
+          </section>
+          <section class="panel" id="compare-record" tabindex="-1" data-when="decided" aria-labelledby="compare-decided">
+            <div class="head"><h2 id="compare-decided">Your decision</h2><span class="meta">Maya · commit d203f18 · simulated</span></div>
+            <p class="status" data-slot="maya-state"></p>
+            <p data-slot="verdict"></p>
+            <p class="meta" data-slot="note"></p>
+            <blockquote data-slot="words"></blockquote>
+            <dl class="reasons">
+              <div><dt>Follow-up</dt><dd data-slot="followup"></dd></div>
+            </dl>
+            <div class="seam-inline"><a href="#reviews">Open the record →</a></div>
+          </section>
+        </div>
+
+        <div class="col">
+          <section class="panel" aria-labelledby="options-title">
+            <div class="head"><h2 id="options-title">Options</h2><span class="meta">compared with production</span></div>
+            <div class="options" data-options>
+              <a class="option" href="#components/compact"><span class="top">48px, less spacing <span class="tag">Agent recommends</span></span><span class="detail">Changes the agreement to 48px</span></a>
+              <a class="option" href="#components/proposed"><span class="top">48px, today’s spacing <span class="tag">Luis proposed</span></span><span class="detail">Changes the agreement to 48px</span></a>
+              <a class="option" href="#components/signed"><span class="top">44px signed fix</span><span class="detail">Keeps the signed 44px</span></a>
+            </div>
+            <div class="foot"><a href="#findings">Open the finding →</a></div>
+          </section>
+
+          <section class="panel" aria-labelledby="rec-title">
+            <div class="head"><h2 id="rec-title">Simulated agent recommendation</h2><span class="meta">written by an agent</span></div>
+            <p class="pick">Grow the button to 48px and reduce the space above it to 12px.</p>
+            <dl class="reasons stacked">
+              <div><dt>Rests on</dt><dd>The button meets the proposed 48px. The renewal price stays on a 320px screen. The open finding closes.</dd></div>
+              <div><dt>Could not check</dt><dd>Desktop, which the scan skipped. Whether a larger button reduces mistaken taps. No scan measures that.</dd></div>
+              <div><dt>Set aside</dt><dd>48px with today’s spacing hides the renewal price. The 44px fix keeps the price visible but does not answer Luis’s concern about mistaken taps.</dd></div>
+            </dl>
+            <p class="meta">It is not Luis’s, Noor’s or your view. A person still decides.</p>
+          </section>
+        </div>
+      </div>
+      <template id="checkout">
+        <p class="step">Step 2 of 3</p>
+        <p class="title">Choose a plan</p>
+        <div class="plan">
+          <strong>Starter</strong>
+          <p>$12 for the first month</p>
+          <ul><li>3 projects</li><li>Email support</li><li>Cancel any time</li></ul>
+          <div class="choose">Choose Starter<span class="redline" aria-hidden="true"></span></div>
           <p class="renewal">Renews at $24 per month</p>
         </div>
-        <section aria-live="polite">
-          <h2 id="layout">Layout</h2>
-          <p id="result"></p>
-          <code id="code"></code>
-          <p class="meta">PlanCard.css · illustration, measured in this page</p>
-        </section>
-      </div>
-      <div class="seam-inline"><a class="seam-button primary" href="#reviews">Review the proposal →</a><a href="#findings">Open the finding →</a></div>
+        <div class="fold" aria-hidden="true"><span>Bottom of a 320px screen</span></div>
+      </template>
     </div>
 
     <div class="screen" data-screen="reviews" hidden>
@@ -248,6 +326,7 @@
           <section class="panel" id="record" tabindex="-1" data-when="decided" aria-labelledby="decided">
             <div class="head"><h2 id="decided">Your decision</h2><span class="meta">Maya · commit d203f18 · simulated</span></div>
             <p class="status" data-slot="maya-state"></p>
+            <p class="meta" data-slot="note"></p>
             <blockquote data-slot="words"></blockquote>
             <dl class="reasons">
               <div><dt>Follow-up</dt><dd data-slot="followup"></dd></div>
