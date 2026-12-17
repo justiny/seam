@@ -26,6 +26,9 @@ let nextId = 0;
 /** @param {string} prefix */
 const uid = (prefix) => `${prefix}-${++nextId}`;
 
+/** The brand mark. The demo page carries a copy; a test keeps the two the same. */
+const MARK = `<svg class="seam-mark" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path class="seam-mark-panel" d="M11 1H5a4 4 0 0 0-4 4v12a4 4 0 0 0 4 4h6z"/><path class="seam-mark-panel" d="M11 1h6a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4h-6z"/><rect class="seam-mark-stitch" data-concern="appearance" x="7" y="5" width="8" height="2" rx="1"/><rect class="seam-mark-stitch" data-concern="behavior" x="7" y="10" width="8" height="2" rx="1"/><rect class="seam-mark-stitch" data-concern="accessibility" x="7" y="15" width="8" height="2" rx="1"/></svg>`;
+
 /** The screens the top bar links to, in order. */
 export const SCREENS = [
   { id: "home", label: "Overview", href: "/" },
@@ -46,8 +49,10 @@ export class SeamShell extends HTMLElement {
     const main = el("main", { class: "seam-main", id: "seam-main", tabindex: "-1" });
     main.append(...this.childNodes);
     this.#nav = el("nav", { class: "seam-nav", "aria-label": "Seam" });
+    const brand = el("strong", {}, ["Seam"]);
+    brand.insertAdjacentHTML("afterbegin", MARK);
     this.#nav.append(
-      el("div", { class: "seam-nav-name" }, [el("strong", {}, ["Seam"]), el("span")]),
+      el("div", { class: "seam-nav-name" }, [brand, el("span")]),
       el(
         "ul",
         {},
