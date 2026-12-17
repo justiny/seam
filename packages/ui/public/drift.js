@@ -3,7 +3,7 @@
 import { agreementLink } from "./agreement-links.js";
 import { dateTimeLabel, getData, plural, runTime, shortBuild } from "./api.js";
 import { el, retryRead } from "./elements.js";
-import { groups, property, sameProperty, title } from "./finding-view.js";
+import { groups, measurements, property, sameProperty, title } from "./finding-view.js";
 
 /** @typedef {import("../../core/src/findings.ts").Finding} Finding */
 /** @typedef {import("../../core/src/contract.ts").Contract} Contract */
@@ -40,6 +40,22 @@ function runLabel(run) {
  * @param {(Node | string)[]} value
  */
 const fact = (term, value) => el("div", {}, [el("dt", {}, [term]), el("dd", {}, value)]);
+
+/** @param {Finding[]} items */
+const openCount = (items) => items.filter((item) => item.state === "open").length;
+
+/** @param {Finding[]} items */
+const components = (items) => new Set(items.map((item) => item.contract)).size;
+
+/** Whether a set of findings began together. Timing is evidence, not a cause.
+ * @param {Finding[]} items */
+function began(items) {
+  const runs = new Set(items.map((item) => item.firstFailedRun));
+  const [only] = runs;
+  return runs.size === 1 && only !== undefined
+    ? `All first failed in the same scan, ${runLabel(only)}.`
+    : `They first failed in ${runs.size} different scans.`;
+}
 
 /** @param {string} text */
 const notice = (text) => el("p", { class: "seam-notice" }, [text]);
@@ -94,6 +110,11 @@ export class SeamDrift extends HTMLElement {
       (a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.key.localeCompare(b.key),
     );
     const grouped = groups(findings, contracts);
+    const active = grouped.filter((items) => items.some((item) => item.state !== "verified"));
+    // The same failure in several components folds into one entry. Every finding keeps its link.
+    const shared = measurements(active)
+      .map((sets) => ({ sets, items: sets.flat() }))
+      .sort((a, b) => openCount(b.items) - openCount(a.items) || b.items.length - a.items.length);
     const wanted = new URLSearchParams(location.search).get("finding");
     const selected =
       wanted === null ? findings[0] : findings.find((finding) => finding.key === wanted);
@@ -112,6 +133,11 @@ export class SeamDrift extends HTMLElement {
             ? "Scan coverage incomplete"
             : "No open findings";
     const summary = [
+      ...(shared.length
+        ? [
+            `${openCount(shared.flatMap((group) => group.items))} open in ${plural(shared.length, "shared measurement")}`,
+          ]
+        : []),
       plural(findings.length, "recorded finding"),
       `${verified} verified`,
       plural(findings.filter((f) => f.state === "excepted").length, "signed exception"),
@@ -145,7 +171,6 @@ export class SeamDrift extends HTMLElement {
         ),
       );
     } else {
-      const active = grouped.filter((items) => items.some((item) => item.state !== "verified"));
       const passed = grouped.filter((items) => items.every((item) => item.state === "verified"));
       /** @param {Finding[][]} sets */
       const entries = (sets) =>
@@ -173,7 +198,37 @@ export class SeamDrift extends HTMLElement {
             ...rows,
           ]);
         });
-      const rows = el("ul", { class: "seam-list", "aria-label": "Findings" }, entries(active));
+      const folded = new Set(shared.flatMap((group) => group.sets));
+      const rows = el("ul", { class: "seam-list", "aria-label": "Findings" }, [
+        ...shared.map(({ sets, items }) => {
+          const [first] = items;
+          const counts = ORDER.map((state) => ({
+            state,
+            count: items.filter((item) => item.state === state).length,
+          })).filter(({ count }) => count > 0);
+          const fold = el("details", {}, [
+            el("summary", {}, [
+              el("span", { class: "seam-label" }, [
+                `Same measurement · ${plural(components(items), "component")}`,
+              ]),
+              el("strong", {}, [
+                `Expected ${first?.failed.expected}, observed ${first?.failed.observed}`,
+              ]),
+              el("span", { class: "seam-mono" }, [
+                `${kindLabel(first?.check ?? "")} · ${first?.requirement}`,
+              ]),
+              el("span", {}, [
+                `${counts.map(({ state, count }) => `${count} ${state.replace("-", " ")}`).join(" · ")}. ${began(items)}`,
+              ]),
+            ]),
+            el("ul", { class: "seam-list" }, entries(sets)),
+          ]);
+          if (wanted !== null && selected && items.includes(selected))
+            fold.setAttribute("open", "");
+          return el("li", { class: "seam-measure" }, [fold]);
+        }),
+        ...entries(active.filter((items) => !folded.has(items))),
+      ]);
       if (passed.length) {
         const count = passed.flat().length;
         const more = el("details", {}, [
@@ -214,6 +269,7 @@ export class SeamDrift extends HTMLElement {
         this.#detail(
           selected,
           grouped.find((items) => items.includes(selected)) ?? [selected],
+          shared.find((group) => group.items.includes(selected))?.items ?? [],
           contracts,
           github,
           observations,
@@ -262,11 +318,12 @@ export class SeamDrift extends HTMLElement {
   /**
    * @param {Finding} finding
    * @param {Finding[]} related
+   * @param {Finding[]} same findings elsewhere that measured the same, with this one
    * @param {Contract[]} contracts
    * @param {GitHubStatus} github
    * @param {import("../../core/src/bundle.ts").Observation[]} observations
    */
-  #detail(finding, related, contracts, github, observations) {
+  #detail(finding, related, same, contracts, github, observations) {
     const target = property(finding, contracts);
     const mine = target ? `${target.part} ${target.property}` : null;
     const passes = observations.filter(
@@ -290,6 +347,13 @@ export class SeamDrift extends HTMLElement {
         el("p", { class: "seam-why" }, this.#why(finding, github)),
       ],
     );
+    if (same.length) {
+      detail.append(
+        el("p", { class: "seam-muted", id: "same" }, [
+          `This measurement repeats. ${plural(same.length, "finding")} in ${plural(components(same), "component")} have the same expected and observed values. ${began(same)} That is a match in what was measured, not an established cause.`,
+        ]),
+      );
+    }
     const actions = el("div", { class: "seam-inline" }, [
       agreementLink(finding.contract, finding.requirement, finding.scenario),
     ]);
