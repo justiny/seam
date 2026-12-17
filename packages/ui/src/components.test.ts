@@ -1,7 +1,7 @@
 // P13's exit checks, run against the real pages in a browser.
 
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -255,6 +255,22 @@ test("orange is used for needs-a-person and nothing else", async () => {
   });
   assert.ok(orange.length > 0);
   assert.deepEqual([...new Set(orange)], ["needs-person"]);
+  await page.close();
+});
+
+test("the demo carries the same brand mark, and reduced motion shows it finished", async () => {
+  const mark = /<svg class="seam-mark"[\s\S]*?<\/svg>/;
+  const [app, demo] = ["../public/elements.js", "../demo/index.html"].map(
+    (file) => readFileSync(new URL(file, import.meta.url), "utf8").match(mark)?.[0],
+  );
+  assert.ok(app);
+  assert.equal(demo, app);
+  const page = await open("/");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const running = await page
+    .locator(".seam-mark")
+    .evaluate((svg) => svg.getAnimations({ subtree: true }).length);
+  assert.equal(running, 0);
   await page.close();
 });
 
