@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { serve } from "../../../examples/reconciliation/serve.ts";
 import { loadedFaces, targets, violations } from "./browser.ts";
 import { buildCloudflare } from "./build-cloudflare.ts";
@@ -40,6 +40,7 @@ test("Cloudflare Pages serves the Seam demo at the root and the Carbon pilot und
       "_headers",
       "_redirects",
       "tokens.css",
+      "favicon.svg",
       "fonts",
     ].sort(),
   );
@@ -104,6 +105,7 @@ test("Cloudflare Pages serves the Seam demo at the root and the Carbon pilot und
   for (const path of ["pilot/", "pilot/compare/", "pilot/follow-through/"]) {
     await page.goto(server.url + path);
     await page.locator("nav [aria-current]").waitFor();
+    assert.equal(await iconWidth(page), 16, path);
     if (path === "pilot/compare/") await page.getByText("Try a fictional pair").click();
     if (path === "pilot/follow-through/")
       await page.getByText("Try the fictional follow-up").click();
@@ -124,8 +126,17 @@ test("Cloudflare Pages serves the Seam demo at the root and the Carbon pilot und
   assert.deepEqual(unexpected, []);
 });
 
+function iconWidth(page: Page) {
+  return page.evaluate(async () => {
+    const image = new Image();
+    image.src = document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href ?? "";
+    await image.decode();
+    return image.naturalWidth;
+  });
+}
+
 async function exerciseDemo(t: TestContext, dir: string, base: string) {
-  const assets = ["demo.css", "demo.js", "index.html", "seam.css", "tokens.css"];
+  const assets = ["demo.css", "demo.js", "favicon.svg", "index.html", "seam.css", "tokens.css"];
   assert.deepEqual(readdirSync(dir).sort(), [...assets, "fonts"].sort());
   const fonts = [
     "ibm-plex-mono-OFL.txt",
@@ -157,6 +168,8 @@ async function exerciseDemo(t: TestContext, dir: string, base: string) {
   });
   await page.goto(base);
   assert.deepEqual(await loadedFaces(page), Array(4).fill("loaded"));
+  // Headless Chromium never asks for a tab icon, so load it as an image under the same policy.
+  assert.equal(await iconWidth(page), 16);
   for (const width of [1200, 320]) {
     await page.setViewportSize({ width, height: 800 });
     for (const screen of ["overview", "findings", "reviews", "components", "history"]) {

@@ -35,7 +35,7 @@ export async function buildCloudflare(root: string) {
     );
   }
   let home = demo.replace(anchor, `${anchor}<li><a href="/pilot/">Carbon pilot</a></li>`);
-  for (const asset of ["tokens.css", "seam.css", "demo.css", "demo.js"]) {
+  for (const asset of ["favicon.svg", "tokens.css", "seam.css", "demo.css", "demo.js"]) {
     const from = asset.endsWith(".js") ? `src="${asset}"` : `href="${asset}"`;
     if (!home.includes(from)) throw new Error(`The checkout demo no longer loads ${asset}.`);
     home = home.replace(from, from.replace(asset, `/checkout/${asset}`));
@@ -55,7 +55,7 @@ export async function buildCloudflare(root: string) {
   );
   writeFileSync(
     join(output, "404.html"),
-    '<!doctype html><html lang="en"><title>Seam · Page missing</title><a href="/">Return to Seam</a></html>',
+    '<!doctype html><html lang="en"><title>Seam · Page missing</title><link rel="icon" href="/favicon.svg"><a href="/">Return to Seam</a></html>',
   );
   writeFileSync(
     join(output, "_headers"),
@@ -63,7 +63,7 @@ export async function buildCloudflare(root: string) {
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
-  Content-Security-Policy: default-src 'none'; style-src 'self'; font-src 'self'; script-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; connect-src 'none'
+  Content-Security-Policy: default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; script-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; connect-src 'none'
   Cache-Control: no-cache
 `,
   );

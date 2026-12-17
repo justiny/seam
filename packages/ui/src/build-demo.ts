@@ -8,6 +8,7 @@ export function buildDemo(destination: string) {
     "demo/index.html",
     "demo/demo.css",
     "demo/demo.js",
+    "public/favicon.svg",
     "public/tokens.css",
     "public/seam.css",
   ]) {

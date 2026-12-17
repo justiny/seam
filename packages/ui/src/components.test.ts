@@ -1,7 +1,7 @@
 // P13's exit checks, run against the real pages in a browser.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -272,6 +272,21 @@ test("the demo carries the same brand mark, and reduced motion shows it finished
     .evaluate((svg) => svg.getAnimations({ subtree: true }).length);
   assert.equal(running, 0);
   await page.close();
+});
+
+test("every page points at the favicon, and the server sends it as an SVG", async () => {
+  const dir = new URL("../public/", import.meta.url);
+  const pages = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((file) =>
+    file.endsWith(".html"),
+  );
+  assert.ok(pages.length > 1);
+  for (const file of pages) {
+    const href = readFileSync(new URL(file, dir), "utf8").match(/<link rel="icon" href="([^"]+)"/);
+    assert.ok(href?.[1], file);
+    const icon = await fetch(new URL(href[1], `${base}/${file}`));
+    assert.equal(icon.status, 200, file);
+    assert.equal(icon.headers.get("content-type"), "image/svg+xml", file);
+  }
 });
 
 test("the top bar and breadcrumb share the configured project or a neutral fallback", async (t) => {
