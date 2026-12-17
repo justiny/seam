@@ -19,6 +19,7 @@ export async function buildReview(
   const ui = join(root, "packages/ui/public");
   copyDemoFonts(out);
   copyFileSync(join(ui, "tokens.css"), join(out, "tokens.css"));
+  copyFileSync(join(ui, "favicon.svg"), join(out, "favicon.svg"));
   copyFileSync(join(dir, "review.html"), join(out, "index.html"));
   await build({
     entryPoints: [join(dir, "src/review.tsx")],

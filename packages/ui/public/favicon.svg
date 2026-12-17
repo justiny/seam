@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Seam</title>
+  <!-- The brand mark redrawn on a 16px grid. The dark fill keeps it legible on a light tab. -->
+  <rect x="0.5" y="0.5" width="15" height="15" rx="3.5" fill="#0e0f10" stroke="#ededea"/>
+  <path d="M7 1h2v14H7z" fill="#ededea"/>
+  <rect x="4" y="3" width="8" height="2" rx="0.5" fill="#8fb4ff"/>
+  <rect x="4" y="7" width="8" height="2" rx="0.5" fill="#bba6ff"/>
+  <rect x="4" y="11" width="8" height="2" rx="0.5" fill="#6fd3c4"/>
+</svg>
