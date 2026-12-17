@@ -193,31 +193,119 @@ async function exerciseDemo(t: TestContext, dir: string, base: string) {
         ]);
       }
       if (screen === "components") {
-        for (const [name, height, result] of [
-          ["Observed", 40, "fits"],
-          ["Signed fix", 44, "fits"],
-          ["Proposed", 48, "crosses"],
-          ["Less spacing", 48, "fits"],
+        // Production stays on the left. Each option is a link, measured as it is drawn.
+        assert.deepEqual(await page.locator('[data-readout="now"] dd').allTextContents(), [
+          "40px · 4px under 44px",
+          "Visible · 6px to spare",
+        ]);
+        assert.equal(
+          await page.locator("[data-options] [aria-current]").innerText(),
+          "48px, less spacing\nAgent recommends\nChanges the agreement to 48px",
+        );
+        for (const [name, height, button, price, action] of [
+          [
+            "48px, today’s spacing",
+            48,
+            "48px · meets 48px",
+            "Cut off · 2px below the screen",
+            "Sign for appearance",
+          ],
+          ["44px signed fix", 44, "44px · meets 44px", "Visible · 2px to spare", ""],
+          [
+            "48px, less spacing",
+            48,
+            "48px · meets 48px",
+            "Visible · 6px to spare",
+            "Go with the recommendation",
+          ],
         ] as const) {
-          const option = page.getByRole("link", { name, exact: true });
+          const option = page.locator("[data-options] a").filter({ hasText: name });
           await option.press("Enter");
           await page
             .locator('[data-options] a[aria-current="true"]')
             .filter({ hasText: name })
             .waitFor();
           assert.equal(
-            await page.locator(".sample").evaluate((el) => el.getBoundingClientRect().height),
+            await page
+              .locator('[data-frame="next"] .choose')
+              .evaluate((el) => el.getBoundingClientRect().height),
             height,
           );
-          assert.ok((await page.locator("#result").innerText()).includes(result), name);
+          assert.deepEqual(await page.locator('[data-readout="next"] dd').allTextContents(), [
+            button,
+            price,
+          ]);
+          // Only a proposal can be signed, and the signed fix can only be asked for.
+          const primary = page.locator("#compare-primary");
+          assert.equal(
+            action ? await primary.innerText() : await primary.isVisible(),
+            action || false,
+          );
         }
       }
     }
   }
+  // A value nobody proposed can be tried and suggested. It cannot be signed.
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.goto(`${base}#components`);
+  const queue = page.locator('nav a[href="#reviews"] .count');
+  await page.locator("#try-h").fill("52");
+  assert.equal(await page.locator("[data-options] [aria-current]").count(), 0);
+  assert.match(
+    await page.locator("#looking").innerText(),
+    /52px with 12px of space, which nobody has proposed/,
+  );
+  assert.deepEqual(await violations(page), []);
+  await page.getByText("Suggest this value to Luis").click();
+  assert.equal(await queue.innerText(), "1");
+  assert.deepEqual(await page.locator("#trail li p:nth-child(2)").allTextContents(), [
+    "Suggested 52px with 12px of space to Luis.",
+  ]);
+  // Dragging back onto an option is that option again.
+  await page.locator("#try-h").fill("48");
+  assert.match(page.url(), /#components\/compact$/);
+  for (const pressed of ["true", "false"]) {
+    await page.locator("#overlay").click();
+    assert.equal(await page.locator(".wipe").isVisible(), pressed === "true");
+    assert.deepEqual(await violations(page), []);
+  }
+
+  // Going with the agent sends the proposal back. Her own words stay separate from its.
+  await page.getByText("Go with the recommendation").click();
+  const compared = page.locator("#compare-record");
+  await compared.waitFor();
+  assert.ok(await compared.evaluate((el) => el === document.activeElement));
+  assert.match(await compared.innerText(), /Changes requested/);
+  assert.match(await compared.innerText(), /Followed the agent’s recommendation/);
+  assert.match(await compared.innerText(), /No comment recorded/);
+  assert.equal(await queue.innerText(), "0");
+  for (const width of [1200, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.deepEqual(
+      (await targets(page)).filter((t) => t.width < 44 || t.height < 44),
+      [],
+    );
+    assert.deepEqual(await violations(page), []);
+  }
+  await compared.getByText("Open the record →").click();
+  assert.match(await page.locator("#record").innerText(), /Followed the agent’s recommendation/);
+  await page.locator("#reset").click();
+  await page.locator('[data-screen="overview"]').waitFor();
+  assert.equal(await page.locator("#trail li").count(), 0);
+
+  // Asking for the signed fix needs her reason, as any request for changes does.
+  await page.goto(`${base}#components/signed`);
+  await page.locator("#compare-changes").click();
+  await page.locator("#compare-error").waitFor();
+  assert.equal(await page.locator("#trail li").count(), 0);
+  await page.locator("#reset").click();
+  await page.locator('[data-screen="overview"]').waitFor();
+
   await page.goto(`${base}#components/proposed`);
   await page.reload();
-  assert.match(await page.locator("#result").innerText(), /crosses/);
-  await page.getByText("Review the proposal →").click();
+  assert.match(await page.locator('[data-readout="next"]').innerText(), /Cut off/);
+  await page.locator('nav a[href="#reviews"]').click();
   await page.locator("summary").click();
   await page.getByText(/Both concerns/).waitFor();
 
