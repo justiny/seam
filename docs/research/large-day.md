@@ -63,6 +63,6 @@ The ideas Seam already has are the right ones, and three of them are missing fro
 - **Group by cause.** Sixty-seven open findings with one measurement are one decision. So is one proposal that edits twelve contracts.
 - **Let rules absorb the routine.** Thirty-six bot merges under signed rules sit in History as single lines among everything else. Nothing shows how much a rule has handled, or lets a person offer the 67-finding fix to a rule.
 
-The [findings-by-cause sketch](../design/sketches/findings-by-cause/index.html) tries the second idea on this same data.
+The [findings-by-cause sketch](../design/sketches/findings-by-cause/index.html) tries the second idea on this same data. The Findings screen now folds findings that share a measurement ([ADR 0059](../adr/0059-findings-by-shared-measurement.md)), which takes it from 12.5 screens to 2.3.
 
 Summaries should come before lists, and a long list needs a way to narrow it. Coverage for 154 scenarios is a number and its exceptions, not 154 rows.

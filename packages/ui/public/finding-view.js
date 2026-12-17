@@ -90,3 +90,22 @@ export function groups(findings, contracts) {
   }
   return [...byTarget.values()];
 }
+
+/** Sets whose checks failed the same way in more than one component. Scripts can say the
+ * measurement matches. Nothing here says the cause does.
+ * @param {Finding[][]} sets */
+export function measurements(sets) {
+  /** @type {Map<string, Finding[][]>} */
+  const shared = new Map();
+  for (const items of sets) {
+    const key = JSON.stringify(
+      items
+        .map((item) => [item.check, item.requirement, item.failed.expected, item.failed.observed])
+        .sort(),
+    );
+    shared.set(key, [...(shared.get(key) ?? []), items]);
+  }
+  return [...shared.values()].filter(
+    (group) => new Set(group.flat().map((item) => item.contract)).size > 1,
+  );
+}

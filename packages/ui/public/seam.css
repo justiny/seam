@@ -1424,6 +1424,25 @@ seam-overview aside .seam-link {
   font-size: var(--seam-text-detail);
   cursor: pointer;
 }
+/* One measurement that repeats across components. Closed, it stands for all its findings. */
+.seam-split-list .seam-measure summary {
+  padding: var(--seam-space-3);
+  color: var(--seam-color-text-soft);
+  line-height: 1.5;
+}
+.seam-measure summary > * {
+  display: block;
+}
+.seam-measure summary > .seam-label {
+  display: inline;
+}
+.seam-measure summary strong {
+  color: var(--seam-color-text);
+  font-size: var(--seam-text-body);
+}
+.seam-measure > details[open] {
+  padding-bottom: var(--seam-space-3);
+}
 .seam-finding-group > .seam-label {
   display: block;
   padding: var(--seam-space-3);

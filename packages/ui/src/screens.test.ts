@@ -1031,3 +1031,62 @@ test("on a phone the observations stack so no caption or value is clipped", asyn
   assert.deepEqual(await violations(page), []);
   await page.close();
 });
+
+test("a measurement that repeats across components folds, and each finding keeps its link", async () => {
+  const elsewhere = (contract: string, run: string) =>
+    bundle(run, BUILD_1, [
+      { ...observation("padding-rendered", "style-equals-token", "24px", "20px"), contract },
+    ]);
+  // One component alone is not a repeat. Its finding stays a plain row.
+  const alone = await drift(
+    await serve(sampleRoot([bundle(RUN_1, BUILD_1, padding)]), new FakeGitHub([])),
+  );
+  assert.equal(await alone.locator(".seam-measure").count(), 0);
+  await alone.close();
+
+  const url = await serve(
+    sampleRoot([
+      bundle(RUN_1, BUILD_1, [
+        padding[1] as Observation,
+        observation("target-size", "min-size", "44x44", "44x40"),
+      ]),
+      elsewhere("price-card", RUN_2),
+    ]),
+    new FakeGitHub([]),
+  );
+  const page = await drift(url);
+  assert.match(
+    (await page.locator(".seam-hero p").textContent()) ?? "",
+    /^2 open in 1 shared measurement · /,
+  );
+  const fold = page.locator(".seam-measure details");
+  assert.equal(await fold.count(), 1);
+  assert.equal(await fold.getAttribute("open"), null);
+  assert.equal(
+    await fold.locator("summary").innerText(),
+    [
+      "SAME MEASUREMENT · 2 COMPONENTS",
+      "Expected 24px, observed 20px",
+      "Rendered style · padding-rendered",
+      "2 open. They first failed in 2 different scans.",
+    ].join("\n"),
+  );
+  // The size finding is in one component, so it stays outside the fold.
+  assert.equal(await page.locator("ul[aria-label=Findings] > .seam-finding-group").count(), 1);
+  assert.match(
+    (await page.locator("#same").textContent()) ?? "",
+    /^This measurement repeats\. 2 findings in 2 components .* not an established cause\.$/,
+  );
+  assert.deepEqual(await violations(page), []);
+
+  await fold.locator("summary").click();
+  await fold.locator("seam-row[component=price-card] a").click();
+  await page.waitForSelector("#finding:focus");
+  assert.equal(
+    new URL(page.url()).searchParams.get("finding"),
+    RENDERED.replace("plan-card", "price-card"),
+  );
+  // A chosen finding opens its fold, so the current row is on screen.
+  assert.equal(await page.locator(".seam-measure details[open] seam-row[current]").count(), 1);
+  await page.close();
+});
