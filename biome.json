@@ -7,7 +7,13 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!docs/plan", "!docs/design/v3/screens", "!**/*.md"]
+    "includes": [
+      "**",
+      "!docs/plan",
+      "!docs/design/v3/screens",
+      "!docs/design/sketches/**/data.js",
+      "!**/*.md"
+    ]
   },
   "formatter": {
     "enabled": true,

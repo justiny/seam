@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sketch · Findings grouped by cause · Seam</title>
+    <link rel="icon" href="../../../../packages/ui/public/favicon.svg" />
+    <link rel="stylesheet" href="../../../../packages/ui/public/tokens.css" />
+    <link rel="stylesheet" href="../../../../packages/ui/public/seam.css" />
+    <link rel="stylesheet" href="causes.css" />
+    <script defer src="data.js"></script>
+    <script defer src="causes.js"></script>
+  </head>
+  <body>
+    <main class="causes">
+      <p class="sketch-note">
+        Design sketch. The findings come from the fictional large-company day. Every person,
+        commit and agent reading is invented, and nothing is posted anywhere.
+      </p>
+      <header class="hero">
+        <p class="seam-label">Findings · Northwind design system · build 6d9dbbf · scanned today, 9:00 AM</p>
+        <h1 id="headline">Findings</h1>
+        <p class="lead">
+          Findings are grouped when a script measured the same thing: the same requirement, the
+          same expected value and the same observed value. A guess at why is written by an
+          agent and labelled as a guess.
+        </p>
+        <div class="seam-inline">
+          <button class="seam-button" type="button" data-scope="all" aria-pressed="true">Everyone’s</button>
+          <button class="seam-button" type="button" data-scope="mine" aria-pressed="false">On my components</button>
+        </div>
+      </header>
+
+      <div class="layout">
+        <nav class="groups" aria-label="Groups of findings"></nav>
+        <div class="col" id="detail" tabindex="-1"></div>
+      </div>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,373 @@
+/* A design sketch. It borrows Seam's tokens and base styles and adds only what this view needs. */
+
+.causes {
+  max-width: var(--seam-width);
+  margin-inline: auto;
+  padding: 0 var(--seam-gutter) 64px;
+}
+.sketch-note {
+  margin: 0 0 32px;
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--seam-color-border-strong);
+  color: var(--seam-color-text-muted);
+  font: 500 12px / 1.5 var(--seam-font-mono);
+  text-align: center;
+}
+.hero {
+  display: grid;
+  gap: 12px;
+}
+.hero h1 {
+  margin: 0;
+  font: 600 clamp(32px, 5vw, 52px) / 1.08 var(--seam-font-display);
+  letter-spacing: -0.02em;
+}
+.lead {
+  max-width: 66ch;
+  color: var(--seam-color-text-soft);
+}
+p,
+dl,
+dd,
+ul {
+  margin: 0;
+}
+h2,
+h3 {
+  margin: 0;
+  font: 600 18px / 1.3 var(--seam-font-display);
+}
+.meta,
+dt {
+  color: var(--seam-color-text-muted);
+  font: 500 12px / 1.5 var(--seam-font-mono);
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  margin-top: 32px;
+}
+.col,
+.groups {
+  display: grid;
+  gap: 16px;
+}
+.col:focus {
+  outline: none;
+}
+.panel {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid var(--seam-color-border);
+  border-radius: var(--seam-radius-panel);
+  background: var(--seam-color-surface-sunken);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+/* One card for each group. The number is how many findings it stands for. */
+.group {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 16px;
+  align-items: center;
+  padding: 16px 18px;
+  border: 1px solid var(--seam-color-border);
+  border-radius: var(--seam-radius-panel);
+  background: var(--seam-color-surface-sunken);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.group[aria-current="true"] {
+  border-color: var(--seam-color-text);
+  background: var(--seam-color-surface-selected);
+}
+.group .count {
+  grid-row: span 4;
+  min-width: 2ch;
+  font: 500 40px / 1 var(--seam-font-mono);
+  text-align: right;
+}
+.group strong {
+  font: 600 16px / 1.3 var(--seam-font-display);
+}
+.group span:not(.count) {
+  color: var(--seam-color-text-soft);
+  font-size: var(--seam-text-detail);
+}
+/* How the group divides across product areas. */
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+}
+.bar i {
+  border-radius: var(--seam-radius-pill);
+  background: var(--seam-color-text-muted);
+}
+.bar i[data-mine] {
+  background: var(--seam-color-text);
+}
+
+.title {
+  font: 600 clamp(24px, 3vw, 32px) / 1.15 var(--seam-font-display);
+  letter-spacing: -0.01em;
+}
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+}
+.stats div {
+  display: grid;
+}
+.stats dd {
+  order: -1;
+  font: 500 28px / 1.1 var(--seam-font-mono);
+}
+.facts {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+.facts li {
+  padding-left: 18px;
+  background: radial-gradient(circle at 4px 0.75em, var(--seam-color-pass) 3.5px, transparent 4px)
+    no-repeat;
+  color: var(--seam-color-text-soft);
+  font-size: 15px;
+}
+.facts li[data-mixed] {
+  background-image: radial-gradient(
+    circle at 4px 0.75em,
+    var(--seam-color-text-muted) 3.5px,
+    transparent 4px
+  );
+}
+code {
+  font: 400 13px / 1.5 var(--seam-font-mono);
+}
+.reading {
+  border-style: dashed;
+}
+.pick {
+  font: 500 18px / 1.4 var(--seam-font-display);
+}
+.reasons {
+  display: grid;
+  gap: 12px;
+}
+.reasons dt {
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.reasons dd,
+.path p {
+  color: var(--seam-color-text-soft);
+  font-size: 15px;
+}
+
+/* The same surface with the agreed padding and the measured padding. */
+.example {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.example figure {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.swatch {
+  width: 200px;
+  padding: var(--pad);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: inset 0 0 0 var(--pad) #c9d6f5;
+}
+.swatch span {
+  display: block;
+  padding: 10px;
+  background: #fff;
+  color: #16181a;
+  font: 500 13px / 1.4 var(--seam-font-sans);
+}
+
+.paths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.path {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--seam-color-border);
+  border-radius: var(--seam-radius-inner);
+  background: var(--seam-color-surface);
+}
+.path h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-size: 16px;
+}
+.badge {
+  padding: 1px 8px;
+  border: 1px solid var(--seam-color-border-strong);
+  border-radius: var(--seam-radius-pill);
+  color: var(--seam-color-text-soft);
+  font: 500 11px / 1.6 var(--seam-font-mono);
+  white-space: nowrap;
+}
+.seam-button.primary {
+  border-color: var(--seam-color-inverse);
+  background: var(--seam-color-inverse);
+  color: var(--seam-color-on-inverse);
+  font-weight: var(--seam-weight-medium);
+}
+.record {
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--seam-color-pass) 30%, transparent);
+  border-radius: var(--seam-radius-inner);
+  font-size: var(--seam-text-detail);
+}
+.record:empty {
+  display: none;
+}
+
+/* Every finding stays reachable, one product area at a time. */
+.areas {
+  display: grid;
+}
+.areas details {
+  border-top: 1px solid var(--seam-color-border-soft);
+}
+.areas summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  align-items: center;
+  min-height: var(--seam-target);
+  padding-block: 8px;
+  cursor: pointer;
+}
+.areas summary strong {
+  text-transform: capitalize;
+}
+.areas summary .meta {
+  grid-column: 1 / -1;
+}
+.findings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0 16px;
+  padding: 0 0 12px;
+  list-style: none;
+}
+.findings a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--seam-target);
+  color: var(--seam-color-text-soft);
+  font: 400 13px / 1.4 var(--seam-font-mono);
+  text-decoration: none;
+}
+.findings a:hover {
+  color: var(--seam-color-text);
+  text-decoration: underline;
+}
+
+/* Colour, with the meanings Seam already gives it. Blue, violet and teal name the concern a
+   group belongs to. Green is what passed or is on its way. Orange is only "needs a person". */
+[data-concern="appearance"] {
+  --concern: var(--seam-color-appearance);
+}
+[data-concern="behavior"] {
+  --concern: var(--seam-color-behavior);
+}
+[data-concern="accessibility"] {
+  --concern: var(--seam-color-accessibility);
+}
+.seam-concern {
+  text-transform: capitalize;
+}
+.seam-concern::before {
+  background: var(--concern);
+}
+.group {
+  border-left: 3px solid var(--concern);
+}
+.group .count,
+.stats [data-stat="open"] dd {
+  color: var(--concern);
+}
+.bar i[data-mine] {
+  background: var(--concern);
+}
+.panel[data-concern] {
+  border-top: 3px solid var(--concern);
+}
+.stats [data-stat="fix pending"]:not([data-zero]) dd,
+.stats [data-stat="verified"]:not([data-zero]) dd,
+.findings [data-state="change-pending"] {
+  color: var(--seam-color-pass);
+}
+.stats [data-zero] dd {
+  color: var(--seam-color-border-input);
+}
+.panel[data-state="needs-person"] {
+  border-color: color-mix(in srgb, var(--seam-color-needs-person) 35%, transparent);
+}
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--seam-color-text-muted);
+  font-size: var(--seam-text-detail);
+}
+.status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.status[data-state="needs-person"] {
+  color: var(--seam-color-needs-person);
+}
+.status[data-state="needs-person"]::before {
+  border-radius: 1px;
+}
+.badge[data-mine] {
+  border-color: var(--seam-color-text);
+  color: var(--seam-color-text);
+}
+.reading {
+  background: color-mix(in srgb, var(--seam-color-behavior) 5%, var(--seam-color-surface-sunken));
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panel {
+    padding: 16px;
+  }
+}
