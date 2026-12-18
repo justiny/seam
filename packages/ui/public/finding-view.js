@@ -4,8 +4,9 @@
 /** @typedef {import("../../core/src/bundle.ts").Observation} Observation */
 
 /**
- * Which owner group a kind of check speaks to (ADR 0065). It colours a row and nothing
- * else: who must sign is decided by the owners file, never by this.
+ * Which owner group a kind of check usually speaks to (ADR 0065), for a requirement that
+ * does not name one itself (ADR 0066). It colours a row and nothing else: who must sign is
+ * decided by the owners file, never by this.
  * @type {Record<string, "appearance" | "behavior" | "accessibility">}
  */
 const CONCERNS = {
@@ -19,11 +20,6 @@ const CONCERNS = {
   manual: "behavior",
 };
 
-/** The owner group for a check kind, or nothing for a kind this list does not know.
- * @param {string} check @returns {{concern: string} | Record<string, never>} */
-export const concern = (check) =>
-  Object.hasOwn(CONCERNS, check) ? { concern: CONCERNS[check] ?? "" } : {};
-
 /** @param {string} name */
 const words = (name) => name.replace(/[-_]+/g, " ");
 
@@ -35,6 +31,18 @@ function requirement(item, contracts) {
   return contracts
     .find((c) => c.id === item.contract)
     ?.requirements.find((r) => r.id === item.requirement && r.kind === item.check);
+}
+
+/**
+ * The owner group a check speaks to: the one its requirement names, or else the usual one
+ * for its kind. Nothing for a kind this list does not know.
+ * @param {Pick<Observation,"contract"|"requirement"|"check">} item @param {Contract[]} contracts
+ * @returns {{concern: string} | Record<string, never>}
+ */
+export function concern(item, contracts) {
+  const named = requirement(item, contracts)?.concern;
+  if (named) return { concern: named };
+  return Object.hasOwn(CONCERNS, item.check) ? { concern: CONCERNS[item.check] ?? "" } : {};
 }
 
 /** @param {Finding} item @param {Contract[]} contracts */

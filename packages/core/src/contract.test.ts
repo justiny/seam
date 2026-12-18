@@ -118,6 +118,23 @@ test("the schema itself rejects a field named observed wherever it is put", () =
   }
 });
 
+test("a requirement of any kind may name the owner group it speaks to, and only a real one", () => {
+  const contract = pilot();
+  assert.ok(Array.isArray(contract.requirements));
+  contract.requirements = contract.requirements.map((requirement: object, i: number) => ({
+    ...requirement,
+    concern: (["appearance", "behavior", "accessibility"] as const)[i % 3],
+  }));
+  assert.deepEqual(validateContract(contract), { ok: true, contract });
+  contract.requirements = [{ id: "x", kind: "manual", statement: "s", concern: "legal" }];
+  const result = validateContract(contract);
+  assert.ok(!result.ok);
+  assert.deepEqual(
+    result.errors.map((error) => `${error.code} ${error.pointer}`),
+    ["schema/enum /requirements/0/concern"],
+  );
+});
+
 test("a field belonging to another kind is refused", () => {
   const contract = pilot();
   contract.requirements = [{ id: "x", kind: "manual", statement: "s", token: "space.6" }];

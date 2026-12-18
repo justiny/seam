@@ -172,6 +172,10 @@
             "manual",
             "axe"
           ]
+        },
+        "concern": {
+          "description": "The owner group this requirement speaks to: the group to ask about it, and the colour it is shown in. Optional. It does not change who must sign (ADR 0066).",
+          "enum": ["appearance", "behavior", "accessibility"]
         }
       },
       "allOf": [
@@ -220,6 +224,7 @@
             "properties": {
               "id": true,
               "kind": true,
+              "concern": true,
               "part": {
                 "$ref": "#/$defs/slug"
               },
@@ -253,6 +258,7 @@
             "properties": {
               "id": true,
               "kind": true,
+              "concern": true,
               "part": {
                 "$ref": "#/$defs/slug"
               },
@@ -285,6 +291,7 @@
             "properties": {
               "id": true,
               "kind": true,
+              "concern": true,
               "part": {
                 "$ref": "#/$defs/slug"
               },
@@ -316,6 +323,7 @@
             "properties": {
               "id": true,
               "kind": true,
+              "concern": true,
               "part": {
                 "$ref": "#/$defs/slug"
               },
@@ -344,6 +352,7 @@
             "properties": {
               "id": true,
               "kind": true,
+              "concern": true,
               "statement": {
                 "type": "string",
                 "minLength": 1
@@ -367,7 +376,8 @@
             "additionalProperties": false,
             "properties": {
               "id": true,
-              "kind": true
+              "kind": true,
+              "concern": true
             }
           }
         }
@@ -380,6 +390,7 @@
       "properties": {
         "id": true,
         "kind": true,
+        "concern": true,
         "part": {
           "$ref": "#/$defs/slug"
         },

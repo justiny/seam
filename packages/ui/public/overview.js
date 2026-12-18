@@ -39,7 +39,7 @@ function findingRow(finding, contracts) {
     detail: context,
     href: `/drift.html?finding=${encodeURIComponent(finding.key)}`,
     state: finding.state,
-    ...concern(finding.check),
+    ...concern(finding, contracts),
   });
 }
 
@@ -495,6 +495,13 @@ class SeamOverview extends HTMLElement {
       handTests.hidden = false;
       handTests.append(section("Manual checks for the team", [cards]));
     }
+    // An agreement may say which owner group a manual check speaks to. Without the
+    // agreements the card falls back to the usual group for its kind.
+    /** @type {Contract[]} */
+    const contracts = await getData("/api/contracts").then(
+      (answer) => /** @type {Contract[]} */ (answer.data),
+      () => [],
+    );
     for (const item of manual) {
       const query = new URLSearchParams({
         component: item.contract,
@@ -509,7 +516,7 @@ class SeamOverview extends HTMLElement {
           scenario: item.scenario,
           href: `/lenses.html?${query}`,
           state: "needs-person",
-          ...concern(item.check),
+          ...concern(item, contracts),
         }),
       );
     }

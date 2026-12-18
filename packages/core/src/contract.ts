@@ -35,7 +35,11 @@ interface TokenRule {
   token: string;
 }
 
-export type Requirement =
+/**
+ * `concern` is the owner group a requirement speaks to. It says who to ask and how the
+ * requirement is shown. It never changes who must sign (ADR 0066).
+ */
+export type Requirement = { concern?: OwnerGroup } & (
   | (TokenRule & { kind: "token-binding" })
   | (TokenRule & { kind: "style-equals-token" })
   | { id: string; kind: "min-size"; part: string; width: number; height: number }
@@ -43,7 +47,8 @@ export type Requirement =
   | { id: string; kind: "largest-text"; part: string; than: string[] }
   | { id: string; kind: "accessible-name"; part: string; pattern: string }
   | { id: string; kind: "manual"; statement: string }
-  | { id: string; kind: "axe" };
+  | { id: string; kind: "axe" }
+);
 
 /** A signed exception. It covers one requirement, in one scenario or in all of them. */
 export interface ContractException {

@@ -93,6 +93,8 @@ export function kindShapes(): KindShape[] {
     const fields = isRecord(then.properties) ? { ...then.properties } : {};
     delete fields.id;
     delete fields.kind;
+    // Which owner group a requirement speaks to is for a person to say (ADR 0066).
+    delete fields.concern;
     shapes.push({
       kind,
       required: Array.isArray(then.required) ? then.required.map(String) : [],

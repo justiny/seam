@@ -27,4 +27,4 @@ The mapping is presentation only. It lives in the screens, it colours a label, a
 
 ## Consequences
 
-A manual check is always shown as behavior, though a manual check can be about anything. If that misleads, a requirement needs a field of its own for its group, which is a schema change.
+A manual check is always shown as behavior, though a manual check can be about anything. [0066](0066-requirement-concern.md) lets a requirement name its own group, and the mapping here is then only the fallback.

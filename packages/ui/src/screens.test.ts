@@ -956,6 +956,20 @@ test("an outstanding hand test and a missing bundle never look like a successful
     await hand.getAttribute("href"),
     "/lenses.html?component=plan-card&scenario=checkout-default&lens=structure",
   );
+  // A manual check reads as behavior until its requirement names another owner group.
+  const group = "seam-row[state=needs-person] .seam-concern";
+  assert.equal(await page.locator(group).getAttribute("data-concern"), "behavior");
+  const named = sampleRoot([scan]);
+  const path = join(named, ".seam/contracts/plan-card.json");
+  const contract: { requirements: { id: string; concern?: string }[] } = JSON.parse(
+    readFileSync(path, "utf8"),
+  );
+  for (const requirement of contract.requirements)
+    if (requirement.id === "keyboard-and-screen-reader") requirement.concern = "accessibility";
+  writeFileSync(path, JSON.stringify(contract));
+  const other = await overview(await serve(named, new FakeGitHub([])), 390);
+  assert.equal(await other.locator(group).getAttribute("data-concern"), "accessibility");
+  await other.close();
   assert.equal(await page.locator("seam-status[state=pass]").count(), 0);
   await page.route("**/api/bundles/latest", (route) => route.abort());
   await page.reload();

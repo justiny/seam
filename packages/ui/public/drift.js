@@ -182,7 +182,7 @@ export class SeamDrift extends HTMLElement {
               scenario: finding.scenario,
               state: finding.state,
               href: `?finding=${encodeURIComponent(finding.key)}`,
-              ...concern(finding.check),
+              ...concern(finding, contracts),
             });
             row.addEventListener("click", (event) => {
               if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
