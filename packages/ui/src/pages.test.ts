@@ -110,6 +110,21 @@ test("Cloudflare Pages serves the real screens, read-only, over the Carbon examp
   }
   assert.deepEqual(await loadedFaces(page), Array(4).fill("loaded"));
 
+  // A whole library fits on the first screen: components in groups, a page at a time.
+  await page.goto(server.url);
+  await page.locator("seam-overview[ready]").waitFor();
+  const failing = page.locator(".seam-bucket[open]");
+  assert.match(
+    await failing.locator("summary").innerText(),
+    /^With failed checks\n\d+ components$/,
+  );
+  assert.equal(await failing.locator(".seam-tracks > div").count(), 8);
+  const first = await failing.locator(".seam-track-name").first().innerText();
+  await failing.getByRole("button", { name: "Next" }).click();
+  assert.match(await failing.locator(".seam-pager span").innerText(), /^Page 2 of \d+$/);
+  assert.notEqual(await failing.locator(".seam-track-name").first().innerText(), first);
+  assert.equal(await page.locator(".seam-bucket:not([open])").count(), 1);
+
   // A screenshot comes from the saved data.
   await page.goto(`${server.url}agreement.html?component=link&requirement=target-size`);
   await page.locator("img.seam-evidence").first().waitFor();

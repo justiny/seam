@@ -51,38 +51,161 @@ function stat(label, value, total, state) {
   if (total !== undefined) number.append(el("small", {}, [`/${total}`]));
   const attributes = { class: "seam-stat" };
   const reads = value ? state : "zero";
-  if (total === undefined && reads) Object.assign(attributes, { "data-state": reads });
+  // A count out of a total is coloured only when it is a count of passes.
+  if ((total === undefined || state === "pass") && reads)
+    Object.assign(attributes, { "data-state": reads });
   return el("div", attributes, [el("dt", {}, [label]), number]);
 }
 
-/** @param {import("../../core/src/bundle.ts").Bundle} scan @param {Finding[]} covered */
-function distribution(scan, covered) {
-  const tracks = el("div", { class: "seam-tracks" });
-  for (const id of scan.coverage.checked) {
-    const checks = scan.observations.filter((o) => o.scenario === id);
-    const failed = checks.filter((o) => o.outcome === "fail");
-    const excepted = failed.filter((o) =>
-      covered.some(
+/** How many components one page of a group shows. A library can have hundreds. */
+const PAGE = 8;
+
+/** @typedef {{id:string,scenarios:number,pass:number,person:number,excepted:number,fail:number}} Tally */
+
+/**
+ * One line per component, not per scenario: a library has a few hundred of the second.
+ * @param {import("../../core/src/bundle.ts").Bundle} scan @param {Finding[]} covered
+ * @returns {Tally[]}
+ */
+function tallies(scan, covered) {
+  /** @type {Map<string, Tally & {seen:Set<string>}>} */
+  const byComponent = new Map();
+  for (const o of scan.observations) {
+    let tally = byComponent.get(o.contract);
+    if (!tally) {
+      tally = {
+        id: o.contract,
+        scenarios: 0,
+        pass: 0,
+        person: 0,
+        excepted: 0,
+        fail: 0,
+        seen: new Set(),
+      };
+      byComponent.set(o.contract, tally);
+    }
+    tally.seen.add(o.scenario);
+    if (o.outcome === "pass") tally.pass += 1;
+    else if (o.outcome === "needs-person") tally.person += 1;
+    else if (o.outcome === "fail") {
+      const signed = covered.some(
         (f) =>
-          f.scenario === id &&
+          f.scenario === o.scenario &&
           f.contract === o.contract &&
           f.requirement === o.requirement &&
           f.check === o.check,
-      ),
-    );
-    tracks.append(
-      el("div", {}, [
-        el("span", { class: "seam-mono" }, [id]),
-        el("seam-track", {
-          pass: String(checks.filter((o) => o.outcome === "pass").length),
-          "needs-person": String(checks.filter((o) => o.outcome === "needs-person").length),
-          excepted: String(excepted.length),
-          fail: String(failed.length - excepted.length),
-        }),
-      ]),
-    );
+      );
+      if (signed) tally.excepted += 1;
+      else tally.fail += 1;
+    }
   }
-  return tracks;
+  return [...byComponent.values()].map(({ seen, ...tally }) => ({
+    ...tally,
+    scenarios: seen.size,
+  }));
+}
+
+/**
+ * Shows a long list a page at a time. Returns the list and, when there is more than one
+ * page, the controls that turn it.
+ * @param {HTMLElement} list @param {HTMLElement[]} items @param {string} label
+ * @returns {HTMLElement[]}
+ */
+function paged(list, items, label) {
+  const pages = Math.ceil(items.length / PAGE);
+  if (pages <= 1) {
+    list.replaceChildren(...items);
+    return [list];
+  }
+  const position = el("span", { class: "seam-mono seam-muted", "aria-live": "polite" });
+  const previous = el("seam-button", {}, ["Previous"]);
+  const next = el("seam-button", {}, ["Next"]);
+  let page = 0;
+  /** @param {number} to */
+  const show = (to) => {
+    page = Math.min(pages - 1, Math.max(0, to));
+    list.replaceChildren(...items.slice(page * PAGE, (page + 1) * PAGE));
+    position.textContent = `Page ${page + 1} of ${pages}`;
+    previous.toggleAttribute("disabled", page === 0);
+    next.toggleAttribute("disabled", page === pages - 1);
+  };
+  previous.addEventListener("click", () => show(page - 1));
+  next.addEventListener("click", () => show(page + 1));
+  show(0);
+  return [
+    list,
+    el("nav", { class: "seam-pager", "aria-label": `${label}, pages` }, [previous, position, next]),
+  ];
+}
+
+/**
+ * A group of components that read the same way, a page at a time.
+ * @param {string} heading @param {string} state @param {Tally[]} items @param {boolean} open
+ */
+function bucket(heading, state, items, open) {
+  const rows = items.map((tally) =>
+    el("div", {}, [
+      // One link two lines tall, so the name is a full-size target (INV-10).
+      el(
+        "a",
+        {
+          class: "seam-track-name",
+          href: `/lenses.html?component=${encodeURIComponent(tally.id)}`,
+        },
+        [
+          el("span", { class: "seam-mono" }, [tally.id]),
+          el("span", { class: "seam-muted" }, [plural(tally.scenarios, "scenario")]),
+        ],
+      ),
+      el("seam-track", {
+        pass: String(tally.pass),
+        "needs-person": String(tally.person),
+        excepted: String(tally.excepted),
+        fail: String(tally.fail),
+      }),
+    ]),
+  );
+  return el(
+    "details",
+    { class: "seam-bucket", "data-state": state, ...(open ? { open: "" } : {}) },
+    [
+      el("summary", {}, [
+        el("span", { class: "seam-bucket-mark", "aria-hidden": "true" }),
+        el("span", {}, [heading]),
+        el("span", { class: "seam-mono seam-muted" }, [plural(items.length, "component")]),
+      ]),
+      ...paged(el("div", { class: "seam-tracks" }), rows, heading),
+    ],
+  );
+}
+
+/**
+ * Components grouped by what the latest scan says about them, worst first. The first group
+ * with anything in it is open. The rest wait behind their counts.
+ * @param {import("../../core/src/bundle.ts").Bundle} scan @param {Finding[]} covered
+ */
+function distribution(scan, covered) {
+  const all = tallies(scan, covered).sort(
+    (a, b) => b.fail - a.fail || b.person - a.person || a.id.localeCompare(b.id),
+  );
+  const groups = [
+    { heading: "With failed checks", state: "fail", items: all.filter((t) => t.fail > 0) },
+    {
+      heading: "Waiting on a manual check",
+      state: "needs-person",
+      items: all.filter((t) => t.fail === 0 && t.person > 0),
+    },
+    {
+      heading: "Nothing open",
+      state: "pass",
+      items: all.filter((t) => t.fail === 0 && t.person === 0),
+    },
+  ].filter(({ items }) => items.length > 0);
+  return el(
+    "div",
+    { class: "seam-buckets" },
+    groups.map(({ heading, state, items }, i) => bucket(heading, state, items, i === 0)),
+  );
 }
 
 /** Render each source independently so a GitHub outage never hides local evidence. */
@@ -280,7 +403,15 @@ class SeamOverview extends HTMLElement {
     if (exceptions) summary.push(plural(exceptions, "signed exception"));
     if (signed.length > exceptions) summary.push(plural(signed.length - exceptions, "dismissal"));
     this.#summary.textContent = summary.join(" · ");
-    panel.replaceChildren(section("Team findings", active));
+    // A library can have dozens open. The Findings screen folds and filters them all.
+    const notices = active.filter((node) => node.localName !== "seam-row");
+    const found = active.filter((node) => node.localName === "seam-row");
+    panel.replaceChildren(
+      section("Team findings", [
+        ...notices,
+        ...paged(el("div", { class: "seam-paged" }), found, "Team findings"),
+      ]),
+    );
     if (pending.length) panel.append(section("Waiting for verification", rows(pending)));
     if (signed.length) panel.append(section("Signed exceptions and dismissals", rows(signed)));
     if (verified.length) {
@@ -354,6 +485,7 @@ class SeamOverview extends HTMLElement {
         "Checks passed",
         observations.filter((o) => o.outcome === "pass").length,
         observations.length,
+        "pass",
       ),
     ]);
     coverage.querySelector("h2")?.after(stats, distribution(bundle.data, covered));

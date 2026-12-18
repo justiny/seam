@@ -908,9 +908,15 @@ test("related checks stay in their scenario and retain links, passes and signed 
     "2/2",
     "1/5",
   ]);
+  // Coverage is one line per component, in the group its worst check puts it in.
+  assert.deepEqual(await home.locator(".seam-bucket[open] summary").allInnerTexts(), [
+    "With failed checks\n1 component",
+  ]);
+  assert.deepEqual(await home.locator(".seam-track-name").allInnerTexts(), [
+    "plan-card\n2 scenarios",
+  ]);
   assert.deepEqual(await home.locator("seam-track").allTextContents(), [
-    "1 passed · 1 failed",
-    "1 excepted · 2 failed",
+    "1 passed · 1 excepted · 3 failed",
   ]);
   assert.ok(await home.getByText("4 failing observations").isVisible());
   assert.ok(await home.getByText("1 covered by signed exceptions").isVisible());

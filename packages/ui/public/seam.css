@@ -1402,6 +1402,73 @@ seam-overview aside .seam-link {
   padding-block: 12px;
   border-top: 1px solid var(--seam-color-border);
 }
+.seam-track-name {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: var(--seam-target);
+  color: var(--seam-color-text);
+  font-size: var(--seam-text-detail);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.seam-track-name .seam-mono {
+  text-decoration: underline;
+}
+/* Components that read the same way. The mark carries the group's colour. */
+.seam-bucket > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--seam-space-3);
+  min-height: var(--seam-target);
+  padding-block: var(--seam-space-3);
+  border-top: 1px solid var(--seam-color-border);
+  color: var(--seam-color-text);
+  font-size: var(--seam-text-body, 16px);
+  font-weight: var(--seam-weight-medium);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.seam-bucket > summary > .seam-muted {
+  margin-left: auto;
+  font-weight: 400;
+}
+.seam-bucket-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: repeating-linear-gradient(
+    120deg,
+    var(--seam-color-text-muted) 0 3px,
+    transparent 3px 5px
+  );
+  border: 1px solid var(--seam-color-text-muted);
+}
+.seam-bucket[data-state="needs-person"] .seam-bucket-mark {
+  background: var(--seam-color-needs-person);
+  border-color: var(--seam-color-needs-person);
+}
+.seam-bucket[data-state="pass"] .seam-bucket-mark {
+  background: var(--seam-color-pass);
+  border-color: var(--seam-color-pass);
+}
+/* A paged list lays its rows out as its parent would. */
+.seam-paged {
+  display: contents;
+}
+.seam-stat[data-state="pass"] dd {
+  color: var(--seam-color-pass);
+}
+.seam-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--seam-space-4);
+  padding-block: var(--seam-space-3);
+}
 @media (max-width: 660px) {
   .seam-tracks > div {
     grid-template-columns: minmax(0, 1fr);
@@ -1508,8 +1575,9 @@ seam-track {
   border-radius: var(--seam-radius-pill);
   overflow: hidden;
 }
+/* A pass is green wherever a pass is shown. A failure is hatched, so it reads without colour. */
 .seam-track-bar span {
-  background: var(--seam-color-text);
+  background: var(--seam-color-pass);
 }
 .seam-track-bar [data-state="needs-person"] {
   background: var(--seam-color-needs-person);
