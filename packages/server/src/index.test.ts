@@ -293,6 +293,15 @@ test("an unknown contract, finding or endpoint is a 404 that still carries the e
   }
 });
 
+test("a contract that does not load is an error, not an empty list of findings", async () => {
+  const root = fixtureRoot();
+  writeFileSync(join(root, ".seam", "contracts", "plan-card.json"), "{}");
+  const broken = await serve(root, github());
+  const findings = await get(broken, "/api/findings");
+  assert.equal(findings.status, 500);
+  assert.equal(at(findings.body, "data"), undefined);
+});
+
 test("with no index yet, the server says so instead of failing", async () => {
   const empty = await serve(fixtureRoot(false), github());
   const findings = await get(empty, "/api/findings");

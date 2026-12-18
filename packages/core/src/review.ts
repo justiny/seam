@@ -89,33 +89,43 @@ function parse(text: string): unknown {
   }
 }
 
-/** The contracts, owners and rules on a branch. A file that is not valid there is left out. */
+/**
+ * The contracts, owners and rules on a branch. A file that is not valid there stops the read,
+ * as it stops `seam signatures`: leaving it out would hand its files to other owners.
+ */
 async function baseState(
   github: GitHubPort,
   ref: string,
-  strict = false,
+  automation = false,
 ): Promise<Pick<SignaturesInput, "baseContracts" | "baseOwners"> & { rules: Rule[] }> {
+  const invalid = (path: string) =>
+    new Error(
+      automation
+        ? "Automation paused. Cannot verify contract owners on the base branch."
+        : `Cannot decide signatures: ${path} is not valid on the base branch.`,
+    );
   const baseContracts: { path: string; contract: Contract }[] = [];
   for (const path of await github.filesAt(CONTRACTS, ref)) {
     if (!path.endsWith(".json")) continue;
     const file = await github.fileAt(path, ref);
     const loaded = file === undefined ? undefined : validateContract(parse(file.text));
-    if (strict && !loaded?.ok)
-      throw new Error("Automation paused. Cannot verify contract owners on the base branch.");
-    if (loaded?.ok === true) baseContracts.push({ path, contract: loaded.contract });
+    if (loaded?.ok !== true) throw invalid(path);
+    baseContracts.push({ path, contract: loaded.contract });
   }
   const ownersFile = await github.fileAt(OWNERS, ref);
   let baseOwners: Owners | undefined;
   if (ownersFile !== undefined) {
     const owners = validateOwners(parse(ownersFile.text));
-    if (owners.ok) baseOwners = owners.owners;
+    if (!owners.ok) throw invalid(OWNERS);
+    baseOwners = owners.owners;
   }
   const rules: Rule[] = [];
   for (const path of await github.filesAt(RULES, ref)) {
     if (!path.endsWith(".json")) continue;
     const file = await github.fileAt(path, ref);
     const loaded = file === undefined ? undefined : validateRule(parse(file.text));
-    if (loaded?.ok === true && path.endsWith(`/${loaded.rule.name}.json`)) rules.push(loaded.rule);
+    if (loaded?.ok !== true) throw invalid(path);
+    if (path.endsWith(`/${loaded.rule.name}.json`)) rules.push(loaded.rule);
   }
   return { baseContracts, baseOwners, rules };
 }
@@ -337,7 +347,10 @@ async function publishPatch(
     );
   }
 
-  const title = `Propose: ${(proposal.reason.split("\n")[0] ?? "").slice(0, 72)}`;
+  // A long first line is cut at a word, and says it was cut.
+  const first = proposal.reason.split("\n")[0] ?? "";
+  const cut = first.length <= 72 ? first : `${first.slice(0, 72).replace(/\s+\S*$/, "")}…`;
+  const title = `Propose: ${cut}`;
   await github.createBranch(branch, await github.branchHead(base));
   await github.putFile({
     path,

@@ -625,13 +625,21 @@ async function signaturesCommand(
   if (github === undefined) return fail(1, "seam signatures: no GitHub origin remote");
 
   const lines: string[] = [];
+  const failures: string[] = [];
   let unsigned = 0;
+  let numbers: number[];
   try {
-    const numbers =
+    numbers =
       values.pr === undefined
         ? (await github.openPullRequests()).map((pull) => pull.number)
         : [Number(values.pr)];
-    for (const number of numbers) {
+  } catch (error) {
+    return fail(1, `seam signatures: ${error instanceof Error ? error.message : "GitHub failed"}`);
+  }
+  // Each pull request is decided on its own, so one that GitHub fails on does not leave the
+  // rest with an old status.
+  for (const number of numbers) {
+    try {
       const { pull, result } = await decide(github, base, number);
       if (!result.satisfied) unsigned += 1;
       const verdict = result.satisfied
@@ -649,9 +657,17 @@ async function signaturesCommand(
           description: describeSignatures(result),
         });
       }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "GitHub failed";
+      failures.push(values.pr === undefined ? `#${number}: ${message}` : message);
     }
-  } catch (error) {
-    return fail(1, `seam signatures: ${error instanceof Error ? error.message : "GitHub failed"}`);
+  }
+  if (failures.length > 0) {
+    return {
+      exitCode: 1,
+      stdout: lines.length === 0 ? "" : `${lines.join("\n")}\n`,
+      stderr: `seam signatures: ${failures.join("\n")}\n`,
+    };
   }
   // With --post the status carries the answer, so the command itself succeeds.
   const exitCode = values.post === true || unsigned === 0 ? 0 : 1;

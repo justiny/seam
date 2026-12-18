@@ -550,7 +550,12 @@ export function createHandler(
     }
     if (path === "/api/findings" || path.startsWith("/api/findings/")) {
       const read = await readFindings(root, github);
-      // No index yet is an honest empty list, and latestScan says why.
+      // No index yet is an honest empty list, and latestScan says why. Any other failure,
+      // such as a contract that does not load, is an error: an empty list would read as clean.
+      if (!read.ok && read.errors.some((error) => error.code !== "index/missing")) {
+        const where = read.where === "" ? "" : `${read.where}: `;
+        throw new Error(`findings unavailable: ${where}${read.errors[0]?.message ?? "unknown"}`);
+      }
       const state = read.ok ? read.state : undefined;
       const github_: GitHubStatus = state?.github ?? {
         status: "unavailable",

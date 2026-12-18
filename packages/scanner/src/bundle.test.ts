@@ -136,6 +136,14 @@ test("a scenario cannot be both checked and not checked, or observed without bei
   );
 });
 
+test("an observation for a contract the run did not record is refused (INV-5)", () => {
+  const [observation] = bundle().observations;
+  assert.ok(observation);
+  assert.deepEqual(codes(bundle({ observations: [{ ...observation, contract: "other-card" }] })), [
+    "bundle/observation-without-contract /observations/0/contract",
+  ]);
+});
+
 test("evidence files are written to a folder named after the run", () => {
   const dir = tempDir();
   const written = writeBundle(dir, bundle(), [{ name: "shot.png", data: Buffer.from("png") }]);

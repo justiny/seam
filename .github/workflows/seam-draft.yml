@@ -29,8 +29,11 @@ jobs:
       contents: read
     steps:
       # Full history, so the commit a scan looked at can be read for its message.
+      # The signed prompt, tools and publishing code come from the default branch,
+      # whichever ref the run was started from. See ADR 0060.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@v7
@@ -62,8 +65,11 @@ jobs:
     permissions:
       contents: read
     steps:
+      # The signed prompt, tools and publishing code come from the default branch,
+      # whichever ref the run was started from. See ADR 0060.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7

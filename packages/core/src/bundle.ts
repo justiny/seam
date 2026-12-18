@@ -84,12 +84,27 @@ function coverageErrors(bundle: Bundle): ValidationError[] {
   return errors;
 }
 
+/** INV-5: an observation's contract is one the run recorded, so its revision is known. */
+function contractErrors(bundle: Bundle): ValidationError[] {
+  const recorded = new Set(bundle.inputs.contracts.map((contract) => contract.id));
+  const errors: ValidationError[] = [];
+  bundle.observations.forEach(({ contract }, index) => {
+    if (recorded.has(contract)) return;
+    errors.push({
+      code: "bundle/observation-without-contract",
+      pointer: `/observations/${index}/contract`,
+      message: `contract "${contract}" has an observation but is not listed in inputs.contracts`,
+    });
+  });
+  return errors;
+}
+
 /** Validates an already-parsed bundle. */
 export function validateBundle(value: unknown): BundleResult {
   if (!validateSchema(value)) {
     return { ok: false, errors: mergeErrors([], fromSchemaErrors(validateSchema.errors)) };
   }
-  const errors = mergeErrors(coverageErrors(value), []);
+  const errors = mergeErrors(coverageErrors(value), contractErrors(value));
   return errors.length > 0 ? { ok: false, errors } : { ok: true, bundle: value };
 }
 

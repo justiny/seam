@@ -464,12 +464,18 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
     return value;
   };
   /** Every page. A short page is the last one. */
-  const all = async (path: string, what: string): Promise<unknown[]> => {
+  /** Every page of a list. With `limit`, a list that reaches it is refused: it may be cut short. */
+  const all = async (path: string, what: string, limit?: number): Promise<unknown[]> => {
     const items: unknown[] = [];
     for (let page = 1; ; page += 1) {
       const separator = path.includes("?") ? "&" : "?";
       const batch = await list(`${path}${separator}per_page=100&page=${page}`, what);
       items.push(...batch);
+      if (limit !== undefined && items.length >= limit) {
+        throw new Error(
+          `GitHub lists at most ${limit} ${what}, and this list reaches that. It cannot be read in full.`,
+        );
+      }
       if (batch.length < 100) return items;
     }
   };
@@ -526,7 +532,8 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubPort {
       const body = field(pull, "body");
       const htmlUrl = field(pull, "html_url");
       const baseRef = field(field(pull, "base"), "ref");
-      const files = await all(`/pulls/${number}/files`, "files");
+      // GitHub lists at most 3,000 files. Past that, a change under .seam/ could go unseen.
+      const files = await all(`/pulls/${number}/files`, "files", 3000);
       const reviews = await all(`/pulls/${number}/reviews`, "reviews");
       return {
         number,

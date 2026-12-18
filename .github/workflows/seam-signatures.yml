@@ -10,8 +10,14 @@ name: seam-signatures
 #
 # A rule compares two scans, so this also runs when a pull request's scan finishes. That
 # scan's bundle is downloaded as data and validated. It is never run. See ADR 0027.
+#
+# It also runs on every push to the default branch. A merge can change the owners, a contract
+# or a rule, and every open pull request's status has to be decided again against the new
+# base. See ADR 0060.
 
 on:
+  push:
+    branches: [main]
   workflow_run:
     workflows: [seam-review, seam-pr]
     types: [completed]

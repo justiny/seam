@@ -606,6 +606,26 @@ test("signatures refuses bad arguments and reports a GitHub failure", async () =
   assert.deepEqual([result.exitCode, result.stderr], [1, "seam signatures: no pull request #99\n"]);
 });
 
+test("signatures decides every other pull request when GitHub fails on one", async () => {
+  const github = pullRequests(["examples/checkout/src/main.ts"]);
+  // Pull request 11 is listed as open, and GitHub cannot return it.
+  const open = [
+    { number: 11, url: "https://example.test/pull/11", body: "" },
+    { number: 12, url: "https://example.test/pull/12", body: "" },
+  ];
+  github.openPullRequests = async () => open;
+  const result = await run(["signatures", "--post"], signaturesRepo(), { github });
+  assert.deepEqual(
+    [result.exitCode, result.stderr],
+    [1, "seam signatures: #11: no pull request #11\n"],
+  );
+  assert.equal(result.stdout, "#12  satisfied\n  Nothing under .seam/ changed.\n");
+  assert.deepEqual(
+    github.statuses.map(({ sha, status }) => [sha, status.state]),
+    [[HEAD_SHA, "success"]],
+  );
+});
+
 // P11: seam pull.
 
 const sh = (cwd: string, ...args: string[]) =>

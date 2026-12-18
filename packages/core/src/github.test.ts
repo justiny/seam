@@ -59,6 +59,19 @@ function routedFetch(routes: Record<string, unknown>) {
   return { impl, seen };
 }
 
+test("a pull request with more files than GitHub lists is refused, not read in part", async () => {
+  const page = Array.from({ length: 100 }, (_, index) => ({ filename: `a/${index}.css` }));
+  const impl: typeof fetch = async (input) => {
+    const url = String(input);
+    const body = url.includes("/files?")
+      ? page
+      : { user: { login: "dev", type: "User" }, head: { sha: "abc" }, state: "open" };
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+  const client = createGitHubClient({ owner: "o", repo: "r", fetch: impl });
+  await assert.rejects(client.pullRequest(7), /lists at most 3000 files/);
+});
+
 test("the client reads a pull request's author, head, files and reviews", async () => {
   const { impl } = routedFetch({
     "/pulls/7": {

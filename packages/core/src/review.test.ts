@@ -104,6 +104,23 @@ test("the owners come from the default branch, not from the pull request", async
   assert.deepEqual(fake.posted, []);
 });
 
+test("a contract or owners file that is not valid on the default branch stops the review", async () => {
+  // Left out, its files would fall to other owners and could read as signed. The CLI refuses
+  // the same way.
+  const contract = github();
+  contract.files.set(`main:${PATH}`, "{}");
+  await assert.rejects(
+    readReview(contract, 7),
+    /^Error: Cannot decide signatures: \.seam\/contracts\/plan-card\.json is not valid on the base branch\.$/,
+  );
+  const owners = github();
+  owners.files.set("main:.seam/owners.json", "{}");
+  await assert.rejects(
+    readReview(owners, 7),
+    /\.seam\/owners\.json is not valid on the base branch/,
+  );
+});
+
 test("signing posts an approving review on the head commit, and the group then reads signed", async () => {
   const fake = github("ana");
   const after = await sign(fake, 7, HEAD);
