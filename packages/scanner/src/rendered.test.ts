@@ -29,6 +29,9 @@ const cards: Record<string, string> = {
     <button data-seam-part="action" aria-label="Choose Pro">Choose</button>
     <span data-seam-part="title" aria-hidden="true">Hidden</span>
   </article>`,
+  // Code nobody has marked up for Seam, as in a library someone else owns.
+  unmarked: `<button class="btn" aria-label="Save" style="box-sizing: border-box; width: 120px; height: 48px">
+    <svg class="btn__icon" width="16" height="16" style="display: block"></svg>Save</button>`,
   bare: `<article data-seam="card" data-seam-part="root" style="padding: 24px"></article>`,
 };
 
@@ -109,22 +112,31 @@ test("unsupported states never count as coverage of the default page", async () 
   ]);
 });
 
-function contract(scenarios: Scenario[], list: Requirement[] = requirements): Contract {
+function contract(
+  scenarios: Scenario[],
+  list: Requirement[] = requirements,
+  parts?: Record<string, string>,
+): Contract {
   return {
     id: "card",
     revision: 1,
-    source: { code: "card.ts", tokens: "tokens.json" },
+    source: { code: "card.ts", tokens: "tokens.json", ...(parts === undefined ? {} : { parts }) },
     owners: { appearance: ["a"], behavior: ["a"], accessibility: ["a"] },
     scenarios: scenarios.map((s) => s.id),
     requirements: list,
   };
 }
 
-function render(scenarios: Scenario[], list?: Requirement[], at = target): Promise<RenderResult> {
+function render(
+  scenarios: Scenario[],
+  list?: Requirement[],
+  at = target,
+  parts?: Record<string, string>,
+): Promise<RenderResult> {
   return renderScenarios({
     target: at,
     scenarios,
-    contracts: [{ contract: contract(scenarios, list), tokens }],
+    contracts: [{ contract: contract(scenarios, list, parts), tokens }],
   });
 }
 
@@ -133,6 +145,11 @@ const rows = (result: RenderResult) =>
 
 test("the scenario URL is target, route and the fixture name", () => {
   assert.equal(scenarioUrl("http://x.test/", scenario("good")), "http://x.test/page?fixture=good");
+  // A route's own query is kept, as a Storybook story's address needs.
+  assert.equal(
+    scenarioUrl("http://x.test", scenario("default", { route: "/iframe.html?id=button--default" })),
+    "http://x.test/iframe.html?id=button--default&fixture=default",
+  );
 });
 
 test("a card that meets every requirement passes each rendered check", async () => {
@@ -295,6 +312,41 @@ test("a button with no name fails both checks, and axe lists the rules by id", a
     result.artifacts.map((artifact) => artifact.name),
     ["card--action-name--card-unnamed.png", "card--axe-clean--card-unnamed.png"],
   );
+});
+
+test("in unmarked code, root is what the locator found and a part is found by its selector", async () => {
+  const unmarked: Requirement[] = [
+    { id: "size", kind: "min-size", part: "root", width: 44, height: 44 },
+    { id: "name", kind: "accessible-name", part: "root", pattern: "^Save$" },
+    { id: "icon", kind: "min-size", part: "icon", width: 16, height: 16 },
+    { id: "variant", kind: "min-size", part: "primary", width: 44, height: 44 },
+    { id: "label", kind: "min-size", part: "label", width: 1, height: 1 },
+  ];
+  const at = [scenario("unmarked", { locator: ".btn" })];
+  // With no selectors, only root exists.
+  assert.deepEqual(rows(await render(at, unmarked)), [
+    "size: pass | >= 44x44 | 120x48",
+    'name: pass | name matches /^Save$/ | "Save"',
+    'icon: fail | part "icon" | part "icon" not found',
+    'variant: fail | part "primary" | part "primary" not found',
+    'label: fail | part "label" | part "label" not found',
+  ]);
+  // The contract's selectors find a part inside the root, or name the root itself. One that
+  // matches nothing, or is not a selector, leaves the part unfound.
+  const parts = { icon: ".btn__icon", primary: ".btn", label: ".btn__label, [" };
+  assert.deepEqual(rows(await render(at, unmarked, target, parts)), [
+    "size: pass | >= 44x44 | 120x48",
+    'name: pass | name matches /^Save$/ | "Save"',
+    "icon: pass | >= 16x16 | 16x16",
+    "variant: pass | >= 44x44 | 120x48",
+    'label: fail | part "label" | part "label" not found',
+  ]);
+});
+
+test("a marked part wins over the contract's selector", async () => {
+  const size: Requirement[] = [{ id: "s", kind: "min-size", part: "action", width: 1, height: 1 }];
+  const result = await render([scenario("good")], size, target, { action: "h2" });
+  assert.deepEqual(rows(result), ["s: pass | >= 1x1 | 120x44"]);
 });
 
 test("the root's own name can be required, and a hidden or missing part has none", async () => {

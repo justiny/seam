@@ -86,6 +86,7 @@ Each phase card has the same fields: Goal, Depends on, Build, Exit checks and Ou
 
 - **Eight assertion kinds, not seven.** `axe` was added in P7 (ADR 0013).
 - **One assertion kind per requirement** (ADR 0006).
+- **Seam can scan code its owner has not marked** (ADR 0062). A part with no `data-seam-part` is found by the selector its contract gives it, and `root` is the element the scenario's locator found (A4). A route may hold a query string. `seam scan --build <sha>` names the build for a target with no `/seam-build.json` (A11). A token binding may carry a fallback.
 
 ## Assumptions and defaults
 
@@ -121,6 +122,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `packages/ui/demo` | The public demo's own page, script and styles. It shares no code with the local screens. |
 | `examples/checkout` | The pilot fixture app. Its padding fault was planted in P0 and fixed by the pull request P11 merges. The seven-feature long list is covered by a signed exception. |
 | `examples/reconciliation` | The v4 pilot: a payment reconciliation app on IBM Carbon React, with its own scan, review and tests. Its README has the commands. |
+| `examples/carbon-library` | A spike that points the scanner at IBM Carbon's own Storybook. Carbon's checkout and the staged workspace live in `.targets/`, which git ignores. See `docs/research/carbon-library.md`. |
 | `tokens/tokens.json` | The fixture's design tokens |
 | `schemas/` | JSON Schemas |
 | `.seam/contracts/` | Signed contracts. Change them only by pull request (INV-2). |
@@ -146,7 +148,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npm test` | Unit tests only |
 | `npx seam --version` | Run the CLI |
 | `npx seam validate` | Validate the scenario list and every contract, and check that each scenario and token a contract names exists |
-| `npx seam scan --target <url> --out <dir>` | Open each scenario in Chromium, run the rendered checks, read the stylesheets for the binding check and write one bundle. Screenshots of failures go in `<dir>/<run>/`. A bundle is never overwritten. |
+| `npx seam scan --target <url> --out <dir> [--build <sha>]` | Open each scenario in Chromium, run the rendered checks, read the stylesheets for the binding check and write one bundle. Screenshots of failures go in `<dir>/<run>/`. A bundle is never overwritten. `--build` names the commit for a target that serves no `/seam-build.json`, such as a Storybook. |
 | `npx playwright install --only-shell chromium` | One-time browser download the scanner and its tests need |
 | `npx seam index rebuild` | Rebuild `seam.db` from the bundle files in `seam-bundles/`. Both are ignored by git. |
 | `npx seam findings [--json]` | List findings and their derived state. `--offline` skips GitHub. |

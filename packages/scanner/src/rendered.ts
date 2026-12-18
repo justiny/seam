@@ -94,12 +94,30 @@ type Measurement =
  */
 function measureInPage(
   root: Element,
-  input: { requirement: MeasuredRequirement; expectedValue: string | null },
+  input: {
+    requirement: MeasuredRequirement;
+    expectedValue: string | null;
+    selectors: Record<string, string>;
+  },
 ): Measurement {
-  const find = (name: string): Element | null =>
-    root.getAttribute("data-seam-part") === name
-      ? root
-      : root.querySelector(`[data-seam-part="${name}"]`);
+  // A part is marked with data-seam-part. In code nobody has marked, it is found by the
+  // selector the contract gives it, and "root" is the element the scenario's locator found.
+  const find = (name: string): Element | null => {
+    if (root.getAttribute("data-seam-part") === name) return root;
+    const marked = root.querySelector(`[data-seam-part="${name}"]`);
+    if (marked !== null) return marked;
+    const selector = input.selectors[name];
+    if (selector !== undefined) {
+      try {
+        if (root.matches(selector)) return root;
+        const found = root.querySelector(selector);
+        if (found !== null) return found;
+      } catch {
+        // Not a selector this browser can use on an element. The part stays unfound.
+      }
+    }
+    return name === "root" ? root : null;
+  };
 
   const { requirement, expectedValue } = input;
   const part = find(requirement.part);
@@ -204,12 +222,24 @@ async function accessibleName(
   cdp: CDPSession,
   scenario: Scenario,
   part: string,
+  selector: string | undefined,
 ): Promise<string | undefined> {
+  // The same order as the measured checks: the mark, then the contract's selector, then root.
   const expression = `(() => {
     const root = document.querySelector(${JSON.stringify(scenario.locator)});
     if (root === null) return null;
     if (root.getAttribute("data-seam-part") === ${JSON.stringify(part)}) return root;
-    return root.querySelector(${JSON.stringify(`[data-seam-part="${part}"]`)});
+    const marked = root.querySelector(${JSON.stringify(`[data-seam-part="${part}"]`)});
+    if (marked !== null) return marked;
+    const selector = ${JSON.stringify(selector ?? null)};
+    if (selector !== null) {
+      try {
+        if (root.matches(selector)) return root;
+        const found = root.querySelector(selector);
+        if (found !== null) return found;
+      } catch {}
+    }
+    return ${JSON.stringify(part)} === "root" ? root : null;
   })()`;
   const { result } = await cdp.send("Runtime.evaluate", { expression });
   if (result.objectId === undefined) return undefined;
@@ -316,6 +346,7 @@ async function checkScenario(
 
     for (const { contract, tokens } of request.contracts) {
       if (!contract.scenarios.includes(scenario.id)) continue;
+      const selectors = contract.source.parts ?? {};
       for (const requirement of contract.requirements) {
         let verdict: Verdict;
         // What to photograph when the requirement fails: its part, or the whole component.
@@ -329,11 +360,17 @@ async function checkScenario(
           const measurement = await root.evaluate(measureInPage, {
             requirement,
             expectedValue: tokenValue,
+            selectors,
           });
           verdict = judge(requirement, measurement, tokenValue);
           if (!("missing" in measurement)) part = requirement.part;
         } else if (requirement.kind === "accessible-name") {
-          const name = await accessibleName(cdp, scenario, requirement.part);
+          const name = await accessibleName(
+            cdp,
+            scenario,
+            requirement.part,
+            selectors[requirement.part],
+          );
           verdict = judgeName(requirement, name);
           if (name !== undefined) part = requirement.part;
         } else if (requirement.kind === "axe") {
@@ -356,10 +393,17 @@ async function checkScenario(
           ...verdict,
         };
         if (verdict.outcome === "fail") {
-          const target =
-            part === "root" ? root : root.locator(`[data-seam-part="${part}"]`).first();
+          const marked = root.locator(`[data-seam-part="${part}"]`).first();
+          const selected = root.locator(selectors[part] ?? ":not(*)").first();
           const name = `${contract.id}--${requirement.id}--${scenario.id}.png`;
-          const shot = (await target.count()) > 0 ? target : root;
+          const shot =
+            part === "root"
+              ? root
+              : (await marked.count()) > 0
+                ? marked
+                : (await selected.count().catch(() => 0)) > 0
+                  ? selected
+                  : root;
           result.artifacts.push({ name, data: await shot.screenshot({ animations: "disabled" }) });
           observation.evidence = name;
         }

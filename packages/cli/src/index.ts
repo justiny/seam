@@ -257,8 +257,9 @@ function printErrors(command: string, errors: readonly ValidationError[]): CliRe
 }
 
 async function scanCommand(args: readonly string[], cwd: string): Promise<CliResult> {
-  const usage = "Usage: seam scan --target <url> --out <dir> [--runner <name>] [--latest <dir>]";
-  let values: { target?: string; out?: string; runner?: string; latest?: string };
+  const usage =
+    "Usage: seam scan --target <url> --out <dir> [--runner <name>] [--latest <dir>] [--build <sha>]";
+  let values: { target?: string; out?: string; runner?: string; latest?: string; build?: string };
   try {
     ({ values } = parseArgs({
       args: [...args],
@@ -267,6 +268,7 @@ async function scanCommand(args: readonly string[], cwd: string): Promise<CliRes
         out: { type: "string" },
         runner: { type: "string" },
         latest: { type: "string" },
+        build: { type: "string" },
       },
       allowPositionals: false,
     }));
@@ -308,6 +310,7 @@ async function scanCommand(args: readonly string[], cwd: string): Promise<CliRes
     fetchJson,
     render: renderScenarios,
     ...(latest === undefined ? {} : { latest }),
+    ...(values.build === undefined ? {} : { build: values.build }),
   });
   if (!result.ok) return printErrors("seam scan", result.errors);
 

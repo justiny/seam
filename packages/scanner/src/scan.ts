@@ -37,6 +37,11 @@ export interface ScanOptions {
   /** Runs the rendered checks. Injected so tests can run without a browser. */
   render: Render;
   /**
+   * The commit the target was built from, for a target that cannot say so itself, such as a
+   * Storybook built from another repo. Left out, the target is asked at /seam-build.json.
+   */
+  build?: string;
+  /**
    * Contract revisions on the default branch, when the scan is of a deployed build. A newer
    * or unknown contract there marks the bundle `rollout: pending`.
    */
@@ -67,6 +72,11 @@ function rolloutPending(
 }
 
 async function buildSha(options: ScanOptions): Promise<string | ScanResult> {
+  if (options.build !== undefined) {
+    return /^[0-9a-f]{40}$/.test(options.build)
+      ? options.build
+      : fail("scan/build-invalid", "--build must be a full commit SHA: 40 hex characters");
+  }
   const url = targetUrl(options.target, "/seam-build.json");
   let body: unknown;
   try {

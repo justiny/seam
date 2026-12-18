@@ -90,6 +90,16 @@ test("the build file is read from the target, with or without a trailing slash",
   assert.equal(targetUrl("http://example.test//", "/checkout"), "http://example.test/checkout");
 });
 
+test("a stated build is used without asking the target, and has to be a full SHA", async () => {
+  const fetchJson = async () => {
+    throw new Error("a Storybook has no build file");
+  };
+  const stated = await scan(options({ fetchJson, build: "c".repeat(40) }));
+  assert.equal(stated.ok && stated.bundle.inputs.build, "c".repeat(40));
+  const short = await scan(options({ fetchJson, build: "a2cee90" }));
+  assert.deepEqual(short.ok ? [] : short.errors.map((error) => error.code), ["scan/build-invalid"]);
+});
+
 test("a scan fails without a bundle when the build is unknown", async () => {
   const code = async (fetchJson: ScanOptions["fetchJson"]) => {
     const result = await scan(options({ fetchJson }));

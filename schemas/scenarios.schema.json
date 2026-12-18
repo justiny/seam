@@ -11,9 +11,9 @@
     "properties": {
       "id": { "$ref": "#/$defs/slug" },
       "route": {
-        "description": "Path on the target, starting with a slash and without a query string.",
+        "description": "Path on the target, starting with a slash. It may hold a query string, as a Storybook story address does. The fixture name is added to it.",
         "type": "string",
-        "pattern": "^/[^?#]*$"
+        "pattern": "^/[^#]*$"
       },
       "locator": {
         "description": "CSS selector that matches the component root exactly once.",

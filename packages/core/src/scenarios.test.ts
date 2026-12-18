@@ -45,9 +45,9 @@ test("each field is checked", () => {
   const { theme: _theme, ...withoutTheme } = scenario;
   assert.deepEqual(codes([withoutTheme]), ["schema/required /0/theme"]);
   assert.deepEqual(codes([{ ...scenario, viewport: "wide" }]), ["schema/pattern /0/viewport"]);
-  assert.deepEqual(codes([{ ...scenario, route: "/checkout?fixture=plans" }]), [
-    "schema/pattern /0/route",
-  ]);
+  // A query is allowed, as in a Storybook story's address. A fragment is not.
+  assert.deepEqual(codes([{ ...scenario, route: "/iframe.html?id=button--default" }]), []);
+  assert.deepEqual(codes([{ ...scenario, route: "/checkout#plans" }]), ["schema/pattern /0/route"]);
   assert.deepEqual(codes([{ ...scenario, theme: "sepia" }]), ["schema/enum /0/theme"]);
   assert.deepEqual(codes([{ ...scenario, observed: "20px" }]), [
     "schema/additionalProperties /0/observed",

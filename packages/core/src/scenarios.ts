@@ -19,7 +19,7 @@ export function scenarioUrl(target: string, scenario: Scenario): string {
 
 export interface Scenario {
   id: string;
-  /** Path on the target, without a query string. */
+  /** Path on the target. It may hold a query string, and the fixture name is added to it. */
   route: string;
   /** CSS selector for the component root. */
   locator: string;

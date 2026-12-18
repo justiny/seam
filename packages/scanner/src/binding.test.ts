@@ -73,11 +73,24 @@ test("another token fails and is named as a token", () => {
   );
 });
 
-test("a token wrapped in something else is a literal", () => {
+test("a fallback still goes through the token (ADR 0062)", () => {
+  assert.equal(check(rule("padding: var(--space-6, 24px);")), "pass | space.6 | card.css:3");
   assert.equal(
-    check(rule("padding: var(--space-6, 24px);")),
-    "fail | literal var(--space-6, 24px) | card.css:3",
+    check(rule("padding: var(--space-6, var(--space-5, 1rem));")),
+    "pass | space.6 | card.css:3",
   );
+  assert.equal(
+    check(rule("padding: var(--space-5, 24px);")),
+    "fail | other token space.5 | card.css:3",
+  );
+  // Two values side by side are not one token, with or without fallbacks.
+  assert.equal(
+    check(rule("padding: var(--space-6, 24px) var(--space-6, 24px);")),
+    "fail | literal var(--space-6, 24px) var(--space-6, 24px) | card.css:3",
+  );
+});
+
+test("a token wrapped in something else is a literal", () => {
   assert.equal(
     check(rule("padding: calc(var(--space-6) * 1);")),
     "fail | literal calc(var(--space-6) * 1) | card.css:3",

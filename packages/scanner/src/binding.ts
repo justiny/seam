@@ -62,11 +62,28 @@ function declarations(
   return { found, rule };
 }
 
+/**
+ * The custom property a value is, when the whole value is one `var()`. `var(--token, 16px)`
+ * still goes through the token: the fallback only applies where the token is not defined at
+ * all, and a compiled stylesheet often writes one.
+ */
+function referenced(value: string): string | undefined {
+  const match = /^var\(\s*(--[A-Za-z0-9_-]+)\s*(\)|,)/.exec(value);
+  if (match === null) return undefined;
+  // The first var( has to close at the very end, so `var(--a, 1px) var(--b)` is not one.
+  let depth = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    if (value[index] === "(") depth += 1;
+    if (value[index] === ")") depth -= 1;
+    if (depth === 0 && index > 3) return index === value.length - 1 ? match[1] : undefined;
+  }
+  return undefined;
+}
+
 /** What a declared value is, compared with the custom property the token compiles to. */
 function classify(value: string, expected: string, tokens: Tokens): string | undefined {
-  const reference = /^var\(\s*(--[A-Za-z0-9_-]+)\s*\)$/.exec(value);
-  if (reference === null) return `literal ${value}`;
-  const [, property] = reference;
+  const property = referenced(value);
+  if (property === undefined) return `literal ${value}`;
   if (property === tokenCustomProperty(expected)) return undefined;
   const other = tokenNames(tokens).find((name) => tokenCustomProperty(name) === property);
   return `other token ${other ?? property}`;

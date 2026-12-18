@@ -49,6 +49,7 @@ Every phase must keep these true. A change that breaks one is wrong even if its 
 
 - **Eight assertion kinds, not seven.** `axe` was added in P7 (ADR 0013).
 - **One assertion kind per requirement** (ADR 0006).
+- **Seam can scan code its owner has not marked** (ADR 0062). A part with no `data-seam-part` is found by the selector its contract gives it, and `root` is the element the scenario's locator found (A4). A route may hold a query string. `seam scan --build <sha>` names the build for a target with no `/seam-build.json` (A11). A token binding may carry a fallback.
 
 ## Card format
 
