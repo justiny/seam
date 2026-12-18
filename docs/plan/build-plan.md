@@ -45,7 +45,12 @@ Every phase must keep these true. A change that breaks one is wrong even if its 
 | Owner group | A concern: appearance, behavior or accessibility. Each lists GitHub logins, and one person can hold several. Concerns replace job titles. |
 | Signature | An approving review from a listed owner, on the current head commit |
 
-### Card format
+### Changes to the plan since it was written
+
+- **Eight assertion kinds, not seven.** `axe` was added in P7 (ADR 0013).
+- **One assertion kind per requirement** (ADR 0006).
+
+## Card format
 
 Each phase card has the same fields: Goal, Depends on, Build, Exit checks and Out of scope. Paths are relative to the repo root.
 
@@ -86,18 +91,18 @@ The phases rely on these. A default can change, and the phase that owns it recor
 
 | ID | Default | Status |
 | --- | --- | --- |
-| A1 | The pilot target is a fixture app inside the Seam repo at `examples/checkout`, with one `PlanCard` component. A real repo can replace it later. | Default. The pilot choice is OPEN. |
+| A1 | The pilot target is a fixture app inside the Seam repo at `examples/checkout`, with one `PlanCard` component. A real repo can replace it later. | Decided (ADR 0001) |
 | A2 | TypeScript on the current Node LTS, ES modules, npm workspaces | Default |
 | A3 | The fixture styles with plain CSS. Tokens live in `tokens/tokens.json` and compile to CSS custom properties. | Default |
 | A4 | A component root carries `data-seam="<id>"` and each part carries `data-seam-part="<name>"`. | Default |
 | A5 | JSON Schema validates contracts, scenarios, bundles and model output. | Decided |
 | A6 | Playwright renders in Chromium only, with bundled fonts and motion disabled. | Default |
 | A7 | Scan bundles are kept on an orphan branch named `seam-bundles`. Screenshots are saved only for failing observations. | Default. Was an open decision. |
-| A8 | The repo is public. Hosted runners are then free and branch protection works on GitHub Free. A private repo needs GitHub Pro. | Default. OPEN in the main doc. |
+| A8 | The repo is public. Hosted runners are then free and branch protection works on GitHub Free. A private repo needs GitHub Pro. | Decided (ADR 0004) |
 | A9 | The Spark is not a runner while the repo is public. It becomes an option if the repo goes private. | Follows A8 |
 | A10 | The UI is plain custom elements with no framework and no bundler. | Default. Lit is the alternative. |
 | A11 | The deployed build serves `/seam-build.json` with its commit SHA. | Default |
-| A12 | The runner for the model step is chosen in P18. | OPEN |
+| A12 | The runner for the model step is chosen in P18. | Decided: Claude Code in headless mode (ADR 0023) |
 
 ## Phase map
 
@@ -190,6 +195,7 @@ Some phases can run side by side. P6 can run beside P5. P10 can start once P2 ex
 | `largest-text` | `part`, `than` | The part's font size exceeds each part in `than` |
 | `accessible-name` | `part`, `pattern` | The part's accessible name matches the pattern |
 | `manual` | `statement` | A named person has attested to it for this contract revision |
+| `axe` | none | axe-core reports no violation inside the component root. Added in P7 (ADR 0013). |
 
 ### P3 · Scenarios and tokens
 
@@ -296,6 +302,8 @@ Some phases can run side by side. P6 can run beside P5. P10 can start once P2 ex
 | `verified` | A later bundle passes it on a build that contains the merged change |
 | `excepted` | A signed entry in the contract's `exceptions` covers the key |
 | `dismissed` | A signed entry in `.seam/dismissed.json` marks it a measurement error, with a reason |
+
+A dismissal changes how a finding is listed. It does not close it in the sense of INV-7: the gate never reads `.seam/dismissed.json`, so a dismissed failure still blocks.
 
 ## Stage 3: Pipeline
 
@@ -575,4 +583,4 @@ v0 detects and drafts. These four phases let agents carry intent through to code
 - **Exit checks:**
   - The script runs from a clean clone to a verified finding. Signatures are the only manual steps.
   - Justin has reviewed the outline.
-- **Out of scope:** hosting a public demo.
+- **Out of scope:** hosting a public demo. Hosted demos came later, outside this card (ADRs 0036, 0046 and 0057).

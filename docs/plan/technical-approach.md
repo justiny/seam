@@ -131,7 +131,7 @@ GitHub Actions is cheap at this size and gets expensive with volume. The nightly
 
 GitHub announced a $0.002 per minute charge for self-hosted runners in December 2025 and postponed it with no new date ([GitHub changelog](https://github.blog/changelog/2025-12-16-coming-soon-simpler-pricing-and-a-better-experience-for-github-actions/)). Pricing was read on 2026-12-10 from stored copies of both pages.
 
-The plan that follows: pull request checks run on hosted runners inside the included usage, and the nightly sweep runs on the Spark. Keep a self-hosted runner off any public repo that accepts outside pull requests, because those jobs would run on your hardware.
+The plan that follows: pull request checks run on hosted runners inside the included usage, and the nightly sweep was to run on the Spark. The repo is public (ADR 0004), so the sweep runs on a hosted runner instead and the Spark is not a runner (A9 in the build plan). Keep a self-hosted runner off any public repo that accepts outside pull requests, because those jobs would run on your hardware.
 
 ## MCP server
 
@@ -185,12 +185,12 @@ The shortest path to a demo is phases 0 to 11 and the model step. It runs in a t
 
 ## Open dec&#32;&#32;
 
-- [ ] Contract schema: which fields v0 carries. Everything else reads this file, so it comes first.
-- [ ] Which repo, component and design reference to try it on, and who reviews. Altitude is a candidate.
-- [ ] Public or private repo. This sets the Actions cost and whether the Spark can safely be a runner. A private repo also needs GitHub Pro for the required check.
-- [ ] Lit or plain custom elements for the web components.
-- [ ] Claude Code headless or the Agent SDK for model steps.
-- [ ] Where scan bundles are kept and for how long: CI artifacts, a branch, or a folder on the Spark.
+- [x] Contract schema: which fields v0 carries. Everything else reads this file, so it comes first. Decided in ADR 0007.
+- [x] Which repo, component and design reference to try it on, and who reviews. Altitude is a candidate. Decided: the checkout fixture in this repo (ADR 0001), reviewed by Justin alone (ADR 0005).
+- [x] Public or private repo. This sets the Actions cost and whether the Spark can safely be a runner. A private repo also needs GitHub Pro for the required check. Decided: public (ADR 0004).
+- [x] Lit or plain custom elements for the web components. Decided: plain custom elements (ADR 0018).
+- [x] Claude Code headless or the Agent SDK for model steps. Decided: Claude Code headless (ADR 0023).
+- [x] Where scan bundles are kept and for how long: CI artifacts, a branch, or a folder on the Spark. Decided: the `seam-bundles` branch (ADR 0016).
 
 ## Sources
 

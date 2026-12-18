@@ -1,5 +1,7 @@
 # 0036 · Let visitors try a review on GitHub Pages
 
+Status: Accepted. The demo this describes was rebuilt by [ADR 0054](0054-demo-decision-flow.md), which also removed the Research view.
+
 ## Decision
 
 Publish a guided, fictional checkout review at [the demo URL](https://justiny.github.io/seam/demo/) through the existing Pages workflow after merge. The root still serves the checkout fixture that the deployment scanner checks. The build identity, Pages permissions and deployment triggers stay the same.

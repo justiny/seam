@@ -6,7 +6,7 @@ A preserved review can establish who signed. Shared understanding, freedom to ch
 
 ## Decision
 
-Start with a [private CLI report](../research/pilot-report.md) over human-coded simulated tasks. Derive assignments from the frozen schedule, preserve missingness by measure and compare within pairs. Keep conflicting signals visible. The command has no model, network, archive or signing dependency at runtime for its calculations. It never changes a decision or grants authority.
+Start with a [private CLI report](../research/research-report.md) over human-coded simulated tasks. Derive assignments from the frozen schedule, preserve missingness by measure and compare within pairs. Keep conflicting signals visible. The command has no model, network, archive or signing dependency at runtime for its calculations. It never changes a decision or grants authority.
 
 ## Consequences
 

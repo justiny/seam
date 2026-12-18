@@ -59,3 +59,5 @@ Give someone unfamiliar with Seam a seeded checkout example. Ask them to find an
 This walkthrough checks usability. Keep it separate from the [pilot protocol](../research/pilot-protocol.md) and its independent responses. It cannot establish that Seam improves decision quality.
 
 Defer interactive canvas selection, generated tradeoff analysis, new decision storage and quality dashboards. Revisit them when a walkthrough or study identifies a specific question the existing evidence cannot answer.
+
+Decision storage did not stay deferred. [ADR 0033](../adr/0033-decision-durability.md) added it in the next pull request, as local files under `seam-decisions/`.

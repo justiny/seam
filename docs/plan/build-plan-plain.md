@@ -97,7 +97,7 @@ A demo does not need all 24 steps. Steps 0 to 11 and step 18 show the core idea 
 
 - Connections to Figma, Claude Design and Slack
 - Team features such as ownership pages, queues and rollout tracking
-- Sign-in and hosting. The first version runs on one computer.
+- Sign-in and hosting. The first version runs on one computer. A public demo with fictional data was hosted later (ADRs 0036, 0046 and 0057).
 - Automatic drafting of agreements from an existing product
 - Any AI that changes code. That arrives in step 21.
 
@@ -115,6 +115,6 @@ Three things would count as a yes:
 
 ## Decisions still needed
 
-- [ ] Which product and component to test on. The plan starts with the practice app, and a real one can replace it.
-- [ ] Who reviews. One person can run the whole trial, but that tests the machinery and not the teamwork.
-- [ ] Whether the project is public or private. Public costs nothing to run. Private needs a paid GitHub plan.
+- [x] Which product and component to test on. The plan starts with the practice app, and a real one can replace it. Decided: the practice app (ADR 0001).
+- [x] Who reviews. One person can run the whole trial, but that tests the machinery and not the teamwork. Decided: one person, Justin (ADR 0005).
+- [x] Whether the project is public or private. Public costs nothing to run. Private needs a paid GitHub plan. Decided: public (ADR 0004).

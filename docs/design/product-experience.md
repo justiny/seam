@@ -13,6 +13,8 @@ This is a proposed experience for the checkout pilot. It applies the [experience
 | History | Activity | How did we arrive here? |
 | Agreements | Requirements and ownership across existing views | What have we promised and who can change it? |
 
+The Today column gives the names in use when this was written. The screens now carry the Destination names, and the agreement view exists ([ADR 0043](../adr/0043-current-agreement.md)).
+
 Start with an agreement view reachable from a requirement. Promote it to a separate navigation item if people need to browse commitments across components. Keep existing links working as labels evolve.
 
 ## 1. Find the work

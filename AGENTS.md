@@ -13,9 +13,21 @@ The plan lives in `docs/plan/`:
 - `docs/plan/build-plan.md` — rules, invariants, phase cards P0 to P23
 - `docs/plan/build-plan-plain.md` — the same plan in plain language
 
-Where the files disagree, `docs/plan/build-plan.md` wins. Two known differences: contract rules use the seven typed assertion kinds from phase P2, not the free-text `rule` strings in the addendum sample, and findings have five derived states, not four.
+Where the files disagree, `docs/plan/build-plan.md` wins. Two known differences: contract rules use the eight typed assertion kinds from phase P2 (seven at first, then `axe` in ADR 0013), not the free-text `rule` strings in the addendum sample, and findings have five derived states, not four.
 
-The sections below from "Working rules" to "Assumptions and defaults" are copied from `docs/plan/build-plan.md`. If they drift from that file, that file wins; fix this one.
+## Where the project stands
+
+Phases P0 to P23 are done. The build plan has no card for anything later. Work since then is recorded in ADRs 0033 to 0059, and each ADR governs its own change:
+
+- Decision durability and automation resilience (ADRs 0033 and 0034), and the research foundations (ADR 0035).
+- The v3 visual redesign: one dark theme across the existing screens (ADRs 0037 to 0045, tightened in 0055).
+- The v4 pilot: a payment reconciliation app built on IBM Carbon, outside the checkout fixture (ADRs 0047 to 0053).
+- Hosted demos on GitHub Pages and Cloudflare Pages (ADRs 0036, 0046, 0054, 0056 and 0057).
+- The demo's compare view, the large-day study and findings folded by shared measurement (ADRs 0058 and 0059, and `docs/research/large-day.md`).
+
+The labels "V3.n" and "V4.n" in commit subjects and a few docs are the order of pull requests inside those two efforts. V3.1 to V3.8 are ADRs 0038 to 0045. V4.1 to V4.8 are ADRs 0047 to 0053 and 0056. They are not phases, and no plan file defines them.
+
+The sections below named "Working rules", "Invariants", "Glossary", "Card format", "Changes to the plan since it was written" and "Assumptions and defaults" are copied from `docs/plan/build-plan.md`, where "Working rules" is headed "How to use this plan". If they drift from that file, that file wins; fix this one.
 
 ## How we work
 
@@ -81,18 +93,18 @@ The phases rely on these. A default can change, and the phase that owns it recor
 
 | ID | Default | Status |
 | --- | --- | --- |
-| A1 | The pilot target is a fixture app inside the Seam repo at `examples/checkout`, with one `PlanCard` component. A real repo can replace it later. | Default. The pilot choice is OPEN. |
+| A1 | The pilot target is a fixture app inside the Seam repo at `examples/checkout`, with one `PlanCard` component. A real repo can replace it later. | Decided (ADR 0001) |
 | A2 | TypeScript on the current Node LTS, ES modules, npm workspaces | Default |
 | A3 | The fixture styles with plain CSS. Tokens live in `tokens/tokens.json` and compile to CSS custom properties. | Default |
 | A4 | A component root carries `data-seam="<id>"` and each part carries `data-seam-part="<name>"`. | Default |
 | A5 | JSON Schema validates contracts, scenarios, bundles and model output. | Decided |
 | A6 | Playwright renders in Chromium only, with bundled fonts and motion disabled. | Default |
 | A7 | Scan bundles are kept on an orphan branch named `seam-bundles`. Screenshots are saved only for failing observations. | Default. Was an open decision. |
-| A8 | The repo is public. Hosted runners are then free and branch protection works on GitHub Free. A private repo needs GitHub Pro. | Default. OPEN in the main doc. |
+| A8 | The repo is public. Hosted runners are then free and branch protection works on GitHub Free. A private repo needs GitHub Pro. | Decided (ADR 0004) |
 | A9 | The Spark is not a runner while the repo is public. It becomes an option if the repo goes private. | Follows A8 |
 | A10 | The UI is plain custom elements with no framework and no bundler. | Default. Lit is the alternative. |
 | A11 | The deployed build serves `/seam-build.json` with its commit SHA. | Default |
-| A12 | The runner for the model step is chosen in P18. | OPEN |
+| A12 | The runner for the model step is chosen in P18. | Decided: Claude Code in headless mode (ADR 0023) |
 
 ## Repo layout and commands
 
@@ -106,20 +118,26 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `packages/server` | Local read API |
 | `packages/ui` | Seam's own screens |
 | `packages/mcp` | MCP server |
+| `packages/ui/demo` | The public demo's own page, script and styles. It shares no code with the local screens. |
 | `examples/checkout` | The pilot fixture app. Its padding fault was planted in P0 and fixed by the pull request P11 merges. The seven-feature long list is covered by a signed exception. |
+| `examples/reconciliation` | The v4 pilot: a payment reconciliation app on IBM Carbon React, with its own scan, review and tests. Its README has the commands. |
 | `tokens/tokens.json` | The fixture's design tokens |
 | `schemas/` | JSON Schemas |
 | `.seam/contracts/` | Signed contracts. Change them only by pull request (INV-2). |
 | `.seam/scenarios.json` | The scenario list. The same rule applies. |
 | `.seam/owners.json` | Who signs signed files that no contract owns, and whether one person may count for several groups. It also lists machine accounts under `agents`. The same rule applies. |
 | `.seam/rules/` | Delegation rules: what a machine account may do without a signature each time. Signed by the people each file names. Deleting a file revokes it. The same rule applies. |
-| `.seam/attestations/` | A person's record of a hand test, per manual requirement. The same rule applies. Never write one on a person's behalf. |
+| `.seam/attestations/` | A person's record of a hand test, per manual requirement. The folder does not exist until the first attestation is signed. The same rule applies. Never write one on a person's behalf. |
+| `.seam/pilots/reconciliation/` | The v4 pilot's contract and scenario list. The same rule applies. |
 | `.seam/agents/draft-proposal/` | The model step's prompt, output schema and tool allowlist. The same rule applies. |
 | `.seam/agents/intent-to-contract/` | The intent step's prompt, output schema and tool allowlist. The same rule applies. |
 | `evals/intent-to-contract/` | Eight sentences for the intent step, and the pinned contract they run against. |
 | `.seam/agents/implement/` | The coding agent's prompt, output schema and tool allowlist. The same rule applies. |
 | `evals/draft-proposal/` | Six cases for the model step, run with `npx seam draft eval`. |
+| `evals/implement/` | A README for the coding agent's four cases. The cases live in `packages/cli/src/implement-eval.test.ts`. |
 | `docs/adr/` | Decision records, numbered in order |
+| `seam-decisions/` | Saved reviews and proposals from the local screens. Ignored by git. |
+| `wrangler.jsonc`, `dist-cloudflare/` | The Cloudflare Pages settings and its build output. The output is ignored by git. |
 
 | Command | What it does |
 | --- | --- |
@@ -138,7 +156,8 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `demo/run.sh ["<intent>"]` | Run the whole loop on the live repo: intent, signed requirement, agent fix, verified finding. It opens and merges real pull requests and waits for two signatures. A real write: ask first. `--check` only checks that the run can start, and writes nothing. |
 | `npx seam pull` | Fetch deployed-scan bundles from the `seam-bundles` branch into `seam-bundles/` and rebuild the index. |
 | `npx seam serve [--port <n>]` | Start the local read API and UI on `127.0.0.1:4174`. It answers this machine only. |
-| Open `http://127.0.0.1:4174/drift.html`, `/ledger.html` or `/lenses.html` | With `seam serve` running: the Findings, History and Components screens. Components saves proposals to `seam-proposals/`, which git ignores. |
+| Open `http://127.0.0.1:4174/` | With `seam serve` running: the Overview screen. |
+| Open `http://127.0.0.1:4174/drift.html`, `/ledger.html` or `/lenses.html` | With `seam serve` running: the Findings, History and Components screens. A requirement links to `/agreement.html`, the current agreement for its component. Components saves proposals to `seam-proposals/`, which git ignores. |
 | Open `http://127.0.0.1:4174/contract.html` | With `seam serve` running: the Reviews screen. Review a pull request that changes a signed file. Sign and Decline post a real review on GitHub as the token's owner, and Publish opens a real pull request. Do not press them in a check without asking first. |
 | Open `http://127.0.0.1:4174/dev/components.html` | With `seam serve` running: every base UI element in each state. |
 | `npx seam draft input <finding>` | Print what the model step reads about one open finding. |
@@ -157,7 +176,16 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npx seam implement publish <finding> <file>` | Check a change, then open a pull request with the bot token in `SEAM_BOT_TOKEN`. Two attempts per finding. A real write: ask first. |
 | `npx seam implement status <finding>` | Where each attempt stands, from the scan's check on it. Exits 1 when an attempt failed. |
 | `npx seam-mcp` | Start the MCP server for the checkout in the current folder, over stdio. Four tools: `get_contract`, `list_drift`, `list_usages`, `draft_proposal`. Publishing a draft needs a bot's token in `SEAM_BOT_TOKEN` and opens a real pull request. |
+| `npx seam research report <file>` | Summarize a private, human-coded pilot export. Offline, and it stores nothing. See `docs/research/research-report.md`. |
+| `node --test packages/cli/src/implement-eval.test.ts` | Run the coding agent's four cases against reference edits. Add `--live` and drop `--test` to call the real model: four calls. |
 | `npx seam tokens resolve <name>` | Print a token's value and the tokens revision |
 | `npm run build --workspace seam-example-checkout` | Build the fixture into `examples/checkout/dist` |
+| `npm run build:pages` | Build the fixture and add the demo under `demo/`, as the GitHub Pages workflow does |
+| `npm run build:cloudflare` | Build `dist-cloudflare/`: the demo at the root and the Carbon pilot under `pilot/` |
+| `npm run large-day` | Load a fictional large company into the real screens on `127.0.0.1:4190` |
+| `npm run pilot` | Build and serve the reconciliation pilot |
+| `npm run pilot:scan` | Scan the reconciliation pilot and write its evidence |
+| `npm run pilot:review` | Build the pilot's offline review folder |
+| `npm run pilot:snapshot` | Rewrite the pilot's public snapshot file |
 
 Node runs the TypeScript in `packages/` directly, so there is no build step for them. Relative imports end in `.ts`. Tests sit beside the code as `*.test.ts`. The `any` type is a lint error.

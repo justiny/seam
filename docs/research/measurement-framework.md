@@ -1,6 +1,6 @@
 # Measuring a shared decision
 
-Draft for review · [Hypotheses](hypotheses.md) · [Pilot protocol](pilot-protocol.md) · [Offline pilot report](pilot-report.md)
+Draft for review · [Hypotheses](hypotheses.md) · [Pilot protocol](pilot-protocol.md) · [Offline pilot report](research-report.md)
 
 The unit of observation is one pair working on one case. The unit of comparison is the pair. A person's contribution can matter without being individually scored or ranked.
 
