@@ -170,7 +170,7 @@ test("inspect a requirement, follow its commit and return to the selected lens",
   await page.reload();
   assert.equal(await page.locator("#requirement").inputValue(), "features-max");
   const text = await page.locator("seam-agreement").innerText();
-  assert.match(text, /Passed/);
+  assert.match(text, /Pass\n/);
   assert.match(text, /Unverified · fixture missing/);
   assert.match(text, /token-swap/);
   for (const width of [1280, 390]) {
@@ -215,8 +215,8 @@ test("stale, pending and unrelated scans cannot verify a requirement, and absent
     await page.waitForSelector("seam-agreement[ready]");
     if (mode === "missing") await page.getByText(/Capture unavailable/).waitFor();
     const text = await page.locator("seam-agreement").innerText();
-    assert.doesNotMatch(text, /Passed|Back to Findings/, mode);
-    assert.match(text, mode === "missing" ? /Failed/ : /Unverified/, mode);
+    assert.doesNotMatch(text, /Pass\n|Back to Findings/, mode);
+    assert.match(text, mode === "missing" ? /Fail\n/ : /Unverified/, mode);
     await page.close();
   }
 });
@@ -304,7 +304,7 @@ test("a patch from the form still validates after it is applied to the contract"
   assert.ok(file !== undefined);
   assert.equal(
     await page.locator("seam-lenses [role=status]").textContent(),
-    `Saved as seam-proposals/${file}. The patched contract is valid at revision ${contract.revision + 1}. Nothing signed has changed.`,
+    `Saved as seam-proposals/${file}. The patched agreement is valid at revision ${contract.revision + 1}. Nothing signed has changed.`,
   );
 
   // The saved file, read back and applied by hand, gives a valid contract.
@@ -427,7 +427,7 @@ test("Code marks only the line a check recorded", async () => {
 
   const code = page.locator('[data-source="examples/checkout/src/components/PlanCard.ts"]');
   assert.deepEqual(await code.locator("p.seam-muted").allTextContents(), [
-    "The contract names createPlanCard in this file.",
+    "The agreement names createPlanCard in this file.",
     "No check recorded a line in this file.",
   ]);
   assert.equal(await code.locator("li.seam-code-marked").count(), 0);
@@ -581,6 +581,20 @@ test("an unavailable component offers a way back to a real component", async () 
   await page.close();
 });
 
+test("an agreement link without a component explains itself and offers Components", async () => {
+  const page = await browser.newPage();
+  await page.goto(`${await serve(sampleRoot())}/agreement.html`);
+  await page.waitForSelector("seam-agreement[ready]");
+  await page.getByRole("heading", { name: "No component chosen" }).waitFor();
+  assert.doesNotMatch(await page.locator("seam-agreement").innerText(), /Error/);
+  assert.match(await page.locator("[data-breadcrumb]").innerText(), /Components \/ Agreement$/i);
+  assert.deepEqual(await violations(page), []);
+  assert.deepEqual(await smallTargets(page), []);
+  await page.getByRole("link", { name: "Available components" }).press("Enter");
+  await page.waitForSelector("seam-lenses[ready]");
+  await page.close();
+});
+
 test("Structure follows the selected scenario without replacing the local proposal", async () => {
   const page = await open(await serve(sampleRoot()), "?lens=structure", {
     width: 320,
@@ -650,7 +664,12 @@ test("the component summary and rows agree on stale, ambiguous, pending and exce
     );
     if (mode === "exception") {
       assert.match(summary, /1 failed.*signed exception/);
-      assert.equal(await page.locator(".seam-scenario-results seam-status[state=fail]").count(), 1);
+      // The row reads as it does on Findings. The summary still counts the failure.
+      assert.equal(
+        await page.locator(".seam-scenario-results seam-status[state=excepted]").count(),
+        1,
+      );
+      assert.equal(await page.locator(".seam-scenario-results seam-status[state=fail]").count(), 0);
     }
     if (mode === "pending") assert.ok(summary.includes(`${eligible} awaiting rollout`));
     if (mode === "duplicate") assert.ok(summary.includes(`${IDS.length + 1} unverified`));
@@ -693,7 +712,7 @@ test("agreement selection keeps the scenario, return path and signed exception i
   await page.waitForSelector("seam-agreement[ready]");
   const results = page.locator(".agreement-result");
   assert.equal(await results.first().getAttribute("data-scenario"), "checkout-long-list");
-  assert.equal(await results.first().locator("seam-status").textContent(), "Failed");
+  assert.equal(await results.first().locator("seam-status").textContent(), "Excepted");
   assert.equal(await results.first().locator(".agreement-exception").count(), 1);
   assert.equal(await results.last().locator(".agreement-exception").count(), 0);
   assert.equal(

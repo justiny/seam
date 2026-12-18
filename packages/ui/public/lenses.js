@@ -22,7 +22,7 @@ const KINDS = {
   "largest-text": "Largest text",
   "accessible-name": "Accessible name",
   axe: "axe",
-  manual: "Hand test",
+  manual: "Manual check",
 };
 
 /** What a form field is called, by the requirement field it edits. */
@@ -49,7 +49,8 @@ const uid = (prefix) => `${prefix}-${++nextId}`;
  */
 const fact = (term, value) => el("div", {}, [el("dt", {}, [term]), el("dd", {}, [value])]);
 
-/** One result per signed requirement and scenario. An exception still represents a failure.
+/** One result per signed requirement and scenario. An exception still counts as a failure;
+ * its row reads Excepted, as the finding does.
  * @param {LensesData} data @param {Requirement} requirement @param {string} id */
 function result(data, requirement, id) {
   const { scan, contract } = data;
@@ -66,7 +67,7 @@ function result(data, requirement, id) {
   const time = scan && runTime(scan.run);
   let reason = "";
   if (!scenario?.checked) reason = scenario?.reason || "Scenario not checked";
-  else if (!scan || scan.revision !== contract.revision) reason = "No matching contract revision";
+  else if (!scan || scan.revision !== contract.revision) reason = "No matching agreement revision";
   else if (change && (!time || time.getTime() <= Date.parse(change.time)))
     reason = "Scan does not follow the recorded change";
   else if (!observation)
@@ -232,7 +233,7 @@ export class SeamLenses extends HTMLElement {
     );
     const header = el("header", { class: "seam-hero seam-component-header" }, [
       el("span", { class: "seam-label" }, [
-        `Component · Contract revision ${contract.revision} · ${plural(contract.requirements.length, "requirement")}`,
+        `Component · Agreement revision ${contract.revision} · ${plural(contract.requirements.length, "requirement")}`,
       ]),
       el("h1", {}, [contract.id]),
       summary(data, [...results.values()].flat()),
@@ -252,7 +253,7 @@ export class SeamLenses extends HTMLElement {
     if ((contract.outOfScope ?? []).length > 0) {
       header.append(
         el("p", { class: "seam-muted" }, [
-          `Out of scope for this contract: ${(contract.outOfScope ?? []).join(", ")}.`,
+          `Out of scope for this agreement: ${(contract.outOfScope ?? []).join(", ")}.`,
         ]),
       );
     }
@@ -263,7 +264,7 @@ export class SeamLenses extends HTMLElement {
     });
     const canvas = el("section", { "data-label": "Canvas", class: "seam-stack-6" });
     const tabs = new SeamTabs();
-    tabs.setAttribute("label", "Lenses");
+    tabs.setAttribute("label", "Views");
     tabs.append(
       canvas,
       el("section", { "data-label": "Structure", class: "seam-structure" }, [
@@ -406,7 +407,7 @@ export class SeamLenses extends HTMLElement {
     };
 
     if (!data.scenarios.length) {
-      panel.append(el("p", { class: "seam-notice" }, ["This contract names no scenario."]));
+      panel.append(el("p", { class: "seam-notice" }, ["This agreement names no scenario."]));
     }
     /** @type {LensesData["scenarios"][number] | undefined} */
     let current;
@@ -513,7 +514,7 @@ export class SeamLenses extends HTMLElement {
       r.id,
       r.expected,
       r.observed,
-      el("seam-status", { state: r.state }),
+      el("seam-status", { state: r.excepted ? "excepted" : r.state }),
       r.note,
     ]);
     const cells = el(
@@ -523,7 +524,7 @@ export class SeamLenses extends HTMLElement {
         el("div", { "data-scenario": r.id }, [
           el("span", { class: "seam-mono" }, [r.id]),
           el("strong", {}, [r.observed]),
-          el("seam-status", { state: r.state }),
+          el("seam-status", { state: r.excepted ? "excepted" : r.state }),
           ...(r.note ? [el("span", { class: "seam-muted" }, [r.note])] : []),
         ]),
       ),
@@ -575,7 +576,7 @@ export class SeamLenses extends HTMLElement {
   /** @param {LensesData} data */
   #code(data) {
     return [
-      el("h2", { class: "seam-section" }, ["Where the contract touches code"]),
+      el("h2", { class: "seam-section" }, ["Where the agreement touches code"]),
       el("p", { class: "seam-muted" }, [
         "A line is marked only where a check recorded it as evidence. Checks that measure the rendered page record no line.",
       ]),
@@ -585,7 +586,9 @@ export class SeamLenses extends HTMLElement {
         ]);
         if (source.symbol !== undefined) {
           section.append(
-            el("p", { class: "seam-muted" }, [`The contract names ${source.symbol} in this file.`]),
+            el("p", { class: "seam-muted" }, [
+              `The agreement names ${source.symbol} in this file.`,
+            ]),
           );
         }
         section.append(
@@ -769,7 +772,7 @@ export class SeamLenses extends HTMLElement {
           );
           return;
         }
-        status.textContent = `Saved as seam-proposals/${result.body.data.id}.json. The patched contract is valid at revision ${contract.revision + 1}. Nothing signed has changed.`;
+        status.textContent = `Saved as seam-proposals/${result.body.data.id}.json. The patched agreement is valid at revision ${contract.revision + 1}. Nothing signed has changed.`;
         await this.#saved(saved);
       } catch (error) {
         errors.replaceChildren(

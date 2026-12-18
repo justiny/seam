@@ -305,7 +305,7 @@ export class SeamContract extends HTMLElement {
         el("header", { class: "seam-hero" }, [
           el("h1", {}, ["Reviews"]),
           el("p", { class: "seam-muted" }, [
-            "A contract changes only through a pull request that each owner group signs. Review one here, and sign or decline it.",
+            "An agreement changes only through a pull request that each owner group signs. Review one here, and sign or decline it.",
           ]),
         ]),
         pulls,
@@ -375,7 +375,7 @@ export class SeamContract extends HTMLElement {
           diff.baseRevision === undefined
             ? `A new contract, at revision ${diff.headRevision ?? "unknown"}.`
             : diff.headRevision === undefined
-              ? `Removes the contract. The base is at revision ${diff.baseRevision}.`
+              ? `Removes the agreement. The base is at revision ${diff.baseRevision}.`
               : `Base revision ${diff.baseRevision}, proposed revision ${diff.headRevision}.`,
         ]),
       ]);

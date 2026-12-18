@@ -41,14 +41,20 @@ function result({ contract, scan, scenarios, observations, history }, requiremen
   if (reason || !scan || !observation) {
     row.append(note(`Unverified · ${reason}`));
   } else {
+    // The shared state keys. A failure a signed exception covers reads as it does on Findings.
+    const excepted = contract.exceptions?.some(
+      (e) => e.requirement === requirement.id && (!e.scenario || e.scenario === scenario),
+    );
     const status =
       observation.outcome === "fail"
-        ? "Failed"
+        ? excepted
+          ? "excepted"
+          : "fail"
         : observation.outcome === "needs-person" || requirement.kind === "manual"
           ? "needs-person"
           : scan.pending
             ? "pending"
-            : "Passed";
+            : "pass";
     heading.append(el("seam-status", { state: status }));
     if (status === "pending") row.append(note("Unverified · Rollout pending"));
     row.append(
@@ -201,7 +207,7 @@ function agreement(data, query) {
       el("h3", {}, ["Latest scan"]),
       note(
         scan
-          ? `${time ? dateTimeLabel(time) : scan.run} · Build ${shortBuild(scan.build)} · ${scan.revision === null ? "No matching contract" : `Revision ${scan.revision}`}${scan.pending ? " · Rollout pending" : ""}`
+          ? `${time ? dateTimeLabel(time) : scan.run} · Build ${shortBuild(scan.build)} · ${scan.revision === null ? "No matching agreement revision" : `Revision ${scan.revision}`}${scan.pending ? " · Rollout pending" : ""}`
           : "No scan available. Run seam pull to look for a recorded scan. A merge alone leaves verification outstanding.",
       ),
     ]),
@@ -264,18 +270,28 @@ class SeamAgreement extends HTMLElement {
   async connectedCallback() {
     const query = new URLSearchParams(location.search);
     this.replaceChildren(...returnLink(query.get("from")));
+    const component = query.get("component");
+    const components = el("seam-button", { href: "/lenses.html" }, ["Available components"]);
+    if (!component) {
+      // A link without a component names no agreement. Say so, and offer the way to one.
+      this.append(
+        el("header", { class: "seam-hero" }, [el("h1", {}, ["No component chosen"])]),
+        note("An agreement belongs to one component. Choose a component to read what was signed."),
+        components,
+      );
+      this.setAttribute("ready", "");
+      return;
+    }
     try {
       /** @type {import("./api.js").Envelope<LensesData>} */
-      const { data } = await getData(
-        `/api/lenses/${encodeURIComponent(query.get("component") ?? "")}`,
-      );
+      const { data } = await getData(`/api/lenses/${encodeURIComponent(component)}`);
       this.append(agreement(data, query));
     } catch (error) {
       this.append(
-        el("h1", {}, ["Agreement unavailable"]),
-        note(String(error)),
+        el("header", { class: "seam-hero" }, [el("h1", {}, ["Agreement unavailable"])]),
+        note(error instanceof Error ? error.message : String(error)),
         retryRead(),
-        el("seam-button", { href: "/lenses.html" }, ["Available components"]),
+        components,
       );
     }
     this.setAttribute("ready", "");

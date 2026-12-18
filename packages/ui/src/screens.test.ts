@@ -250,7 +250,7 @@ test("the detail shows expected, observed, scenario, build, state and evidence",
   const detail = page.locator(".seam-split-detail");
   assert.equal(await detail.locator("h2").textContent(), "Plan card padding differs on screen");
   assert.deepEqual(await detail.locator(".seam-pair > div").allTextContents(), [
-    `Expected24pxContract revision ${REVISION}`,
+    `Expected24pxAgreement revision ${REVISION}`,
     "Observed20pxBuild 5a5a5a5",
   ]);
   assert.deepEqual(await facts(page), [
@@ -413,7 +413,7 @@ test("an approval leaves the agreement ahead of code until a later matching scan
   );
   assert.equal(
     await page.locator('[data-scenario="checkout-default"] seam-status').textContent(),
-    "Failed",
+    "Fail",
   );
   assert.deepEqual(
     await page.locator('[data-scenario="checkout-default"] .seam-stat').allTextContents(),
@@ -424,7 +424,7 @@ test("an approval leaves the agreement ahead of code until a later matching scan
   assert.deepEqual(await entries(page), ALL.slice(2, 4));
   await page.getByRole("link", { name: "Back to agreement" }).press("Enter");
   await page.waitForSelector("seam-agreement[ready]");
-  assert.doesNotMatch(await page.locator("seam-agreement").innerText(), /Passed/);
+  assert.doesNotMatch(await page.locator("seam-agreement").innerText(), /Pass\n/);
   const later = bundle(RUN_2, BUILD_2, [observation("features-max", "max-count", "5", "5")]);
   writeFileSync(join(root, "seam-bundles", `${RUN_2}.json`), JSON.stringify(later));
   assert.ok(rebuildIndex(join(root, "seam.db"), join(root, "seam-bundles")).ok);
@@ -432,7 +432,7 @@ test("an approval leaves the agreement ahead of code until a later matching scan
   await page.waitForSelector("seam-agreement[ready]");
   assert.equal(
     await page.locator('[data-scenario="checkout-default"] seam-status').textContent(),
-    "Passed",
+    "Pass",
   );
   assert.deepEqual(
     await page.locator('[data-scenario="checkout-default"] .seam-stat').allTextContents(),
@@ -1033,10 +1033,19 @@ test("on a phone the observations stack so no caption or value is clipped", asyn
 });
 
 test("a measurement that repeats across components folds, and each finding keeps its link", async () => {
-  const elsewhere = (contract: string, run: string) =>
-    bundle(run, BUILD_1, [
+  // A bundle lists every contract it observed (INV-5), so this one names its own.
+  const elsewhere = (contract: string, run: string): Bundle => {
+    const made = bundle(run, BUILD_1, [
       { ...observation("padding-rendered", "style-equals-token", "24px", "20px"), contract },
     ]);
+    return {
+      ...made,
+      inputs: {
+        ...made.inputs,
+        contracts: made.inputs.contracts.map((listed) => ({ ...listed, id: contract })),
+      },
+    };
+  };
   // One component alone is not a repeat. Its finding stays a plain row.
   const alone = await drift(
     await serve(sampleRoot([bundle(RUN_1, BUILD_1, padding)]), new FakeGitHub([])),

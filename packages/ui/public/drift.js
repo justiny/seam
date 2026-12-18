@@ -22,7 +22,7 @@ const KINDS = {
   "largest-text": "Largest text",
   "accessible-name": "Accessible name",
   axe: "axe",
-  manual: "Hand test",
+  manual: "Manual check",
 };
 
 /** @param {string} check */
@@ -373,7 +373,7 @@ export class SeamDrift extends HTMLElement {
           el("span", { class: "seam-label" }, ["Expected"]),
           el("span", { class: "seam-value" }, [finding.failed.expected]),
           el("span", { class: "seam-muted" }, [
-            `Contract revision ${finding.failed.contractRevision}`,
+            `Agreement revision ${finding.failed.contractRevision}`,
           ]),
         ]),
         el("div", {}, [

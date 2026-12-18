@@ -85,9 +85,9 @@
         <section aria-labelledby="open-findings">
           <div class="head"><h2 id="open-findings">Open findings</h2><span class="meta">1</span></div>
           <article class="card">
-            <div class="head"><h3>The plan button is 4px too short</h3><span class="status" data-state="fail">Failed</span></div>
+            <div class="head"><h3>The plan button is 4px too short</h3><span class="status" data-state="fail">Open</span></div>
             <p class="tags"><span class="tag">plan-card</span><span class="tag">checkout-mobile</span></p>
-            <p>Restoring the signed 44px closes this. It does not depend on the proposal.</p>
+            <p>A passing scan at the signed 44px verifies this. It does not depend on the proposal.</p>
             <div class="foot"><a href="#findings">Open the finding →</a></div>
           </article>
         </section>
@@ -121,7 +121,7 @@
       <section class="hero">
         <p class="seam-label">Findings · plan-card · checkout-mobile</p>
         <h1>The plan button is 4px too short</h1>
-        <p class="lead">Restoring the signed minimum closes this finding. Raising the minimum is a separate decision.</p>
+        <p class="lead">Restore the signed minimum and the next passing scan verifies this finding. Raising the minimum is a separate decision.</p>
       </section>
       <div class="grid2">
         <section class="panel">
@@ -253,7 +253,7 @@
             <div class="head"><h2 id="rec-title">Simulated agent recommendation</h2><span class="meta">written by an agent</span></div>
             <p class="pick">Grow the button to 48px and reduce the space above it to 12px.</p>
             <dl class="reasons stacked">
-              <div><dt>Rests on</dt><dd>The button meets the proposed 48px. The renewal price stays on a 320px screen. The open finding closes.</dd></div>
+              <div><dt>Rests on</dt><dd>The button meets the proposed 48px. The renewal price stays on a 320px screen. The open finding is verified.</dd></div>
               <div><dt>Could not check</dt><dd>Desktop, which the scan skipped. Whether a larger button reduces mistaken taps. No scan measures that.</dd></div>
               <div><dt>Set aside</dt><dd>48px with today’s spacing hides the renewal price. The 44px fix keeps the price visible but does not answer Luis’s concern about mistaken taps.</dd></div>
             </dl>
@@ -300,7 +300,7 @@
             <div class="head"><h2 id="why">Why, in their words</h2><span class="meta">proposal discussion</span></div>
             <dl class="reasons">
               <div><dt>Why now</dt><dd>“I saw shoppers hit the adjacent button. I want more room to tap.”<span class="by seam-concern" data-concern="behavior">Luis · Behavior</span></dd></div>
-              <div><dt>Alternative</dt><dd>Restore the signed 44px and leave the agreement alone. That closes the finding without a new promise.<a href="#components/signed">See that layout →</a></dd></div>
+              <div><dt>Alternative</dt><dd>Restore the signed 44px and leave the agreement alone. A passing scan then verifies the finding without a new promise.<a href="#components/signed">See that layout →</a></dd></div>
               <div><dt>Tradeoff</dt><dd>At 48px with today’s spacing, the renewal price crosses the bottom of a 320px screen.<span class="by">Measured in Components</span></dd></div>
               <div><dt>Unresolved</dt><dd>“Can we keep the full renewal price visible at the same time?”<span class="by seam-concern" data-concern="accessibility">Noor · Accessibility</span></dd></div>
               <div><dt>Not known</dt><dd>Whether a larger target reduces mistaken selections. No scan measures that.</dd></div>

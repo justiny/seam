@@ -477,11 +477,9 @@ seam-row[current] .seam-row {
 seam-status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-family: var(--seam-font-mono);
-  font-size: var(--seam-text-label);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  gap: 8px;
+  font-family: var(--seam-font-sans);
+  font-size: var(--seam-text-detail);
   white-space: nowrap;
   color: var(--seam-color-text);
 }
@@ -780,6 +778,7 @@ seam-drift {
 .seam-table thead th {
   color: var(--seam-color-text-muted);
   font-size: var(--seam-text-small);
+  white-space: nowrap;
 }
 
 .seam-table tbody th {
@@ -847,8 +846,9 @@ seam-drift {
 }
 
 .history-heading h1 {
-  font-size: clamp(36px, 5vw, 56px);
-  line-height: 1.1;
+  font-size: clamp(36px, 5vw, 64px);
+  line-height: 1.04;
+  letter-spacing: -0.045em;
 }
 
 .history-filters,
@@ -986,7 +986,7 @@ seam-drift {
 /* Lenses: one component, three ways, and a form. */
 
 .seam-page-wide {
-  max-width: 1040px;
+  max-width: none;
 }
 
 .seam-section {
@@ -1004,6 +1004,7 @@ seam-drift {
 }
 
 .seam-inspection {
+  max-width: none;
   overflow-wrap: anywhere;
 }
 seam-agreement {
@@ -1086,15 +1087,6 @@ seam-agreement {
   border-radius: var(--seam-radius-small);
   color: var(--seam-color-text);
   white-space: nowrap;
-}
-
-.seam-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--seam-space-4);
-  max-width: 640px;
-  padding-top: var(--seam-space-8);
-  border-top: 1px solid var(--seam-color-text);
 }
 
 .seam-fields {
@@ -1233,9 +1225,13 @@ seam-agreement .seam-input {
 .seam-review-page {
   max-width: none;
 }
+/* A section heading in Reviews is set like every other screen's, whatever label class it carries. */
 .seam-review-page h2 {
-  font-size: 22px;
+  font-family: var(--seam-font-display);
+  font-size: var(--seam-text-heading);
   letter-spacing: -0.02em;
+  text-transform: none;
+  color: var(--seam-color-text);
 }
 .seam-review-grid .seam-stack-6 {
   min-width: 0;
@@ -1845,9 +1841,6 @@ seam-status[badge] {
 }
 
 /* Current agreement. Keep the signed terms above the observations and their provenance. */
-.seam-inspection {
-  max-width: 1160px;
-}
 .seam-inspection-body .seam-hero {
   display: grid;
   gap: 16px;
@@ -1933,17 +1926,6 @@ seam-status[badge] {
 .agreement-results .agreement-result,
 .agreement-contexts .agreement-context {
   background: var(--seam-color-surface);
-}
-.agreement-result seam-status {
-  text-transform: none;
-  font-size: var(--seam-text-detail);
-  letter-spacing: 0;
-}
-.agreement-result [state="Passed"] {
-  color: var(--seam-color-pass);
-}
-.agreement-result [state="Failed"] .seam-status-mark {
-  background: currentColor;
 }
 .agreement-values {
   display: grid;
@@ -2032,13 +2014,6 @@ seam-status[badge] {
   padding-top: var(--seam-space-4);
 }
 
-seam-status {
-  gap: 8px;
-  font-family: var(--seam-font-sans);
-  font-size: var(--seam-text-detail);
-  text-transform: none;
-  letter-spacing: 0;
-}
 seam-status:is([state="verified"], [state="pass"], [state="signed"]) .seam-status-mark {
   background: currentColor;
 }
@@ -2114,7 +2089,7 @@ seam-button[data-link="back"] .seam-button::before {
 
 /* Reviews: one eyebrow line, a quiet decision meta line, fields behind a disclosure. */
 .seam-hero.seam-review-header p.seam-label {
-  font-size: var(--seam-text-micro, 11px);
+  font-size: var(--seam-text-label);
 }
 .seam-fields > summary {
   line-height: 44px;
@@ -2164,7 +2139,7 @@ seam-ledger .seam-list-flush > .seam-entry:first-child {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: var(--seam-color-surface-raised, var(--seam-color-surface-sunken));
+  background: var(--seam-color-surface-sunken);
   border: 1px solid var(--seam-color-border);
   font-family: var(--seam-font-mono);
   font-size: 11px;

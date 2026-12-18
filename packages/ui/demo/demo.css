@@ -278,9 +278,9 @@
 .stat[data-state="needs-person"] dd {
   color: var(--seam-color-needs-person);
 }
-/* Faint, so only for a numeral this large (ADR 0037). */
+/* Quiet, and still text: at least 4.5:1, as on the app's Overview. */
 .stat[data-state="zero"] dd {
-  color: var(--seam-color-border-input);
+  color: var(--seam-color-text-muted);
 }
 .bars {
   gap: 18px;

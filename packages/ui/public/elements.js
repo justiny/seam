@@ -111,7 +111,10 @@ export class SeamShell extends HTMLElement {
     const project = this.getAttribute("app")?.trim() || "Local project";
     const screen = SCREENS.find((item) => item.id === active);
     const crumb = this.querySelector("[data-breadcrumb]");
-    if (crumb && screen) crumb.textContent = `${project} / ${screen.label}`;
+    // A page inside a screen, such as an agreement inside Components, names itself last.
+    const page = this.getAttribute("page");
+    if (crumb && screen)
+      crumb.textContent = `${project} / ${screen.label}${page ? ` / ${page}` : ""}`;
     const name = this.#nav.querySelector(".seam-nav-name span");
     if (name) name.textContent = project;
     // Keep the same links under the pointer and keyboard focus as counts arrive.
