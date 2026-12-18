@@ -330,10 +330,8 @@ export function createHandler(
     const changes = signedChanges(root);
     const entries: LedgerEntry[] = [];
     const pulls = new Map<number, PullRequest>();
-    let reviews: GitHubStatus =
-      github === undefined
-        ? { status: "unavailable", reason: "no GitHub origin remote" }
-        : { status: "ok" };
+    // A repo with no GitHub remote has no reviews to read. That is known, not unread.
+    let reviews: GitHubStatus = { status: "ok" };
 
     const merges = ruleMerges(root).map((merge) => ({ kind: "delegated" as const, ...merge }));
     for (const change of [...changes.map((c) => ({ kind: "change" as const, ...c })), ...merges]) {
@@ -605,7 +603,8 @@ export function createHandler(
     if (path === "/api/pulls") {
       // Open pull requests that change a signed file: the ones waiting for signatures.
       if (github === undefined) {
-        return { github: { status: "unavailable", reason: "no GitHub origin remote" }, pulls: [] };
+        // No remote, so no pull requests. That is known, not unread.
+        return { github: { status: "ok" }, pulls: [] };
       }
       try {
         const pulls: {

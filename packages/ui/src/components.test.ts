@@ -298,7 +298,8 @@ test("the top bar and breadcrumb share the configured project or a neutral fallb
   delete process.env.SEAM_PROJECT_NAME;
   const page = await open("/");
   assert.equal(await page.locator("[data-breadcrumb]").textContent(), "Local project / Overview");
-  assert.deepEqual(await page.locator(".seam-nav a").allTextContents(), [
+  // The label alone: a count may sit beside it once the queue is known.
+  assert.deepEqual(await page.locator(".seam-nav a > span:first-child").allTextContents(), [
     "Overview",
     "Findings",
     "Reviews",

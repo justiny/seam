@@ -89,6 +89,7 @@ Each phase card has the same fields: Goal, Depends on, Build, Exit checks and Ou
 - **Seam can scan code its owner has not marked** (ADR 0062). A part with no `data-seam-part` is found by the selector its contract gives it, and `root` is the element the scenario's locator found (A4). A route may hold a query string. `seam scan --build <sha>` names the build for a target with no `/seam-build.json` (A11). A token binding may carry a fallback.
 - **The hosted site is the real app, read-only** (ADR 0063). It replaces the fictional demo and the pilot pages on Cloudflare, and shows the Carbon scan as an example. The screens read saved answers that `packages/ui/src/snapshot.ts` takes from the real server, and a page with a `seam-snapshot` meta tag refuses every write.
 - **`seam init` is the way in** (ADR 0064). A project with a Storybook gets its first `.seam/` folder from that Storybook's story list. A person names the owner; Seam does not guess one.
+- **No GitHub remote is not "unavailable"** (ADR 0063). A repo with no remote has no pull requests, and that is a known zero: findings read open and the review queue reads empty. "Unavailable" means a GitHub that exists and did not answer.
 
 ## Assumptions and defaults
 

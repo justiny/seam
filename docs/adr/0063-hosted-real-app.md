@@ -32,12 +32,11 @@ The demo's and the pilot's code, records and tests stay in the repo. GitHub Page
 
 The hosted site is as old as its last snapshot, and Carbon is pinned at one commit. Each screen already shows the build and the time of the latest scan, and that is the only date on the page. A merge to `main` does not refresh it.
 
-The Carbon project has no GitHub remote, so its Overview and Findings say that reviews and pending fixes could not be read. That is what the local app shows for it too.
+The Carbon project has no GitHub remote. The server used to report that as GitHub being unavailable, which put "Review assignments unavailable" at the top of the first screen. A repo with no remote has no pull requests, and that is known, so the server, the CLI and the MCP server now answer "ok" with an empty list. "Unavailable" is kept for a GitHub that exists and did not answer.
 
 The snapshot holds what the public repo and its public pull requests already show: commit authors' names and GitHub logins. A test fails the build if an email address or a signed-in viewer appears in it.
 
 ## Not done
 
 - A way in for a reader's own project. Seam has no setup command yet; that is the next piece of work.
-- A plain answer for a project with no GitHub. The server reports GitHub as unavailable, when for such a project there are simply no pull requests. Changing that touches the CLI, the MCP server and four screens.
 - A hosted address for Carbon's Storybook, so its preview could show a frame.

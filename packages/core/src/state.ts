@@ -10,7 +10,12 @@ import { DB_FILE, type LatestScan, readIndex } from "./index-db.ts";
 import type { ValidationError } from "./validation.ts";
 import { contractPaths, DISMISSED_PATH } from "./workspace.ts";
 
-/** Whether GitHub was read. Without it no finding can read change-pending. */
+/**
+ * Whether GitHub was read. Without it no finding can read change-pending.
+ *
+ * A repo with no GitHub remote is "ok": it has no pull requests, and that is known, not
+ * unread. "unavailable" is for a GitHub that exists and did not answer.
+ */
 export type GitHubStatus =
   { status: "ok" } | { status: "offline" } | { status: "unavailable"; reason: string };
 
@@ -39,7 +44,7 @@ export async function readFindings(
   if (github === "offline") {
     status = { status: "offline" };
   } else if (github === undefined) {
-    status = { status: "unavailable", reason: "no GitHub origin remote" };
+    status = { status: "ok" };
   } else {
     try {
       pullRequests = await github.openPullRequests();

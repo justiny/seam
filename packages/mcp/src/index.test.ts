@@ -175,13 +175,13 @@ test("over stdio, a client lists four tools and each one answers in the expected
       accessibility: ["justiny"],
     });
     assert.deepEqual(at(contract, "data", "signOff", "pending"), {
-      status: "unavailable",
-      reason: "no GitHub origin remote",
+      status: "ok",
+      pullRequests: [],
     });
 
     const drift = await call(client, "list_drift", {});
     assert.deepEqual(at(drift, "data"), {
-      github: { status: "unavailable", reason: "no GitHub origin remote" },
+      github: { status: "ok" },
       findings: [
         {
           key: KEY,

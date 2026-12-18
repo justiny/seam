@@ -78,7 +78,8 @@ export function createTools(options: ToolOptions) {
 
       let pending: GitHubStatus & { pullRequests?: unknown[] };
       if (github === undefined) {
-        pending = { status: "unavailable", reason: "no GitHub origin remote" };
+        // No remote, so no pull requests. That is known, not unread.
+        pending = { status: "ok", pullRequests: [] };
       } else {
         try {
           const pullRequests: unknown[] = [];

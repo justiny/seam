@@ -340,10 +340,13 @@ test("with GitHub unreachable the ledger still loads, and marks reviews unavaila
   assert.equal(at(findings.body, "data", "findings", 0, "state"), "open");
 });
 
-test("with no GitHub remote at all the ledger says reviews are unavailable", async () => {
+// No remote means no pull requests. That is a known zero, not something left unread.
+test("with no GitHub remote at all there are no reviews to read, and nothing is unavailable", async () => {
   const none = await serve(fixtureRoot());
   const { body } = await get(none, "/api/ledger");
-  assert.equal(at(body, "data", "reviews", "status"), "unavailable");
+  assert.deepEqual(at(body, "data", "reviews"), { status: "ok" });
+  const findings = await get(none, "/api/findings");
+  assert.deepEqual(at(findings.body, "data", "github"), { status: "ok" });
 });
 
 // Exit check: a request from another host is refused.
@@ -689,7 +692,7 @@ test("/api/pulls lists only the open pull requests that change a signed file", a
     ],
   });
   const none = await get(await serve(fixtureRoot()), "/api/pulls");
-  assert.equal(at(none.body, "data", "github", "status"), "unavailable");
+  assert.deepEqual(at(none.body, "data"), { github: { status: "ok" }, pulls: [] });
 });
 
 test("/api/pulls/:n shows the review, and signing posts an approval as the viewer", async () => {
@@ -762,7 +765,7 @@ test("a disappeared association and unavailable GitHub leave evidence separate f
   const disappeared = await get(url, "/api/ledger");
   assert.equal(at(disappeared.body, "data", "reviews", "status"), "ok");
   assert.equal(at(disappeared.body, "data", "entries", 2, "kind"), "change");
-  const offline = await get(await serve(root), "/api/ledger");
+  const offline = await get(await serve(root, unreachableGitHub("HTTP 503")), "/api/ledger");
   assert.equal(at(offline.body, "data", "reviews", "status"), "unavailable");
   assert.deepEqual(at(offline.body, "data", "archive"), at(disappeared.body, "data", "archive"));
   const records = readDecisions(root).records.map((r) => r.evidence);

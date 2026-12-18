@@ -6,7 +6,14 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { type Bundle, FakeGitHub, type Observation, rebuildIndex } from "@seam/core";
+import {
+  type Bundle,
+  FakeGitHub,
+  type GitHubPort,
+  type Observation,
+  rebuildIndex,
+  unreachableGitHub,
+} from "@seam/core";
 import { type SignedChange, startServer } from "@seam/server";
 import { type Browser, chromium, type Page } from "playwright";
 import { smallTargets, targets, violations } from "./browser.ts";
@@ -140,7 +147,10 @@ let browser: Browser;
 /** The main sample: two scans, the padding fault in both, a size fault fixed in the second. */
 let base: string;
 
-async function serve(root: string, port?: FakeGitHub): Promise<string> {
+/** A GitHub that exists and does not answer. No GitHub at all is a different, known state. */
+const down = unreachableGitHub("GitHub answered 503");
+
+async function serve(root: string, port?: GitHubPort): Promise<string> {
   const started = await startServer({
     root,
     port: 0,
@@ -708,8 +718,8 @@ test("the ledger filters by people or automation, and by scope", async () => {
   await reopened.close();
 });
 
-test("with no GitHub remote the ledger still loads, and says reviews are unavailable", async () => {
-  const url = await serve(sampleRoot([bundle(RUN_1, BUILD_1, padding)]));
+test("with GitHub unreachable the ledger still loads, and says reviews are unavailable", async () => {
+  const url = await serve(sampleRoot([bundle(RUN_1, BUILD_1, padding)]), down);
   const page = await ledger(url);
   assert.equal(
     await page.locator(".seam-notice").textContent(),
@@ -872,7 +882,7 @@ test("empty, clean and disconnected queues give different explanations", async (
   assert.ok(await clean.getByText(/No open pull requests/).isVisible());
   assert.ok(await clean.getByText("0 failing observations").isVisible());
   await clean.close();
-  const offline = await overview(await serve(root));
+  const offline = await overview(await serve(root, down));
   assert.ok(await offline.getByText(/GitHub reviews are unavailable/).isVisible());
   assert.equal(await offline.getByText(/No open/).count(), 0);
   assert.ok(await offline.getByText("0 failing observations").isVisible());
@@ -998,7 +1008,7 @@ test("an incomplete scan and an unknown queue never get a clean headline", async
   ]);
   for (const [url, label] of [
     [await serve(root, new FakeGitHub([])), "Scan coverage incomplete"],
-    [await serve(root), "Pending fixes unconfirmed"],
+    [await serve(root, down), "Pending fixes unconfirmed"],
   ] as const) {
     const page = await drift(url);
     assert.equal(await page.locator("h1").textContent(), label);
