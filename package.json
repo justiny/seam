@@ -16,7 +16,7 @@
     "prebuild:cloudflare": "node -e \"if(process.env.CF_PAGES && process.env.SKIP_DEPENDENCY_INSTALL === '1') require('node:child_process').execFileSync('npm',['ci'],{stdio:'inherit'})\"",
     "build:cloudflare": "node packages/ui/src/build-cloudflare.ts",
     "check": "npm run typecheck && npm run lint && npm test",
-    "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspace seam-example-checkout && tsc -p examples/reconciliation/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspace seam-example-checkout && tsc -p examples/reconciliation/tsconfig.json && tsc -p examples/carbon-library/tsconfig.json",
     "lint": "biome ci .",
     "format": "biome check --write .",
     "test": "node --test \"packages/*/src/**/*.test.ts\" \"examples/reconciliation/*.test.ts\"",

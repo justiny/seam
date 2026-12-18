@@ -1,0 +1,14 @@
+{
+  "name": "seam-example-carbon-library",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "serve": "node serve.ts",
+    "stage": "node stage.ts"
+  },
+  "devDependencies": {
+    "@seam/core": "0.1.0",
+    "postcss": "^8.5.35"
+  }
+}
