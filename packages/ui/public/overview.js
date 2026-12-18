@@ -1,6 +1,6 @@
 import { dateTimeLabel, getData, plural, runTime, shortBuild } from "./api.js";
 import { el, retryRead } from "./elements.js";
-import { title } from "./finding-view.js";
+import { concern, title } from "./finding-view.js";
 
 /** @typedef {import("../../core/src/findings.ts").Finding} Finding */
 /** @typedef {import("../../core/src/contract.ts").Contract} Contract */
@@ -39,6 +39,7 @@ function findingRow(finding, contracts) {
     detail: context,
     href: `/drift.html?finding=${encodeURIComponent(finding.key)}`,
     state: finding.state,
+    ...concern(finding.check),
   });
 }
 
@@ -508,6 +509,7 @@ class SeamOverview extends HTMLElement {
           scenario: item.scenario,
           href: `/lenses.html?${query}`,
           state: "needs-person",
+          ...concern(item.check),
         }),
       );
     }

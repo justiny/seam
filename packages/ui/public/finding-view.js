@@ -3,6 +3,27 @@
 /** @typedef {import("../../core/src/contract.ts").Contract} Contract */
 /** @typedef {import("../../core/src/bundle.ts").Observation} Observation */
 
+/**
+ * Which owner group a kind of check speaks to (ADR 0065). It colours a row and nothing
+ * else: who must sign is decided by the owners file, never by this.
+ * @type {Record<string, "appearance" | "behavior" | "accessibility">}
+ */
+const CONCERNS = {
+  "token-binding": "appearance",
+  "style-equals-token": "appearance",
+  "largest-text": "appearance",
+  "max-count": "appearance",
+  "min-size": "accessibility",
+  "accessible-name": "accessibility",
+  axe: "accessibility",
+  manual: "behavior",
+};
+
+/** The owner group for a check kind, or nothing for a kind this list does not know.
+ * @param {string} check @returns {{concern: string} | Record<string, never>} */
+export const concern = (check) =>
+  Object.hasOwn(CONCERNS, check) ? { concern: CONCERNS[check] ?? "" } : {};
+
 /** @param {string} name */
 const words = (name) => name.replace(/[-_]+/g, " ");
 

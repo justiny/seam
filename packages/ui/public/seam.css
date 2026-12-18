@@ -561,14 +561,23 @@ seam-coverage {
   background: var(--seam-color-text);
 }
 
+.seam-concern[data-concern="appearance"] {
+  color: var(--seam-color-appearance);
+}
 .seam-concern[data-concern="appearance"]::before {
   background: var(--seam-color-appearance);
 }
 
+.seam-concern[data-concern="behavior"] {
+  color: var(--seam-color-behavior);
+}
 .seam-concern[data-concern="behavior"]::before {
   background: var(--seam-color-behavior);
 }
 
+.seam-concern[data-concern="accessibility"] {
+  color: var(--seam-color-accessibility);
+}
 .seam-concern[data-concern="accessibility"]::before {
   background: var(--seam-color-accessibility);
 }

@@ -90,6 +90,7 @@ Each phase card has the same fields: Goal, Depends on, Build, Exit checks and Ou
 - **The hosted site is the real app, read-only** (ADR 0063). It replaces the fictional demo and the pilot pages on Cloudflare, and shows the Carbon scan as an example. The screens read saved answers that `packages/ui/src/snapshot.ts` takes from the real server, and a page with a `seam-snapshot` meta tag refuses every write.
 - **`seam init` is the way in** (ADR 0064). A project with a Storybook gets its first `.seam/` folder from that Storybook's story list. A person names the owner; Seam does not guess one.
 - **No GitHub remote is not "unavailable"** (ADR 0063). A repo with no remote has no pull requests, and that is a known zero: findings read open and the review queue reads empty. "Unavailable" means a GitHub that exists and did not answer.
+- **The Overview groups coverage by component and pages it, and a finding row is coloured by owner group** (ADR 0065). The check-kind to group mapping is presentation only and lives in `packages/ui/public/finding-view.js`.
 
 ## Assumptions and defaults
 

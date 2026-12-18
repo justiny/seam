@@ -3,7 +3,7 @@
 import { agreementLink } from "./agreement-links.js";
 import { dateTimeLabel, fileUrl, getData, plural, runTime, shortBuild } from "./api.js";
 import { el, retryRead } from "./elements.js";
-import { groups, measurements, property, sameProperty, title } from "./finding-view.js";
+import { concern, groups, measurements, property, sameProperty, title } from "./finding-view.js";
 
 /** @typedef {import("../../core/src/findings.ts").Finding} Finding */
 /** @typedef {import("../../core/src/contract.ts").Contract} Contract */
@@ -182,6 +182,7 @@ export class SeamDrift extends HTMLElement {
               scenario: finding.scenario,
               state: finding.state,
               href: `?finding=${encodeURIComponent(finding.key)}`,
+              ...concern(finding.check),
             });
             row.addEventListener("click", (event) => {
               if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {

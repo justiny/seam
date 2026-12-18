@@ -124,6 +124,13 @@ test("Cloudflare Pages serves the real screens, read-only, over the Carbon examp
   assert.match(await failing.locator(".seam-pager span").innerText(), /^Page 2 of \d+$/);
   assert.notEqual(await failing.locator(".seam-track-name").first().innerText(), first);
   assert.equal(await page.locator(".seam-bucket:not([open])").count(), 1);
+  // Each finding names the owner group its kind of check speaks to.
+  assert.deepEqual(
+    await page
+      .locator(".seam-work seam-row .seam-concern")
+      .evaluateAll((all) => [...new Set(all.map((label) => label.getAttribute("data-concern")))]),
+    ["accessibility"],
+  );
 
   // A screenshot comes from the saved data.
   await page.goto(`${server.url}agreement.html?component=link&requirement=target-size`);
