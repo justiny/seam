@@ -11,7 +11,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { relative, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   AGENT_DIR,
@@ -73,6 +73,7 @@ import { DEFAULT_PORT, startServer } from "@seam/server";
 import manifest from "../package.json" with { type: "json" };
 import { evalReport, runEvals } from "./eval.ts";
 import { collectChanges, copyOfCommit } from "./implement.ts";
+import { starter, stories } from "./init.ts";
 import { runIntentEvals } from "./intent-eval.ts";
 import { type ModelOptions, type ModelResult, maskedEnv, modelEnv, runModel } from "./model.ts";
 import { researchReport } from "./research.ts";
@@ -82,6 +83,11 @@ export const version: string = manifest.version;
 const USAGE = `Usage: seam <command>
 
 Commands:
+  init --storybook <folder | url> --owner <github login>
+                                Write the first .seam folder from a Storybook: one agreement
+      [--tokens <file>]         per component, one scenario per story, and one requirement,
+                                that an accessibility check finds nothing. --owner signs for
+                                every group to begin with. Refuses when .seam exists
   validate [file...]            Validate the scenario list and contracts, and check that each
                                 scenario and token a contract names exists. With no files,
                                 every .seam/contracts/*.json
@@ -770,6 +776,80 @@ async function serveCommand(
   return { exitCode: 0, stdout: "", stderr: "" };
 }
 
+/** Writes the first `.seam/` folder from a Storybook. It never touches one that exists. */
+async function initCommand(args: readonly string[], cwd: string): Promise<CliResult> {
+  const usage =
+    "Usage: seam init --storybook <folder | url> --owner <github login> [--tokens <file>]";
+  let values: { storybook?: string; owner?: string; tokens?: string };
+  try {
+    ({ values } = parseArgs({
+      args: [...args],
+      options: {
+        storybook: { type: "string" },
+        owner: { type: "string" },
+        tokens: { type: "string" },
+      },
+      strict: true,
+      allowPositionals: false,
+    }));
+  } catch (error) {
+    return fail(
+      2,
+      `seam init: ${error instanceof Error ? error.message : "bad arguments"}\n${usage}`,
+    );
+  }
+  const { storybook, owner, tokens } = values;
+  if (!storybook || !owner) return fail(2, usage);
+  // Seam does not guess who answers for a project. A login is a person's, typed by a person.
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(owner)) {
+    return fail(2, `seam init: "${owner}" is not a GitHub login.\n${usage}`);
+  }
+  if (existsSync(resolve(cwd, ".seam"))) {
+    return fail(1, "seam init: this project already has a .seam folder. Nothing was written.");
+  }
+  if (tokens !== undefined && !existsSync(resolve(cwd, tokens))) {
+    return fail(1, `seam init: there is no tokens file at ${tokens}.`);
+  }
+
+  const remote = /^https?:\/\//.test(storybook);
+  const where = remote
+    ? new URL("index.json", storybook.endsWith("/") ? storybook : `${storybook}/`).href
+    : resolve(cwd, storybook, "index.json");
+  let plan: ReturnType<typeof starter>;
+  try {
+    const index = remote ? await fetchJson(where) : JSON.parse(readFileSync(where, "utf8"));
+    plan = starter(stories(index), owner, tokens);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unreadable";
+    return fail(1, `seam init: cannot use ${where}: ${message}\nNothing was written.`);
+  }
+  for (const [path, value] of plan.files) {
+    mkdirSync(dirname(resolve(cwd, path)), { recursive: true });
+    writeFileSync(resolve(cwd, path), `${JSON.stringify(value, null, 2)}\n`);
+  }
+  const checked = validate([], cwd);
+  if (checked.exitCode !== 0) return checked;
+
+  const address = remote
+    ? storybook.replace(/\/$/, "")
+    : "<the address your Storybook is served at>";
+  return {
+    exitCode: 0,
+    stdout: [
+      `Wrote ${plan.contracts} agreements and ${plan.scenarios} scenarios under .seam/, owned by ${owner}.`,
+      "Each agreement asks one thing so far: that an automated accessibility check finds nothing.",
+      "",
+      "Next:",
+      "  1. Commit .seam/.",
+      `  2. seam scan --target ${address} --build $(git rev-parse HEAD) --out seam-bundles`,
+      "  3. seam index rebuild",
+      "  4. seam serve",
+      "",
+    ].join("\n"),
+    stderr: "",
+  };
+}
+
 function indexRebuild(args: readonly string[], cwd: string): CliResult {
   const usage = "Usage: seam index rebuild [--bundles <dir>]";
   let bundles: string | undefined;
@@ -1305,6 +1385,9 @@ export async function run(
     const report = researchReport(input);
     if ("error" in report) return fail(1, report.error);
     return { exitCode: 0, stdout: JSON.stringify(report, null, 2) + "\n", stderr: "" };
+  }
+  if (first === "init") {
+    return initCommand(rest, cwd);
   }
   if (first === "validate") {
     return validate(rest, cwd);

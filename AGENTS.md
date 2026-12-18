@@ -88,6 +88,7 @@ Each phase card has the same fields: Goal, Depends on, Build, Exit checks and Ou
 - **One assertion kind per requirement** (ADR 0006).
 - **Seam can scan code its owner has not marked** (ADR 0062). A part with no `data-seam-part` is found by the selector its contract gives it, and `root` is the element the scenario's locator found (A4). A route may hold a query string. `seam scan --build <sha>` names the build for a target with no `/seam-build.json` (A11). A token binding may carry a fallback.
 - **The hosted site is the real app, read-only** (ADR 0063). It replaces the fictional demo and the pilot pages on Cloudflare, and shows the Carbon scan as an example. The screens read saved answers that `packages/ui/src/snapshot.ts` takes from the real server, and a page with a `seam-snapshot` meta tag refuses every write.
+- **`seam init` is the way in** (ADR 0064). A project with a Storybook gets its first `.seam/` folder from that Storybook's story list. A person names the owner; Seam does not guess one.
 
 ## Assumptions and defaults
 
@@ -148,6 +149,7 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npm run format` | Apply formatting and safe lint fixes |
 | `npm test` | Unit tests only |
 | `npx seam --version` | Run the CLI |
+| `npx seam init --storybook <folder or url> --owner <login> [--tokens <file>]` | In a project with no `.seam/` folder: write one from its Storybook. One agreement per component, one scenario per story, one requirement (an accessibility check finds nothing). It refuses when `.seam/` exists, so never run it in this repo |
 | `npx seam validate` | Validate the scenario list and every contract, and check that each scenario and token a contract names exists |
 | `npx seam scan --target <url> --out <dir> [--build <sha>]` | Open each scenario in Chromium, run the rendered checks, read the stylesheets for the binding check and write one bundle. Screenshots of failures go in `<dir>/<run>/`. A bundle is never overwritten. `--build` names the commit for a target that serves no `/seam-build.json`, such as a Storybook. |
 | `npx playwright install --only-shell chromium` | One-time browser download the scanner and its tests need |
