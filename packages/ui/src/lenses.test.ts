@@ -323,6 +323,8 @@ test("a patch from the form still validates after it is applied to the contract"
 
   // The signed contract is untouched, and the proposal is listed on the page.
   assert.equal(readFileSync(join(root, CONTRACT), "utf8"), signed);
+  // The status is written before the saved list is read again, so wait for the row.
+  await page.locator("section[aria-labelledby=saved] seam-row").first().waitFor();
   assert.deepEqual(
     await page
       .locator("section[aria-labelledby=saved] seam-row")
