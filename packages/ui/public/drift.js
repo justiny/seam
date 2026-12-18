@@ -1,7 +1,7 @@
 // The Findings screen: what disagrees, and why each finding is in the state it is in. Read only.
 
 import { agreementLink } from "./agreement-links.js";
-import { dateTimeLabel, getData, plural, runTime, shortBuild } from "./api.js";
+import { dateTimeLabel, fileUrl, getData, plural, runTime, shortBuild } from "./api.js";
 import { el, retryRead } from "./elements.js";
 import { groups, measurements, property, sameProperty, title } from "./finding-view.js";
 
@@ -454,7 +454,9 @@ export class SeamDrift extends HTMLElement {
     } else if (evidence.endsWith(".png")) {
       const image = el("img", {
         class: "seam-evidence",
-        src: `/evidence/${encodeURIComponent(finding.failed.run)}/${encodeURIComponent(evidence)}`,
+        src: fileUrl(
+          `/evidence/${encodeURIComponent(finding.failed.run)}/${encodeURIComponent(evidence)}`,
+        ),
         alt: `Screenshot of ${finding.contract} in ${finding.scenario}, from the scan that last failed`,
       });
       // Screenshots are kept beside the bundle. A machine that has not pulled them has none.

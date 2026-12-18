@@ -12,6 +12,7 @@
       "!docs/plan",
       "!docs/design/v3/screens",
       "!docs/design/sketches/**/data.js",
+      "!packages/ui/snapshots",
       "!**/*.md"
     ]
   },

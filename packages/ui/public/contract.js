@@ -3,7 +3,7 @@
 // proposals saved on this machine that can be published.
 
 import { agreementLink } from "./agreement-links.js";
-import { getData, plural, postData, shortBuild } from "./api.js";
+import { getData, plural, postData, READ_ONLY, readOnly, shortBuild } from "./api.js";
 import { el, retryRead } from "./elements.js";
 
 /** @typedef {import("../../core/src/review.ts").PullReview} PullReview */
@@ -130,6 +130,7 @@ function proposal(review) {
 /** @param {PullReview} review */
 function responsibility(review) {
   if (!review.open) return "This pull request is closed.";
+  if (readOnly) return READ_ONLY;
   if (!review.canSign.allowed) return review.canSign.reason;
   if (review.signatures.rule) return "No personal approval is required under this rule.";
   if (review.signatures.gate === "machine-code")

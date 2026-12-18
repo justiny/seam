@@ -9,64 +9,65 @@ import { loadedFaces, targets, violations } from "./browser.ts";
 import { buildCloudflare } from "./build-cloudflare.ts";
 import { buildDemo } from "./build-demo.ts";
 
+const PUBLIC = join(import.meta.dirname, "../public");
+const FONTS = join(PUBLIC, "fonts");
+const SCREENS = ["", "drift.html", "contract.html", "lenses.html", "ledger.html"];
+
 test("GitHub Pages serves the demo under the project prefix", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "seam-pages-"));
   buildDemo(dir);
   await exerciseDemo(t, dir, "https://example.test/seam/demo/");
 });
 
-test("Cloudflare Pages serves the Seam demo at the root and the Carbon pilot under /pilot/", async (t) => {
+test("Cloudflare Pages serves the real screens, read-only, over the Carbon example", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "seam-cloudflare-"));
   const output = join(root, "dist-cloudflare");
   mkdirSync(output);
   writeFileSync(join(output, "stale.json"), "{}");
   assert.equal(await buildCloudflare(root), output);
-  const scan = readdirSync(output).filter((path) =>
-    /^\d{8}T\d{9}Z-local-pilot-[0-9a-f]{7}\.json$/.test(path),
-  );
-  assert.equal(scan.length, 1);
+
+  // Exactly the local app's pages, scripts and styles, and the saved data they read.
   assert.deepEqual(
     readdirSync(output).sort(),
     [
-      ...scan,
+      ...SCREENS.map((path) => path || "index.html"),
+      "agreement.html",
+      ...readdirSync(PUBLIC).filter((name) => name.endsWith(".js")),
+      "favicon.svg",
+      "tokens.css",
+      "seam.css",
+      "fonts",
+      "data",
       "404.html",
-      "index.html",
-      "checkout",
-      "pilot",
-      "practice",
-      "review.css",
-      "review.js",
-      "brief.md",
       "_headers",
       "_redirects",
-      "tokens.css",
-      "favicon.svg",
-      "fonts",
     ].sort(),
   );
-  assert.deepEqual(readdirSync(join(output, "pilot")).sort(), [
-    "compare",
-    "follow-through",
-    "index.html",
-  ]);
-  for (const folder of ["pilot/compare", "pilot/follow-through"])
-    assert.deepEqual(readdirSync(join(output, folder)), ["index.html"]);
+  assert.deepEqual(readdirSync(join(output, "data")).sort(), ["api", "evidence"]);
+  assert.deepEqual(readdirSync(join(output, "fonts")).sort(), readdirSync(FONTS).sort());
   assert.equal(
     readFileSync(join(output, "_redirects"), "utf8"),
     [
-      "/checkout/ / 301",
-      "/checkout/index.html / 301",
-      "/compare/ /pilot/compare/ 301",
-      "/follow-through/ /pilot/follow-through/ 301",
+      "/carbon/* / 301",
+      "/checkout/* / 301",
+      "/pilot/* / 301",
+      "/practice/* / 301",
+      "/compare/ / 301",
+      "/follow-through/ / 301",
       "",
     ].join("\n"),
   );
-  for (const asset of readdirSync(join(output, "practice")))
-    assert.match(
-      asset,
-      /^(index\.html|app\.(js|css)|[a-z-]+-LICENSE\.txt|IBMPlexSans-\w+-\w+\.woff2)$/,
-    );
-  await exerciseDemo(t, join(output, "checkout"), "https://example.pages.dev/checkout/");
+  assert.match(readFileSync(join(output, "_headers"), "utf8"), /connect-src 'self';/);
+
+  // A public copy names nobody's email and nobody signed in.
+  const data = readdirSync(output, { recursive: true, encoding: "utf8" })
+    .filter((path) => path.endsWith(".json"))
+    .map((path) => readFileSync(join(output, path), "utf8"))
+    .join("\n");
+  assert.doesNotMatch(data, /[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
+  assert.doesNotMatch(data, /"viewer":\{/);
+  assert.doesNotMatch(data, /"allowed":true/);
+
   const server = await serve(output);
   t.after(server.close);
   const browser = await chromium.launch();
@@ -75,54 +76,70 @@ test("Cloudflare Pages serves the Seam demo at the root and the Carbon pilot und
   const unexpected: string[] = [];
   await context.route("**/*", (route) => {
     const req = route.request();
-    if (
-      req.url().startsWith(server.url) &&
-      req.method() === "GET" &&
-      !["xhr", "fetch"].includes(req.resourceType())
-    )
-      return route.continue();
-    unexpected.push(req.url());
+    if (req.url().startsWith(server.url) && req.method() === "GET") return route.continue();
+    unexpected.push(`${req.method()} ${req.url()}`);
     return route.abort();
   });
   const page = await context.newPage();
   page.setDefaultTimeout(6000);
-  await page.goto(server.url);
-  assert.equal(await page.locator("h1:visible").innerText(), "1 review needs you");
-  assert.deepEqual(await loadedFaces(page), Array(4).fill("loaded"));
-  await page.goto(`${server.url}#components/proposed`);
-  await page.locator('[data-screen="components"]').waitFor();
-  await page.getByText("Carbon pilot", { exact: true }).click();
-  await page.waitForURL(`${server.url}pilot/`);
-  await page.getByText("16 automated checks passed").waitFor();
-  for (const density of ["Standard", "Compact"]) {
-    const opened = context.waitForEvent("page");
-    await page.getByText(`Try ${density}`).press("Enter");
-    const tab = await opened;
-    await tab.locator(`table[data-density="${density.toLowerCase()}"]`).waitFor({ timeout: 6000 });
-    assert.equal(await tab.locator("tbody tr").count(), 12);
-    await tab.close();
-  }
-  for (const path of ["pilot/", "pilot/compare/", "pilot/follow-through/"]) {
-    await page.goto(server.url + path);
-    await page.locator("nav [aria-current]").waitFor();
-    assert.equal(await iconWidth(page), 16, path);
-    if (path === "pilot/compare/") await page.getByText("Try a fictional pair").click();
-    if (path === "pilot/follow-through/")
-      await page.getByText("Try the fictional follow-up").click();
-    for (const width of [1360, 390, 320]) {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("response", (r) => {
+    if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`);
+  });
+
+  for (const screen of SCREENS) {
+    await page.goto(server.url + screen);
+    await page.locator("h1:visible").waitFor();
+    await page.waitForLoadState("networkidle");
+    assert.equal(await page.locator(".seam-nav-name span").innerText(), "IBM Carbon library");
+    // Every screen opens by saying whose project this is, before anything else in the page.
+    assert.match(
+      await page.locator("main > :first-child").innerText(),
+      /^This is an example, and it is read-only\. Seam scanned IBM Carbon's React library/,
+      screen,
+    );
+    for (const width of [1360, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      assert.deepEqual(
-        (await targets(page)).filter((t) => t.width < 44 || t.height < 44),
-        [],
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        `${screen} scrolls sideways at ${width}`,
       );
-      assert.deepEqual(await violations(page), []);
     }
-    await page.reload();
-    await page.locator("nav [aria-current]").waitFor();
+    assert.deepEqual(await violations(page), [], screen);
   }
-  await page.getByText("Seam demo", { exact: true }).waitFor();
-  assert.equal(await page.getByText("Seam demo", { exact: true }).getAttribute("href"), "/");
+  assert.deepEqual(await loadedFaces(page), Array(4).fill("loaded"));
+
+  // A screenshot comes from the saved data.
+  await page.goto(`${server.url}agreement.html?component=link&requirement=target-size`);
+  await page.locator("img.seam-evidence").first().waitFor();
+  assert.ok(
+    await page
+      .locator("img.seam-evidence")
+      .first()
+      .evaluate((img) => img instanceof HTMLImageElement && img.naturalWidth > 0),
+  );
+
+  // Nothing can be saved, signed or published: a write is refused before it is sent.
+  await page.goto(`${server.url}lenses.html?component=button`);
+  await page.locator("h1:visible").waitFor();
+  const refused = await page.evaluate(async () => {
+    const api: { postData: (path: string, value: unknown) => Promise<unknown> } = await import(
+      `${location.origin}/api.js`
+    );
+    return api.postData("/api/proposals", {});
+  });
+  assert.deepEqual(refused, {
+    ok: false,
+    body: {
+      error: {
+        code: "read-only",
+        message:
+          "This is a read-only copy of Seam. Run Seam on your own machine to save, sign or publish.",
+      },
+    },
+  });
+  assert.deepEqual(errors, []);
   assert.deepEqual(unexpected, []);
 });
 

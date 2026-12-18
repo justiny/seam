@@ -1,5 +1,5 @@
 import { returnLink, scanLink, statement } from "./agreement-links.js";
-import { dateTimeLabel, getData, plural, runTime, shortBuild } from "./api.js";
+import { dateTimeLabel, fileUrl, getData, plural, runTime, shortBuild } from "./api.js";
 import { el, retryRead } from "./elements.js";
 
 /** @typedef {import("../../server/src/index.ts").LensesData} LensesData */
@@ -67,7 +67,7 @@ function result({ contract, scan, scenarios, observations, history }, requiremen
     if (source?.endsWith(".png")) {
       const image = el("img", {
         class: "seam-evidence",
-        src: `/evidence/${encodeURIComponent(scan.run)}/${encodeURIComponent(source)}`,
+        src: fileUrl(`/evidence/${encodeURIComponent(scan.run)}/${encodeURIComponent(source)}`),
         alt: `Scan capture of ${contract.id} in ${scenario}`,
       });
       image.addEventListener("error", () =>

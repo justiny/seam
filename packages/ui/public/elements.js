@@ -1,7 +1,7 @@
 // Seam's base elements. Plain custom elements: no framework, no bundler, no shadow tree.
 // Each one renders ordinary HTML into the page, so the browser's own semantics do the work.
 
-import { getData } from "./api.js";
+import { dataUrl, getData } from "./api.js";
 
 /**
  * @param {string} tag
@@ -29,6 +29,12 @@ const uid = (prefix) => `${prefix}-${++nextId}`;
 /** The brand mark. The demo page carries a copy; a test keeps the two the same. */
 const MARK = `<svg class="seam-mark" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path class="seam-mark-panel" d="M11 1H5a4 4 0 0 0-4 4v12a4 4 0 0 0 4 4h6z"/><path class="seam-mark-panel" d="M11 1h6a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4h-6z"/><rect class="seam-mark-stitch" data-concern="appearance" x="7" y="5" width="8" height="2" rx="1"/><rect class="seam-mark-stitch" data-concern="behavior" x="7" y="10" width="8" height="2" rx="1"/><rect class="seam-mark-stitch" data-concern="accessibility" x="7" y="15" width="8" height="2" rx="1"/></svg>`;
 
+/**
+ * A hosted copy shows somebody else's project. Its pages say so in a meta tag, and every
+ * screen opens with that line. A local server shows the reader's own project and has no tag.
+ */
+const EXAMPLE = document.querySelector('meta[name="seam-example"]')?.getAttribute("content");
+
 /** The screens the top bar links to, in order. */
 export const SCREENS = [
   { id: "home", label: "Overview", href: "/" },
@@ -48,18 +54,17 @@ export class SeamShell extends HTMLElement {
     if (this.#nav !== undefined) return;
     const main = el("main", { class: "seam-main", id: "seam-main", tabindex: "-1" });
     main.append(...this.childNodes);
+    if (EXAMPLE) main.prepend(el("p", { class: "seam-notice seam-example" }, [EXAMPLE]));
     this.#nav = el("nav", { class: "seam-nav", "aria-label": "Seam" });
     const brand = el("strong", {}, ["Seam"]);
     brand.insertAdjacentHTML("afterbegin", MARK);
     this.#nav.append(
       el("div", { class: "seam-nav-name" }, [brand, el("span")]),
-      el(
-        "ul",
-        {},
-        SCREENS.map(({ href, label }) =>
+      el("ul", {}, [
+        ...SCREENS.map(({ href, label }) =>
           el("li", {}, [el("a", { href }, [el("span", {}, [label])])]),
         ),
-      ),
+      ]),
     );
     this.append(
       el("a", { class: "seam-skip", href: "#seam-main" }, ["Skip to content"]),
@@ -401,7 +406,7 @@ export class SeamCoverage extends HTMLElement {
   /** @param {string} src */
   async #load(src) {
     try {
-      const response = await fetch(src);
+      const response = await fetch(dataUrl(src));
       /** @type {unknown} */
       const body = await response.json();
       if (!response.ok) throw new Error();

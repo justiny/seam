@@ -3,7 +3,16 @@
 // Below them, a form drafts a change as a JSON Patch and saves it on this machine.
 
 import { agreementLink, statement } from "./agreement-links.js";
-import { dateTimeLabel, getData, plural, postData, runTime, shortBuild } from "./api.js";
+import {
+  dateTimeLabel,
+  getData,
+  plural,
+  postData,
+  READ_ONLY,
+  readOnly,
+  runTime,
+  shortBuild,
+} from "./api.js";
 import { el, SeamTabs } from "./elements.js";
 
 /** @typedef {import("../../server/src/index.ts").LensesData} LensesData */
@@ -373,6 +382,15 @@ export class SeamLenses extends HTMLElement {
         stage.append(
           el("p", { class: "seam-notice" }, [
             "No scan yet, so there is no address to show this scenario from.",
+          ]),
+        );
+        return;
+      }
+      // A scan of a build served on the scanning machine leaves no address a visitor can open.
+      if (readOnly && /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(scenario.url)) {
+        stage.append(
+          el("p", { class: "seam-notice" }, [
+            `The scan checked this scenario at ${data.target}, an address on the machine that ran it. This copy cannot show it. Structure and Code show what the scan recorded.`,
           ]),
         );
         return;
@@ -787,7 +805,9 @@ export class SeamLenses extends HTMLElement {
       el("div", { class: "seam-stack-2" }, [
         el("h2", { id: "propose", class: "seam-section" }, ["Propose a change"]),
         el("p", { class: "seam-muted" }, [
-          `This writes a JSON Patch against revision ${contract.revision} and saves it on this machine. It does not open a pull request, and nothing signed changes.`,
+          readOnly
+            ? `The form shows the JSON Patch a change to revision ${contract.revision} would write. ${READ_ONLY}`
+            : `This writes a JSON Patch against revision ${contract.revision} and saves it on this machine. It does not open a pull request, and nothing signed changes.`,
         ]),
       ]),
       el("div", { class: "seam-draft-fields" }, [

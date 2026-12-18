@@ -22,7 +22,7 @@ Phases P0 to P23 are done. The build plan has no card for anything later. Work s
 - Decision durability and automation resilience (ADRs 0033 and 0034), and the research foundations (ADR 0035).
 - The v3 visual redesign: one dark theme across the existing screens (ADRs 0037 to 0045, tightened in 0055).
 - The v4 pilot: a payment reconciliation app built on IBM Carbon, outside the checkout fixture (ADRs 0047 to 0053).
-- Hosted demos on GitHub Pages and Cloudflare Pages (ADRs 0036, 0046, 0054, 0056 and 0057).
+- The real screens hosted read-only on Cloudflare Pages, over saved answers for the Carbon library, as an example (ADR 0063). GitHub Pages still serves the checkout fixture and the demo beside it (ADRs 0036 and 0054).
 - The demo's compare view, the large-day study and findings folded by shared measurement (ADRs 0058 and 0059, and `docs/research/large-day.md`).
 
 The labels "V3.n" and "V4.n" in commit subjects and a few docs are the order of pull requests inside those two efforts. V3.1 to V3.8 are ADRs 0038 to 0045. V4.1 to V4.8 are ADRs 0047 to 0053 and 0056. They are not phases, and no plan file defines them.
@@ -87,6 +87,7 @@ Each phase card has the same fields: Goal, Depends on, Build, Exit checks and Ou
 - **Eight assertion kinds, not seven.** `axe` was added in P7 (ADR 0013).
 - **One assertion kind per requirement** (ADR 0006).
 - **Seam can scan code its owner has not marked** (ADR 0062). A part with no `data-seam-part` is found by the selector its contract gives it, and `root` is the element the scenario's locator found (A4). A route may hold a query string. `seam scan --build <sha>` names the build for a target with no `/seam-build.json` (A11). A token binding may carry a fallback.
+- **The hosted site is the real app, read-only** (ADR 0063). It replaces the fictional demo and the pilot pages on Cloudflare, and shows the Carbon scan as an example. The screens read saved answers that `packages/ui/src/snapshot.ts` takes from the real server, and a page with a `seam-snapshot` meta tag refuses every write.
 
 ## Assumptions and defaults
 
@@ -183,7 +184,8 @@ Added in P1. Node is pinned to the major in `.node-version`. Install once with `
 | `npx seam tokens resolve <name>` | Print a token's value and the tokens revision |
 | `npm run build --workspace seam-example-checkout` | Build the fixture into `examples/checkout/dist` |
 | `npm run build:pages` | Build the fixture and add the demo under `demo/`, as the GitHub Pages workflow does |
-| `npm run build:cloudflare` | Build `dist-cloudflare/`: the demo at the root and the Carbon pilot under `pilot/` |
+| `npm run build:cloudflare` | Build `dist-cloudflare/`: the real screens, read-only, over the saved Carbon example |
+| `npm run snapshot` | Refresh the saved answers the hosted screens read, in `packages/ui/snapshots/carbon/`. Needs the Carbon workspace under `.targets/` |
 | `npm run large-day` | Load a fictional large company into the real screens on `127.0.0.1:4190` |
 | `npm run pilot` | Build and serve the reconciliation pilot |
 | `npm run pilot:scan` | Scan the reconciliation pilot and write its evidence |

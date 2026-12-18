@@ -1,7 +1,7 @@
 # 0057 · Serve the Seam demo at the Cloudflare root
 
 Date: 2026-12-16
-Status: Accepted (Justin asked for the Seam demo to be the main app)
+Status: Superseded by [0063](0063-hosted-real-app.md)
 
 This supersedes the routes in [0056](0056-cloudflare-carbon.md). Its snapshot, build and release rules still apply.
 

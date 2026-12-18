@@ -1,55 +1,70 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// Builds the hosted copy of Seam: the real screens, read-only, over saved answers.
+//
+// The site is static. It holds the same pages as the local app and a `data/` folder of what
+// the local server answered for one project (see snapshot.ts). Nothing here is written for the
+// hosted copy alone except two meta tags: where a page's data is, and what it is an example of.
+
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { publicReview } from "../../../examples/reconciliation/public-snapshot.ts";
-import { buildReview } from "../../../examples/reconciliation/review.ts";
-import { buildDemo } from "./build-demo.ts";
+import { SNAPSHOTS } from "./snapshot.ts";
+
+const PUBLIC = resolve(import.meta.dirname, "../public");
+
+/** The one project the hosted copy shows, and the line every screen opens with. */
+const SNAPSHOT = "carbon";
+const EXAMPLE =
+  "This is an example, and it is read-only. Seam scanned IBM Carbon's React library, an open source design system, as an outsider would. To see your own project, run Seam in its repository.";
+
+/** Only these files of the local app are published. The dev page and any checkout are not. */
+const PAGES = ["index", "drift", "contract", "lenses", "ledger", "agreement"];
+const SCRIPTS = [
+  "agreement-links",
+  "agreement",
+  "api",
+  "contract",
+  "drift",
+  "elements",
+  "finding-view",
+  "ledger",
+  "lenses",
+  "overview",
+  "saved-records",
+];
+const ASSETS = ["favicon.svg", "tokens.css", "seam.css"];
+
+function buildApp(output: string): void {
+  mkdirSync(output, { recursive: true });
+  const tags = [
+    '<meta name="seam-snapshot" content="/data" />',
+    `<meta name="seam-example" content="${EXAMPLE}" />`,
+  ].join("\n    ");
+  for (const page of PAGES) {
+    const html = readFileSync(join(PUBLIC, `${page}.html`), "utf8");
+    const charset = '<meta charset="utf-8" />';
+    if (!html.includes(charset)) throw new Error(`${page}.html has no charset tag to follow.`);
+    writeFileSync(join(output, `${page}.html`), html.replace(charset, `${charset}\n    ${tags}`));
+  }
+  for (const file of [...SCRIPTS.map((script) => `${script}.js`), ...ASSETS])
+    cpSync(join(PUBLIC, file), join(output, file));
+  cpSync(join(PUBLIC, "fonts"), join(output, "fonts"), { recursive: true });
+  cpSync(join(SNAPSHOTS, SNAPSHOT), join(output, "data"), { recursive: true });
+}
 
 export async function buildCloudflare(root: string) {
   const output = resolve(root, "dist-cloudflare");
   rmSync(output, { recursive: true, force: true });
-  const measured = await publicReview(join(output, "practice"));
-  await buildReview(output, measured, true);
-  const template = readFileSync(join(output, "index.html"), "utf8")
-    .replaceAll('href="./', 'href="/')
-    .replaceAll('src="./', 'src="/');
-  // The Seam demo is the site. The Carbon pilot lives under /pilot/.
-  for (const [route, title] of [
-    ["pilot", "Payment density review"],
-    ["pilot/compare", "Compare responses"],
-    ["pilot/follow-through", "Follow-through"],
-  ] as const) {
-    mkdirSync(join(output, route), { recursive: true });
-    writeFileSync(
-      join(output, route, "index.html"),
-      template.replace("Payment density review", title),
-    );
-  }
-  // The demo's files stay in /checkout/. The root page loads them from there.
-  const checkout = join(output, "checkout");
-  buildDemo(checkout);
-  const anchor = '<li><a href="#history">History</a></li>';
-  const demo = readFileSync(join(checkout, "index.html"), "utf8");
-  if (!demo.includes(anchor)) {
-    throw new Error(
-      "The checkout demo's navigation changed: the Carbon pilot link has nowhere to go.",
-    );
-  }
-  let home = demo.replace(anchor, `${anchor}<li><a href="/pilot/">Carbon pilot</a></li>`);
-  for (const asset of ["favicon.svg", "tokens.css", "seam.css", "demo.css", "demo.js"]) {
-    const from = asset.endsWith(".js") ? `src="${asset}"` : `href="${asset}"`;
-    if (!home.includes(from)) throw new Error(`The checkout demo no longer loads ${asset}.`);
-    home = home.replace(from, from.replace(asset, `/checkout/${asset}`));
-  }
-  writeFileSync(join(output, "index.html"), home);
-  // Browsers keep the fragment across a redirect, so old links such as
-  // /checkout/#components/proposed land on the same screen at the root.
+  buildApp(output);
+
+  // The fictional demo and pilot pages are gone. Their old addresses open the real app.
   writeFileSync(
     join(output, "_redirects"),
     [
-      "/checkout/ / 301",
-      "/checkout/index.html / 301",
-      "/compare/ /pilot/compare/ 301",
-      "/follow-through/ /pilot/follow-through/ 301",
+      "/carbon/* / 301",
+      "/checkout/* / 301",
+      "/pilot/* / 301",
+      "/practice/* / 301",
+      "/compare/ / 301",
+      "/follow-through/ / 301",
       "",
     ].join("\n"),
   );
@@ -57,13 +72,14 @@ export async function buildCloudflare(root: string) {
     join(output, "404.html"),
     '<!doctype html><html lang="en"><title>Seam · Page missing</title><link rel="icon" href="/favicon.svg"><a href="/">Return to Seam</a></html>',
   );
+  // connect-src lets a page read its own saved data. Nothing else leaves or enters.
   writeFileSync(
     join(output, "_headers"),
     `/*
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
-  Content-Security-Policy: default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; script-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; connect-src 'none'
+  Content-Security-Policy: default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; script-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'
   Cache-Control: no-cache
 `,
   );
