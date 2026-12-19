@@ -956,20 +956,28 @@ test("an outstanding hand test and a missing bundle never look like a successful
     await hand.getAttribute("href"),
     "/lenses.html?component=plan-card&scenario=checkout-default&lens=structure",
   );
-  // A manual check reads as behavior until its requirement names another owner group.
+  // A manual check reads as behavior until its requirement names another owner group. The
+  // repo's own agreement may name one, so each case writes the field it is about.
   const group = "seam-row[state=needs-person] .seam-concern";
-  assert.equal(await page.locator(group).getAttribute("data-concern"), "behavior");
-  const named = sampleRoot([scan]);
-  const path = join(named, ".seam/contracts/plan-card.json");
-  const contract: { requirements: { id: string; concern?: string }[] } = JSON.parse(
-    readFileSync(path, "utf8"),
-  );
-  for (const requirement of contract.requirements)
-    if (requirement.id === "keyboard-and-screen-reader") requirement.concern = "accessibility";
-  writeFileSync(path, JSON.stringify(contract));
-  const other = await overview(await serve(named, new FakeGitHub([])), 390);
-  assert.equal(await other.locator(group).getAttribute("data-concern"), "accessibility");
-  await other.close();
+  for (const [concern, shown] of [
+    [undefined, "behavior"],
+    ["accessibility", "accessibility"],
+  ] as const) {
+    const root = sampleRoot([scan]);
+    const path = join(root, ".seam/contracts/plan-card.json");
+    const contract: { requirements: { id: string; concern?: string }[] } = JSON.parse(
+      readFileSync(path, "utf8"),
+    );
+    for (const requirement of contract.requirements) {
+      if (requirement.id !== "keyboard-and-screen-reader") continue;
+      if (concern === undefined) delete requirement.concern;
+      else requirement.concern = concern;
+    }
+    writeFileSync(path, JSON.stringify(contract));
+    const other = await overview(await serve(root, new FakeGitHub([])), 390);
+    assert.equal(await other.locator(group).getAttribute("data-concern"), shown);
+    await other.close();
+  }
   assert.equal(await page.locator("seam-status[state=pass]").count(), 0);
   await page.route("**/api/bundles/latest", (route) => route.abort());
   await page.reload();
